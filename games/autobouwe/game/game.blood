@@ -1,0 +1,249 @@
+/// Autobouwe, the workshop: turn the tractor round with a finger, and give it other paint, rims, tyres, a loader and light.
+/// A tap on the tractor sounds its horn.
+namespace game
+
+const CLICK: u32 = 0
+const LEFT: u32 = 1
+const RIGHT: u32 = 2
+const PARTS: u64 = 5
+/// Which button is for what.
+const PAINT: u64 = 0
+const RIMS: u64 = 1
+const TYRES: u64 = 2
+const LOADER: u64 = 3
+const LIGHT: u64 = 4
+
+/// The files, in the order of `about`.
+const BODY: u32 = 0
+const FRAME: u32 = 1
+const CAB: u32 = 2
+const GLASS: u32 = 3
+const RIM: u32 = 4
+const FIELD: u32 = 5
+const ROAD: u32 = 6
+const MUD: u32 = 7
+const ARMS: u32 = 8
+const BUCKET: u32 = 9
+
+const WHITE: kit.Color = kit.Color { r: 246, g: 244, b: 238 }
+const INK: kit.Color = kit.Color { r: 24, g: 28, b: 32 }
+const SUN: kit.Color = kit.Color { r: 255, g: 196, b: 60 }
+/// Buttons: how wide and high, how far apart, and how far up from the lower edge.
+const WIDE: f32 = 23.0
+const HIGH: f32 = 14.0
+const APART: f32 = 25.0
+const UP: f32 = 4.0
+
+pub struct Play {
+    clock: u32
+    /// What is chosen on each button.
+    chosen: [u32; 5]
+    /// When each was last changed.
+    changed: [u32; 5]
+    yaw: f32
+    tilt: f32
+    away: f32
+    yaw_was: f32
+    tilt_was: f32
+    away_was: f32
+    /// How fast it still turns after the finger let go.
+    spin: f32
+    point: (f32, f32)
+    moved: f32
+    on_button: bool
+    touched: bool
+    horn: u32
+}
+
+fn many(part: u64) -> u32 { match part { 0 => 6, 1 => 4, 2 => 4, 3 => 2, _ => 2 } }
+fn title(part: u64) -> str { match part { 0 => "Lak", 1 => "Velgen", 2 => "Banden", 3 => "Voorlader", _ => "Lampen" } }
+fn name(part: u64, k: u32) -> str {
+    match part {
+        0 => match k { 0 => "rood", 1 => "groen", 2 => "blauw", 3 => "geel", 4 => "oranje", _ => "zwart" },
+        1 => match k { 0 => "wit", 1 => "geel", 2 => "rood", _ => "zilver" },
+        2 => match k { 0 => "akker", 1 => "weg", 2 => "modder", _ => "dubbel" },
+        3 => if k == 0 { "eraf" } else { "erop" },
+        _ => if k == 0 { "uit" } else { "aan" },
+    }
+}
+fn paint(k: u32) -> kit.Color {
+    match k { 0 => kit.rgb(0xC4201A), 1 => kit.rgb(0x2C7A32), 2 => kit.rgb(0x1E57A8), 3 => kit.rgb(0xF0B41C), 4 => kit.rgb(0xE8661A), _ => kit.rgb(0x33373C) }
+}
+fn rims(k: u32) -> kit.Color {
+    match k { 0 => kit.rgb(0xF2EFE6), 1 => kit.rgb(0xF2B81E), 2 => kit.rgb(0xC4281E), _ => kit.rgb(0x9DA3A8) }
+}
+fn button_x(part: u64) -> f32 { (part.to_f32() - 2.0) * APART }
+
+fn eye(yaw: f32, tilt: f32, away: f32) -> kit.Camera {
+    let to = kit.vec3(0.0, 0.78, -1.5)
+    let from = to.plus(kit.vec3(yaw.sin() * tilt.cos(), tilt.sin(), -(yaw.cos()) * tilt.cos()).times(away))
+    kit.camera(from, to, 38.0)
+}
+/// 1 at once after a change, then a soft swing back to 0.
+fn springs(age: u32) -> f32 {
+    let t = age.to_f32() * kit.STEP
+    if t > 1.2 { 0.0 } else { (-t * 5.0).exp() * (t * 17.0).cos() }
+}
+
+/// One wheel: the tyre and its rim. `side` is 1 on the right, -1 on the left.
+fn wheel(mut p: kit.Picture, at: kit.Vec3, side: f32, radius: f32, wide: f32, tyre: u32, rim: kit.Color, steer: f32, grown: f32) {
+    let half = if side > 0.0 { 0.0f32 } else { std.f32.PI }
+    let turn = kit.turn_about(kit.UP, half + steer)
+    let r = radius * (if tyre == MUD { 0.955f32 } else if tyre == ROAD { 1.02 } else { 1.0 })
+    p.add(kit.Thing { shape: .Model(tyre), at, turn, size: kit.vec3(wide, r, r).times(grown) })
+    p.add(kit.Thing { shape: .Model(RIM), at, turn, size: kit.vec3(wide, r * 1.02, r * 1.02).times(grown), color: rim })
+}
+
+impl kit.Game for Play {
+    fn about() -> kit.About {
+        kit.about("Autobouwe")
+            .action("tap", ["Mouse0"])
+            .action("left", ["KeyA", "ArrowLeft"])
+            .action("right", ["KeyD", "ArrowRight"])
+            .mouse(.Point).even().touch()
+            .model("tractor_paint.glb").model("tractor_frame.glb").model("tractor_cab.glb").model("tractor_glass.glb")
+            .model("rim.glb").model("tyre_field.glb").model("tyre_road.glb").model("tyre_mud.glb").model("loader_paint.glb").model("loader_iron.glb")
+            .recipe("horn", kit.once(0.55).slide(kit.Slide { hz: 233.0, to: 231.0, within: 0.2, down: 0.5, rich: 0.8 }).slide(kit.Slide { hz: 294.0, to: 292.0, within: 0.2, down: 0.5, rich: 0.8 }).room(0.2))
+            .recipe("ratchet", kit.once(0.35).strike(kit.Strike { of: .Metal, hz: 640.0, ring: 0.18, bright: 0.6 }).air(kit.Air { hz: 1800.0, down: 0.05, loud: 0.3 }))
+    }
+
+    fn meshes(_level: u32) -> Vec<kit.Mesh> {
+        let r = kit.dice(5, "grass")
+        let grass = kit.Mesh.new()
+        for _ in 0..1500u32 {
+            let a = r.range_f32(0.0, std.f32.TAU)
+            let far = r.range_f32(10.2, 26.0)
+            let tall = r.range_f32(0.10, 0.34)
+            kit.tuft(mut grass, mut r, kit.vec3(a.sin() * far, 0.0, a.cos() * far), tall, 6, kit.rgb(0x3E6B2C), kit.rgb(0x93A850))
+        }
+        let bush = kit.ball_mesh(28)
+        for n in 0..bush.corners.len() {
+            let c = bush.corners[n]
+            let d = 1.0 + 0.09 * (c[0] * 17.0 + c[1] * 11.0).sin() + 0.07 * (c[2] * 21.0 - c[1] * 15.0).sin() + 0.05 * (c[0] * 37.0 + c[2] * 31.0).sin()
+            bush.corners[n] = [c[0] * d, c[1] * d, c[2] * d, c[3], c[4], c[5]]
+        }
+        [grass, bush]
+    }
+
+    fn start(_seed: u64, _detail: u32) -> Self {
+        Play { clock: 1000, chosen: [0, 0, 0, 0, 0], changed: [0, 0, 0, 0, 0], yaw: 0.72, tilt: 0.20, away: 11.0, yaw_was: 0.72, tilt_was: 0.20, away_was: 11.0,
+            spin: 0.0, point: (0.0, 0.0), moved: 0.0, on_button: false, touched: false, horn: 0 }
+    }
+
+    fn step(mut g: Self, i: kit.Input, mut s: kit.Sound) {
+        g.clock += 1
+        g.yaw_was = g.yaw
+        g.tilt_was = g.tilt
+        g.away_was = g.away
+        let (x, y) = (i.now.point_x, i.now.point_y)
+        if i.pressed(CLICK) {
+            g.touched = true
+            g.moved = 0.0
+            g.spin = 0.0
+            g.on_button = false
+            for part in 0..PARTS {
+                if kit.over_at(i.now, .Bottom, button_x(part), UP, WIDE, HIGH) {
+                    g.on_button = true
+                    g.chosen[part] = (g.chosen[part] + 1) % many(part)
+                    g.changed[part] = g.clock
+                    s.play(.Own(1), kit.How { pitch: kit.semitones(part.to_f32() * 2.0) })
+                }
+            }
+        } else if i.holds(CLICK) && !g.on_button {
+            let (px, py) = g.point
+            let (dx, dy) = (x - px, y - py)
+            g.moved += dx.abs() + dy.abs()
+            g.spin = dx * 1.9
+            g.yaw += g.spin
+            g.tilt = (g.tilt - dy * 1.1).clamp(0.04, 1.1)
+        } else {
+            if i.let_go(CLICK) && !g.on_button && g.moved < 0.03 {
+                g.horn = g.clock
+                s.play(.Own(0), kit.How {})
+            }
+            g.spin *= 0.94
+            g.yaw += g.spin
+            if !g.touched { g.yaw += 0.0022 }
+        }
+        g.point = (x, y)
+        g.yaw += i.axis(LEFT, RIGHT) * 0.03
+        g.away = (g.away * (1.0 - i.now.wheel * 0.06)).clamp(5.5, 15.0)
+    }
+
+    fn draw(g: Self, mut p: kit.Picture) {
+        let k = p.between
+        p.camera = eye(g.yaw_was + (g.yaw - g.yaw_was) * k, g.tilt_was + (g.tilt - g.tilt_was) * k, g.away_was + (g.away - g.away_was) * k)
+        p.time = g.clock.to_f32() * kit.STEP
+        p.sun = kit.vec3(0.55, 0.62, -0.50)
+        p.sun_color = kit.rgb(0xFFE6BE)
+        p.sky = kit.rgb(0x3F78B8)
+        p.horizon = kit.rgb(0xD6DFDD)
+        p.shade = 0.50
+        p.haze = 160.0
+        p.wind = kit.Wind { strong: 0.35 }
+        p.wet = .Some(kit.Wet { level: 0.0, much: 0.32 })
+
+        // the yard: concrete slabs, grass round them, a hedge
+        p.add(kit.Thing { shape: .Box, at: kit.vec3(0.0, -0.56, 0.0), size: kit.vec3(140.0, 1.0, 140.0), color: kit.rgb(0x5E7F38), stuff: .Grass })
+        for a in 0..4u32 { for b in 0..4u32 {
+            p.add(kit.Thing { shape: .Box, at: kit.vec3(a.to_f32() * 4.5 - 6.75, -0.25, b.to_f32() * 4.5 - 8.0), size: kit.vec3(4.46, 0.5, 4.46), color: kit.rgb(0xA9A59B), stuff: .Limestone, old: true, seed: a * 4 + b })
+        } }
+        p.add(kit.Thing { shape: .Own(0), at: kit.vec3(0.0, -0.06, -1.3), stuff: .Leaves, thin: true, casts: false, sway: 0.10 })
+        for n in 0..44u32 {
+            let a = n.to_f32() * std.f32.TAU / 44.0
+            let big = 3.0 + 1.5 * (n.to_f32() * 2.7).sin()
+            let far = 34.0 + 5.0 * (n.to_f32() * 4.1).sin()
+            p.add(kit.Thing { shape: .Own(1), at: kit.vec3(a.sin() * far, big * 0.30, a.cos() * far), size: kit.vec3(7.6, big * 1.8, 6.0),
+                turn: kit.turn_about(kit.UP, a + n.to_f32()), color: kit.rgb(0x466B34), stuff: .Leaves, seed: n, casts: false })
+        }
+
+        // the tractor: it dips when something is put on it, and when it hoots
+        let shake = springs(g.clock - g.changed[TYRES]) * 0.05 + springs(g.clock - g.changed[LOADER]) * 0.03 + springs(g.clock - g.horn) * 0.018
+        let nod = kit.turn_about(kit.RIGHT, springs(g.clock - g.changed[LOADER]) * -0.022 + springs(g.clock - g.horn) * 0.008)
+        let at = kit.vec3(0.0, shake, 0.0)
+        let lit = g.chosen[LIGHT] == 1 || (g.horn > 0 && g.clock - g.horn < 24)
+        let glow: f32 = if lit { 4.0 } else { -0.75 }
+        let color = paint(g.chosen[PAINT])
+        p.add(kit.Thing { shape: .Model(BODY), at, turn: nod, color })
+        p.add(kit.Thing { shape: .Model(FRAME), at, turn: nod, glow })
+        p.add(kit.Thing { shape: .Model(CAB), at, turn: nod, glow })
+        p.add(kit.Thing { shape: .Model(GLASS), at, turn: nod })
+        if g.chosen[LOADER] == 1 {
+            p.add(kit.Thing { shape: .Model(ARMS), at, turn: nod, color })
+            p.add(kit.Thing { shape: .Model(BUCKET), at, turn: nod })
+        }
+        if lit {
+            for x in [-0.45f32, 0.45] { p.lamp(kit.vec3(x, 1.5, -4.1), kit.rgb(0xFFF0CC), 7.0, 2.0) }
+        }
+        let rim = rims(g.chosen[RIMS])
+        let tyre = match g.chosen[TYRES] { 1 => ROAD, 2 => MUD, _ => FIELD }
+        let grown = 1.0 + springs(g.clock - g.changed[TYRES]) * 0.06
+        for side in [1.0f32, -1.0] {
+            wheel(mut p, kit.vec3(side * 1.02, 0.97, 0.0), side, 0.97, 0.62, tyre, rim, 0.0, grown)
+            wheel(mut p, kit.vec3(side * 0.94, 0.73, -2.78), side, 0.73, 0.50, tyre, rim, 0.0, grown)
+            if g.chosen[TYRES] == 3 { wheel(mut p, kit.vec3(side * 1.69, 0.97, 0.0), side, 0.97, 0.62, tyre, rim, 0.0, grown) }
+        }
+
+        p.words.text(.Top, 0.0, 4.0, 8.0, WHITE, "Autobouwe")
+        for part in 0..PARTS {
+            let x = button_x(part)
+            let hot = g.clock - g.changed[part] < 12
+            p.words.box(.Bottom, x, UP, WIDE, HIGH, 2.5, (if hot { SUN } else { INK }).faded(0.86))
+            let ink = if hot { INK } else { WHITE }
+            p.words.text(.Bottom, x, UP + 8.0, 4.0, ink.faded(0.8), title(part))
+            p.words.text(.Bottom, x, UP + 2.4, 5.0, ink, name(part, g.chosen[part]))
+        }
+    }
+
+    fn state(_g: Self) -> kit.State { .Playing }
+    fn auto(_g: Self) -> Option<kit.Moves> { .None }
+    fn numbers(g: Self, mut n: kit.Numbers) {
+        n.count("paint", g.chosen[PAINT].to_i64())
+        n.count("rims", g.chosen[RIMS].to_i64())
+        n.count("tyres", g.chosen[TYRES].to_i64())
+        n.count("loader", g.chosen[LOADER].to_i64())
+        n.count("light", g.chosen[LIGHT].to_i64())
+        n.number("yaw", g.yaw)
+        n.count("hoots", if g.horn > 0 { 1 } else { 0 })
+    }
+}

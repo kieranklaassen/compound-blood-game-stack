@@ -1,0 +1,18 @@
+# the buttons, a turn with the finger, and a tap on the tractor
+wait 30 point 0 -0.78
+hold tap 6 point 0 -0.78
+wait 20 point -1 -0.78
+expect tyres = 1
+hold tap 6 point -1 -0.78
+wait 20 point 0.5 -0.78
+expect paint = 1
+hold tap 6 point 0.5 -0.78
+wait 20 point 1 -0.78
+expect loader = 1
+hold tap 6 point 1 -0.78
+wait 90 point 0 0.1
+expect light = 1
+hold tap 4 point 0 0.1
+wait 60 point 0 0.1
+expect hoots = 1
+see built
