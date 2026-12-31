@@ -28,13 +28,15 @@ struct Hole { at: kit.Vec3, since: u32, find: u32 }
 pub enum Does_ { Idle, Loads, Tips }
 /// What the button does now.
 @derive(Copy, Eq)
-pub enum Job { Hoot, Load, Tip, Plough, Spray, Mow, Pour, Dig, Leap, Water, Till, Board, Leave, Winch, Drop, Net, Unload, Launch, Roll, Ring }
+pub enum Job { Hoot, Load, Tip, Plough, Spray, Mow, Pour, Dig, Leap, Water, Till, Board, Leave, Winch, Drop, Net, Unload, Launch, Roll, Ring, Doze, Pave, Press, Line, Shove }
 
 pub struct Work {
     pub cargo: Cargo, pub much: f32
     does: Does_, since: u32, from: kit.Vec3
     pub on: bool
     pub heaps: Vec<Heap>
+    /// Whether snow lies: then the blade before the tractor has work.
+    pub snows: bool
     strips: Vec<Strip>, next_strip: u64, last_strip: kit.Vec3
     holes: Vec<Hole>
     /// Each two metres of land, whether the work there is done.
@@ -70,7 +72,7 @@ pub fn work_new(r: Ride) -> Work {
     let load = cargo_of(r.has(.Load))
     let heaps: Vec<Heap> = []
     for s in STORES { if s.3 > 0.0 && s.3 < 4.0 { heaps.push(Heap { at: kit.vec3(s.0, height(s.0, s.1), s.1), what: cargo_of(s.2), much: 1.6, yaw: s.0 }) } }
-    Work { cargo: load, much: if load == .Nothing { 0.0 } else { 1.0 }, does: .Idle, since: 0, from: kit.Vec3 {}, on: false, heaps, strips: [], next_strip: 0, last_strip: kit.Vec3 {}, holes: [], done: [false for _ in 0..28900], fresh: 0, fires: [1.0, 1.0, 1.0, 1.0], clock: 0, line: "", line_at: 0, good: true, hop: 0.0, hop_was: 0.0, up: 0.0, earned: 0, oops: 0, alarm: (kit.Vec3 {}, 0), chime: 0, at_silo: false, round: 0.0, round_was: 0.0,
+    Work { cargo: load, much: if load == .Nothing { 0.0 } else { 1.0 }, does: .Idle, since: 0, from: kit.Vec3 {}, on: false, heaps, snows: false, strips: [], next_strip: 0, last_strip: kit.Vec3 {}, holes: [], done: [false for _ in 0..28900], fresh: 0, fires: [1.0, 1.0, 1.0, 1.0], clock: 0, line: "", line_at: 0, good: true, hop: 0.0, hop_was: 0.0, up: 0.0, earned: 0, oops: 0, alarm: (kit.Vec3 {}, 0), chime: 0, at_silo: false, round: 0.0, round_was: 0.0,
         t: 0.0, pace: 1.0, bites: 0, pose: Pose {}, pose_from: Pose {}, stand_from: (kit.Vec3 {}, 0.0), stand: (kit.Vec3 {}, 0.0), now: (kit.Vec3 {}, 0.0), heap_n: 9999, heap_was: 0.0, lies: 0.0, aid: .None, apex: kit.Vec3 {}, tray_at: kit.Vec3 {}, side: 1.0, dip: 0.0,
         falls: [], given: [3, 3, 9, 4, 3, 2, 3, 3, 8], silo: 0.30, auger: on_ground(AUGER_HOME), auger_was: on_ground(AUGER_HOME), eye: (kit.Vec3 {}, kit.Vec3 {}), eye_was: (kit.Vec3 {}, kit.Vec3 {}), eye_new: true, riddle: .None }
 }
@@ -100,7 +102,9 @@ pub fn Work.job(k: Work, r: Ride) -> Job {
         4 => .Dig
         7 => .Water
         8 | 13 => .Leap
+        14 => machine_job(r.has(.Machine))
         _ => {
+            if has_blade(r) && (k.snows || r.has(.Rear) == 0) { return .Shove }
             if carries(r) > 0 && k.cargo != .Nothing { return .Tip }
             if carries(r) > 0 { return .Load }
             match r.car { 0 => match r.has(.Rear) { 2 => .Spray, 3 => .Plough, _ => .Hoot }, 5 => match r.has(.Rear) { 1 => .Till, 2 => .Mow, _ => .Hoot }, 6 => .Leap, _ => .Hoot }
@@ -109,7 +113,7 @@ pub fn Work.job(k: Work, r: Ride) -> Job {
 }
 fn job_says(j: Job, on: bool) -> (str, str) {
     match j { .Load => ("Lading", "Laden"), .Tip => ("Lading", "Storten"), .Plough => ("Ploeg", if on { "Stop" } else { "Ploegen" }), .Spray => ("Mest", if on { "Stop" } else { "Spuiten" }), .Mow => ("Maaier", if on { "Stop" } else { "Maaien" }), .Pour => ("Graan", "Lossen"),
-        .Dig => ("Bak", "Graven"), .Leap => ("Hup", "Springen"), .Water => ("Water", if on { "Stop" } else { "Blussen" }), .Till => ("Frees", if on { "Stop" } else { "Frezen" }), .Board => ("Station", "Instappen"), .Leave => ("Station", "Uitstappen"), .Winch => ("Lier", "Ophijsen"), .Drop => ("Parapluutje", "Loslaten"), .Net => ("Schepnet", "Vissen"), .Unload => ("Steiger", "Uitladen"), .Launch => ("Raket", "Starten!"), .Roll => ("Truc", "Koprol"), .Ring => ("Klokken", "Luiden"), _ => ("Toeter", "Toeteren") }
+        .Dig => ("Bak", "Graven"), .Leap => ("Hup", "Springen"), .Water => ("Water", if on { "Stop" } else { "Blussen" }), .Till => ("Frees", if on { "Stop" } else { "Frezen" }), .Board => ("Station", "Instappen"), .Leave => ("Station", "Uitstappen"), .Winch => ("Lier", "Ophijsen"), .Drop => ("Parapluutje", "Loslaten"), .Net => ("Schepnet", "Vissen"), .Unload => ("Steiger", "Uitladen"), .Launch => ("Raket", "Starten!"), .Roll => ("Truc", "Koprol"), .Ring => ("Klokken", "Luiden"), .Doze => ("Blad", if on { "Stop" } else { "Schuiven" }), .Pave => ("Asfalt", if on { "Stop" } else { "Leggen" }), .Press => ("Wals", if on { "Stop" } else { "Walsen" }), .Shove => ("Schuif", if on { "Stop" } else { "Schuiven" }), .Line => ("Verf", if on { "Stop" } else { "Strepen" }), _ => ("Toeter", "Toeteren") }
 }
 
 /// The eye goes round to the side of the work, for what hangs behind or digs before is not seen from behind.
@@ -200,7 +204,7 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
     k.clock += 1
     k.since += 1
     k.round_was = k.round
-    k.round = glide(k.round, if k.does != .Idle { 1.0 } else if k.on && b.car != COMBINE { 0.55 } else { 0.0 }, 0.060)
+    k.round = glide(k.round, if k.does != .Idle { 1.0 } else if k.on && b.car != COMBINE && !(k.job(r) is .Shove) { 0.55 } else { 0.0 }, 0.060)
     let dice = kit.dice(k.clock.to_u64(), "work")
     let euros: u32 = 0
     let keeps: f32 = 1.0
@@ -243,7 +247,7 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
     }
 
     // ---- what works as one drives
-    if k.on && k.does == .Idle {
+    if k.on && k.does == .Idle && b.car != MAKER && job != .Shove {
         let moved = b.at.minus(k.last_strip).level().length() > 0.8
         let behind = b.behind
         let field = on_ is .Field

@@ -1,0 +1,21 @@
+scene roads
+wait 0.5s
+tap do
+hold ahead 9.9s
+wait 1s
+tap siren
+wait 0.3s
+tap do
+hold back 12.4s
+wait 1s
+tap siren
+wait 0.3s
+tap do
+hold ahead 10.4s
+wait 1s
+tap siren
+wait 0.3s
+tap do
+hold back 12.4s
+wait 1s
+expect roads >= 1

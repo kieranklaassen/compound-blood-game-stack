@@ -260,6 +260,21 @@ fn Auto.toots(a: Auto, mut s: kit.Sound) {
     let (what, pitch): (u32, f32) = match a.kind { .Bus => (AIR_HORN, 1.3), .Tractor => (TOOT, 0.9), .Ice => (LITTLE_TOOT, 0.9), .Mini => (LITTLE_TOOT, 1.35 + 0.08 * (a.who % 5).to_f32()), _ => (TOOT, 1.25 + 0.3 * (a.far * 0.0).abs() + 0.25 * (a.color.r.to_f32() / 255.0)) }
     s.play(.Own(what), kit.How { loud: 0.6, pitch, at: .Some(a.at), reach: 60.0 })
 }
+/// A small car with an animal in it.
+fn mini_draw(mut p: kit.Picture, at: kit.Vec3, turn: kit.Turn, rolled: f32, seat: u32, color: kit.Color, cross: bool, leaps: f32) {
+    let hop = 0.03 * (rolled * 3.0).sin().abs() + leaps
+    let o = Place { at: at.plus(kit.UP.times(hop)), turn: aside(0.03 * (rolled * 2.0).sin()).then(turn) }
+    p.add(kit.Thing { shape: .Model(F_MINI_PAINT), at: o.at, turn: o.turn, size: kit.vec3(1.2, 1.2, 1.2), color: color, rough: 0.25 })
+    p.add(kit.Thing { shape: .Model(F_MINI_IRON), at: o.at, turn: o.turn, size: kit.vec3(1.2, 1.2, 1.2) })
+    // it sits behind the wheel, and is cross when it is hit
+    let who = mini_who(seat)
+    let (size, y, z): (f32, f32, f32) = match who { .Cow => (0.62f32, 0.42f32, 0.30f32), .Sheep => (0.80, 0.40, 0.25), .Dog => (0.85, 0.42, 0.25), .Hen => (1.35, 0.72, 0.20), _ => (1.8, 0.70, 0.15) }
+    let sits = swing(if who == .Hen || who == .Mother { 0.0 } else { 0.55 }).then(o.turn)
+    beast_draw(mut p, who, o.point(kit.vec3(0.0, y, z)), sits, size, seat, cross, p.time)
+    // a flag at the back, and a scarf in the wind
+    p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.42, 1.25, 1.05)), turn: o.turn, size: kit.vec3(0.03, 1.3, 0.03), color: WHITE })
+    p.add(kit.Thing { shape: .Box, at: o.point(kit.vec3(0.42 + 0.03 * (p.time * 11.0).sin(), 1.75, 1.27)), turn: kit.turn_about(kit.UP, 0.3 * (p.time * 9.0 + rolled).sin()).then(o.turn), size: kit.vec3(0.02, 0.26, 0.42), color: SUN, rough: 0.8 })
+}
 pub fn Traffic.draw(t: Traffic, mut p: kit.Picture, d: Grime) {
     let k = p.between
     for a in t.cars {
@@ -273,18 +288,7 @@ pub fn Traffic.draw(t: Traffic, mut p: kit.Picture, d: Grime) {
         match a.kind {
             .Small => { p.add(kit.Thing { shape: .Own(WORLD_CAR), at, turn, color: a.color, rough: 0.22 }) }
             .Mini => {
-                let hop = 0.03 * (a.rolled * 3.0).sin().abs() + (if a.cross > 200 && a.air <= 0.0 && a.cross <= 230 { 0.5 * ((230.0 - a.cross.to_f32()) * 0.105).sin() } else { 0.0 })
-                let o = Place { at: at.plus(kit.UP.times(hop)), turn: aside(0.03 * (a.rolled * 2.0).sin()).then(turn) }
-                p.add(kit.Thing { shape: .Model(F_MINI_PAINT), at: o.at, turn: o.turn, size: kit.vec3(1.2, 1.2, 1.2), color: a.color, rough: 0.25 })
-                p.add(kit.Thing { shape: .Model(F_MINI_IRON), at: o.at, turn: o.turn, size: kit.vec3(1.2, 1.2, 1.2) })
-                // it sits behind the wheel, and is cross when it is hit
-                let who = mini_who(a.who)
-                let (size, y, z): (f32, f32, f32) = match who { .Cow => (0.62f32, 0.42f32, 0.30f32), .Sheep => (0.80, 0.40, 0.25), .Dog => (0.85, 0.42, 0.25), .Hen => (1.35, 0.72, 0.20), _ => (1.8, 0.70, 0.15) }
-                let sits = swing(if who == .Hen || who == .Mother { 0.0 } else { 0.55 }).then(o.turn)
-                beast_draw(mut p, who, o.point(kit.vec3(0.0, y, z)), sits, size, a.who, a.cross > 180, p.time)
-                // a flag at the back, and a scarf in the wind
-                p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.42, 1.25, 1.05)), turn: o.turn, size: kit.vec3(0.03, 1.3, 0.03), color: WHITE })
-                p.add(kit.Thing { shape: .Box, at: o.point(kit.vec3(0.42 + 0.03 * (p.time * 11.0).sin(), 1.75, 1.27)), turn: kit.turn_about(kit.UP, 0.3 * (p.time * 9.0 + a.rolled).sin()).then(o.turn), size: kit.vec3(0.02, 0.26, 0.42), color: SUN, rough: 0.8 })
+                mini_draw(mut p, at, turn, a.rolled, a.who, a.color, a.cross > 180, if a.cross > 200 && a.air <= 0.0 && a.cross <= 230 { 0.5 * ((230.0 - a.cross.to_f32()) * 0.105).sin() } else { 0.0 })
             }
             .Tractor => {
                 let o = Place { at, turn }

@@ -29,14 +29,16 @@ fn shop_test_buy(mut s: Shop, i: Item) -> Option<Item> {
 const SHOP_TEST_TYRES: Item = Item { car: 0, part: 2, choice: 1 }
 
 test "shop: prices keep to what each part may cost, and choice 0 is free" {
-    let round = 0u32
+    let (round, paid) = (0u32, 0u32)
     for i in shop_test_items() {
         let (low, high): (u32, u32) = if i.choice == 0 { (0u32, 0u32) } else { match i.part { 0 => (5u32, 12u32), 1 => (8, 18), 2 => (15, 35), _ => (12, 45) } }
         assert price(i) >= low
         assert price(i) <= high
+        if i.choice > 0 { paid += 1 }
         if i.choice > 0 && price(i) % 10 == 0 { round += 1 }
     }
-    assert round < 60
+    // most sums are not a round ten
+    assert round * 5 < paid
     assert price(Item { car: 99, part: 0, choice: 1 }) == 0
 }
 

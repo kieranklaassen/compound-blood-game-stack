@@ -2,11 +2,11 @@
 /// Nobody can lose here: a wrong answer costs nothing, there is no clock, and the panel can always be closed.
 namespace game
 
-/// One thing to buy: car 0 to 12, part 0 to 5 (paint, rims, tyres, then tools and trailers), choice 0 to 7.
+/// One thing to buy: car 0 to 14, part 0 to 5 (paint, rims, tyres, then tools and trailers), choice 0 to 7.
 @derive(Copy, Eq, Show)
 pub struct Item { pub car: u32, pub part: u32, pub choice: u32 }
 
-const SHOP_CARS: u32 = 14
+const SHOP_CARS: u32 = 15
 const SHOP_PARTS: u32 = 6
 const SHOP_CHOICES: u32 = 8
 /// No more than this goes into the purse.
