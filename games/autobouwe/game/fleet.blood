@@ -63,7 +63,7 @@ pub fn names(car: u32, kind: Kind) -> Vec<str> {
         .Load => ["leeg", "zand", "stenen"],
         .Bed => ["omlaag", "omhoog"],
         .Pipe => ["in", "uit"],
-        .Boom => ["zelfde", "zwart", "geel", "wit"],
+        .Boom => ["als de lak", "zwart", "geel", "wit"],
         .Tracks => ["rubber", "staal"],
         .Roof => ["beugel", "zonnedak"],
         .Eyes => ["blij", "slaperig", "boos"],

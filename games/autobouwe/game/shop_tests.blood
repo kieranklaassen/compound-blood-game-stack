@@ -14,11 +14,16 @@ fn shop_test_tap(mut s: Shop, at: [f32; 4], shape: f32) -> Option<Item> {
     s.step(shop_test_press(at[0], at[1], shape), 0, 77, mut sound)
 }
 fn shop_test_right(s: Shop) -> u64 { if s.sum.answers[0] == s.sum.right { 0 } else if s.sum.answers[1] == s.sum.right { 1 } else { 2 } }
+/// Klaar, later than a double tap.
+fn shop_test_done(mut s: Shop) {
+    let sound = kit.Sound.new(kit.about("t"))
+    let _ = s.step(shop_test_press(SHOP_FINE[0], SHOP_FINE[1], 1.0), 0, 200, mut sound)
+}
 fn shop_test_buy(mut s: Shop, i: Item) -> Option<Item> {
     s.offer(i, "banden", 5)
     let at = SHOP_ANSWER[shop_test_right(s)]
     let got = shop_test_tap(mut s, at, 1.0)
-    let _ = shop_test_tap(mut s, SHOP_FINE, 1.0)
+    shop_test_done(mut s)
     got
 }
 const SHOP_TEST_TYRES: Item = Item { car: 0, part: 2, choice: 1 }
@@ -134,7 +139,7 @@ test "shop: too little money says how much is missing and closes with its button
     assert s.missing() == price(SHOP_TEST_TYRES) - 3
     for at in SHOP_ANSWER { if at[0] != 0.0 { assert shop_test_tap(mut s, at, 1.0) == Option<Item>.None } }
     assert s.is_open()
-    let _ = shop_test_tap(mut s, SHOP_FINE, 1.0)
+    shop_test_done(mut s)
     assert !s.is_open()
     assert s.money == 3
 }
@@ -220,4 +225,11 @@ test "Little E's cart keeps its own dirt" {
     assert d.much(little) == 0.0
     d.all(little, 0.0)
     assert d.much(big) == 1.0
+}
+test "shop: the second half of a double tap is no answer" {
+    let s = shop_new()
+    s.offer(SHOP_TEST_TYRES, "x", 60)
+    let right = shop_test_right(s)
+    assert shop_test_tap(mut s, SHOP_ANSWER[right], 1.0) == Option<Item>.None
+    assert s.money == 40
 }

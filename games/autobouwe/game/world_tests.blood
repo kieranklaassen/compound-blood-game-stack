@@ -111,6 +111,9 @@ test "streets from north to south are wide enough" {
     // the building site lies across the last piece of the third street
     for (x, end) in [(44.0f32, 102.0f32), (84.0, 102.0), (124.0, 58.0), (164.0, 102.0)] { least = least.min(world_narrowest([(x, -118.0), (x, -60.0), (x, 0.0), (x, end)])) }
     assert least >= 2.4
+    let both = 999.0f32
+    for (x, end) in [(84.0f32, 102.0f32), (124.0, 58.0)] { both = both.min(world_narrowest([(x, -118.0), (x, -60.0), (x, 0.0), (x, end)])) }
+    assert both >= 3.0
 }
 test "streets from west to east are wide enough" {
     let least = 999.0f32

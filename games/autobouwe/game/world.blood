@@ -57,8 +57,8 @@ const WORLD_BALES: [(f32, f32, f32); 10] = [(-68.0, 97.0, 0.4), (-58.0, 106.0, 1
 /// Cars at the kerb and before the shops: x, z, yaw, colour.
 const WORLD_CARS: [(f32, f32, f32, u32); 20] = [
     (54.0, -47.5, 0.0, 0xB8BCC0), (57.0, -47.6, 3.14, 0x8E1F1C), (70.0, -47.4, 0.0, 0x24324A), (73.0, -47.6, 0.0, 0xE8E6E0), (76.0, -47.5, 3.14, 0x3A3D40),
-    (47.4, -104.0, 0.0, 0x3E5C46), (80.6, -88.0, 3.14, 0xE8E6E0), (87.4, -101.0, 0.0, 0x24324A), (120.6, -90.0, 3.14, 0x9A2A20), (127.4, -88.0, 0.0, 0xB8BCC0), (160.6, -101.0, 3.14, 0x2A2C2E),
-    (47.4, -14.0, 0.0, 0x9A2A20), (80.6, -1.0, 3.14, 0xB8BCC0), (47.4, 29.0, 0.0, 0x24324A), (80.6, 43.0, 3.14, 0xD9A92A), (87.4, 30.0, 0.0, 0xE8E6E0), (120.6, 42.0, 3.14, 0x2A2C2E), (127.4, 43.0, 0.0, 0x3E5C46), (160.6, 29.0, 3.14, 0xB8BCC0), (160.6, -46.0, 3.14, 0x34608C)]
+    (47.4, -104.0, 0.0, 0x3E5C46), (79.6, -88.0, 3.14, 0xE8E6E0), (88.4, -101.0, 0.0, 0x24324A), (119.6, -90.0, 3.14, 0x9A2A20), (128.4, -88.0, 0.0, 0xB8BCC0), (160.6, -101.0, 3.14, 0x2A2C2E),
+    (47.4, -14.0, 0.0, 0x9A2A20), (79.6, -1.0, 3.14, 0xB8BCC0), (47.4, 29.0, 0.0, 0x24324A), (79.6, 43.0, 3.14, 0xD9A92A), (88.4, 30.0, 0.0, 0xE8E6E0), (119.6, 42.0, 3.14, 0x2A2C2E), (128.4, 43.0, 0.0, 0x3E5C46), (160.6, 29.0, 3.14, 0xB8BCC0), (160.6, -46.0, 3.14, 0x34608C)]
 
 /// A house with a pitched roof: its middle, a quarter turn for its front, how wide and deep, floors, and what it looks like.
 @derive(Copy)
@@ -236,8 +236,8 @@ pub fn walls() -> Vec<Wall> {
         world_wall(mut out, h.x, h.z, hx, hz, 5.0)
     }
     // shops, church and tower, flats, school, fire station; the shell on the building site, its crane, hut, container and pipes
-    for (x, z, hx, hz) in [(64.0f32, -57.0f32, 12.0f32, 5.0f32), (104.0, -52.0, 5.0, 10.0), (104.0, -40.5, 3.0, 3.0), (134.0, -52.0, 5.0, 12.0), (154.0, -52.0, 5.0, 12.0), (104.0, -16.0, 12.0, 5.0), (144.0, -14.0, 11.0, 7.0),
-        (100.0, 84.0, 9.0, 6.0), (113.0, 70.0, 1.1, 1.1), (93.0, 67.5, 3.1, 1.3), (154.5, 67.0, 3.1, 1.3), (154.5, 94.0, 3.2, 1.2),
+    for (x, z, hx, hz) in [(64.0f32, -56.45f32, 12.0f32, 5.55f32), (102.0, -10.0, 1.4, 1.0), (104.0, -52.0, 5.7, 10.0), (104.0, -40.5, 3.0, 3.0), (134.0, -52.0, 5.0, 12.0), (154.0, -52.0, 5.0, 12.0), (104.0, -16.0, 12.0, 5.0), (144.0, -14.0, 11.0, 7.0),
+        (100.0, 83.25, 9.1, 6.85), (113.0, 70.0, 1.1, 1.1), (93.0, 67.5, 3.1, 1.3), (154.5, 67.0, 3.1, 1.3), (154.5, 94.0, 3.2, 1.2),
         // the hall beside the yard, barn, farmhouse, silos, bales at the farm
         (25.0, 1.0, 6.0, 9.0), (-90.0, -6.0, 6.0, 10.0), (-91.0, -29.0, 5.0, 4.5), (-88.5, 9.0, 4.6, 2.2)] { world_wall(mut out, x, z, hx, hz, 5.0) }
     for t in WORLD_TREES { let r = 0.32 * t.3 ; world_wall(mut out, t.0, t.1, r, r, 3.0) }
@@ -649,9 +649,9 @@ fn world_streets(mut w: WorldSet) {
             w.face(WORLD_PLAIN, [kit.vec3(o0.0, 0.0, o0.1), kit.vec3(o1.0, 0.0, o1.1), kit.vec3(o1.0, top, o1.1), kit.vec3(o0.0, top, o0.1)], kerb.times(0.55), kerb)
             w.face(WORLD_PLAIN, [kit.vec3(o0.0, top, o0.1), kit.vec3(o1.0, top, o1.1), kit.vec3(i1.0, top, i1.1), kit.vec3(i0.0, top, i0.1)], kerb, kerb)
             let u = kit.UP
-            w.patch(WORLD_SLAB, [kit.vec3(i0.0, WORLD_KERB, i0.1), kit.vec3(i1.0, WORLD_KERB, i1.1), kit.vec3(p1.0, WORLD_KERB, p1.1), kit.vec3(p0.0, WORLD_KERB, p0.1)], [u, u, u, u], [world_slab_color(i0.0, i0.1), world_slab_color(i1.0, i1.1), world_slab_color(p1.0, p1.1), world_slab_color(p0.0, p0.1)])
+            w.patch(WORLD_SLAB, [kit.vec3(i0.0, WORLD_KERB + 0.010, i0.1), kit.vec3(i1.0, WORLD_KERB + 0.010, i1.1), kit.vec3(p1.0, WORLD_KERB + 0.010, p1.1), kit.vec3(p0.0, WORLD_KERB + 0.010, p0.1)], [u, u, u, u], [world_slab_color(i0.0, i0.1), world_slab_color(i1.0, i1.1), world_slab_color(p1.0, p1.1), world_slab_color(p0.0, p0.1)])
         }
-        let inner = (b.0 - b.2 + 2.4, b.1 - b.3 + 2.4, b.0 + b.2 - 2.4, b.1 + b.3 - 2.4)
+        let inner = (b.0 - b.2 + 2.3, b.1 - b.3 + 2.3, b.0 + b.2 - 2.3, b.1 + b.3 - 2.3)
         if b.2 > 20.0 { world_sheet(mut w, WORLD_SOIL, inner, 2.0, 0.0, world_site_color) } else if !world_paved(b.0, b.1) { world_sheet(mut w, WORLD_GREEN, inner, 4.0, 0.0, world_lawn_color) } else if b.0 == 104.0 { world_sheet(mut w, WORLD_SLAB, inner, 4.0, 0.0, world_slab_color) } else { world_sheet(mut w, WORLD_HARD, inner, 4.0, 0.0, world_tar_color) }
     } }
     // dashes in the middle, and a crossing for feet at the ends of each street
@@ -1421,7 +1421,7 @@ pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32) {
         let at = kit.vec3((piece % 4).to_f32() * 90.0 - 135.0, 3.0, (piece / 4).to_f32() * 90.0 - 135.0)
         if !world_seen(c, at, 66.0, 600.0) { continue }
         // the land itself is never left out, or one would see through it
-        let near = world_seen(c, at, 66.0, 260.0)
+        let near = world_seen(c, at, 66.0, 440.0)
         for kind in 0..WORLD_KINDS {
             if !near && kind != WORLD_GREEN && kind != WORLD_BUSH && kind != WORLD_HARD { continue }
             let (stuff, rough) = world_stuff(kind)
@@ -1469,7 +1469,7 @@ pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32) {
     }
     for (x, z, yaw, color) in WORLD_CARS {
         let at = kit.vec3(x, height(x, z) * 0.5, z)
-        if world_seen(c, at, 3.0, 130.0) { p.add(kit.Thing { shape: .Own(first + WORLD_CAR), at, turn: kit.turn_about(kit.UP, yaw), color: kit.rgb(color), rough: 0.22 }) }
+        if world_seen(c, at, 3.0, 260.0) { p.add(kit.Thing { shape: .Own(first + WORLD_CAR), at, turn: kit.turn_about(kit.UP, yaw), color: kit.rgb(color), rough: 0.22 }) }
     }
     // long grass near the camera
     let (gx, gz) = ((c.at.x / 4.0).floor(), (c.at.z / 4.0).floor())

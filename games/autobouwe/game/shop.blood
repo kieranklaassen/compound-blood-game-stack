@@ -141,8 +141,8 @@ fn shop_over(now: kit.Moves, at: [f32; 4]) -> bool {
 
 /// One step of the panel. It gives the item in the step in which it is bought.
 pub fn Shop.step(mut s: Shop, i: kit.Input, click: u32, clock: u32, mut sound: kit.Sound) -> Option<Item> {
-    // the press that opened it isn't an answer
-    if !s.is_open() || !i.pressed(click) || clock == s.opened { return .None }
+    // the press that opened it isn't an answer, nor is the second half of a double tap
+    if !s.is_open() || !i.pressed(click) || clock < s.opened + 20 { return .None }
     match s.page {
         .Sum => {
             for n in 0..3u64 {
@@ -157,6 +157,7 @@ pub fn Shop.step(mut s: Shop, i: kit.Input, click: u32, clock: u32, mut sound: k
                 s.gives(s.item)
                 s.bought = (s.bought + 1) % 10000
                 s.page = .Paid
+                s.opened = clock
                 for k in 0..3u32 { sound.note(.Pass, kit.How { pitch: kit.semitones(k.to_f32() * 4.0), late: k.to_f32() * 0.045, loud: 0.6 }) }
                 return .Some(s.item)
             }
@@ -273,7 +274,7 @@ pub fn Shop.draw(s: Shop, mut p: kit.Picture, clock: u32) {
     if s.page == .Short {
         shop_line(mut p.words, 0.0, -27.0, 5.0, 88.0, SHOP_WHITE, "Je hebt ${s.money} euro.")
         shop_line(mut p.words, 0.0, -20.5, 5.0, 88.0, SHOP_WHITE, "${s.name} ${shop_costs(s.name)} ${price(s.item)} euro.")
-        shop_line(mut p.words, 0.0, -9.0, 7.6, 88.0, SHOP_SUN, "Je mist nog ${s.missing()} euro.")
+        shop_line(mut p.words, 0.0, -9.0, 7.6, 88.0, SHOP_SUN, "Je hebt nog ${s.missing()} euro nodig.")
         shop_cash(mut p.words, 0.0, -0.5, s.missing(), 1.0)
         shop_line(mut p.words, 0.0, 17.0, 5.6, 88.0, SHOP_WHITE, "Ga munten zoeken!")
         shop_button(mut p.words, SHOP_FINE, SHOP_BLUE, SHOP_WHITE, 6.4, "Oké")
