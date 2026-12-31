@@ -1,0 +1,540 @@
+/// The driving, one behaviour a test. The yard is flat, so what has to be exact is tried there; the rest is taken loosely,
+/// for the land may change. Grip is given by hand.
+namespace game
+
+const DRIVE_T_BIG: Body = Body { half_wide: 1.35, ahead: 4.1, behind: 1.2, base: 2.78, quick: 11.0 }
+const DRIVE_T_KEYS: [u32; 4] = [1, 2, 3, 4]
+
+fn drive_t_yard(x: f32, z: f32, yaw: f32) -> Drive { drive_from(kit.vec3(x, 0.0, z), yaw) }
+fn drive_t_goes(mut d: Drive, steps: u32, gas: f32, wheel: f32, grip: f32, walls: [Wall]) { for _ in 0..steps { d.step(DRIVE_T_BIG, gas, wheel, grip, walls) } }
+fn drive_t_wall(x: f32, z: f32, half_x: f32, half_z: f32, yaw: f32) -> Wall { Wall { at: kit.vec3(x, 1.5, z), half: kit.vec3(half_x, 1.5, half_z), yaw } }
+fn drive_t_deep(d: Drive, walls: [Wall]) -> f32 { drive_deep(drive_box(d.at, d.yaw, DRIVE_T_BIG), 3.0, walls) }
+/// The finger, and the step before.
+fn drive_t_finger(x: f32, y: f32, before: u32) -> kit.Input { kit.Input { now: kit.Moves { held: 1, point_x: x, point_y: y }, before } }
+fn drive_t_holds(keys: [u32]) -> kit.Input { kit.Input { now: kit.Moves { held: kit.holding(keys) } } }
+
+test "gas ahead goes to -z, and slowly at first" {
+    let d = drive_t_yard(0.0, 10.0, 0.0)
+    drive_t_goes(mut d, 30, 1.0, 0.0, 1.0, [])
+    let early = d.speed
+    drive_t_goes(mut d, 60, 1.0, 0.0, 1.0, [])
+    assert early < 2.5
+    assert d.speed > early + 1.5
+    assert d.at.z < 7.0
+    assert d.at.x.abs() < 0.01
+}
+test "it tops out" {
+    let d = drive_t_yard(0.0, 10.0, 0.0)
+    let most: f32 = 0.0
+    for _ in 0..900u32 { d.step(DRIVE_T_BIG, 1.0, 0.0, 1.0, []) ; most = most.max(d.speed) }
+    assert most <= DRIVE_T_BIG.quick
+    assert most > DRIVE_T_BIG.quick * 0.8
+}
+test "little grip is slower" {
+    let (a, b) = (drive_t_yard(0.0, 12.0, 0.0), drive_t_yard(0.0, 12.0, 0.0))
+    drive_t_goes(mut a, 120, 1.0, 0.0, 1.0, [])
+    drive_t_goes(mut b, 120, 1.0, 0.0, 0.4, [])
+    assert b.speed < a.speed * 0.75
+    assert b.speed > 1.0
+}
+test "up a hill it is slower" {
+    let (a, b) = (drive_t_yard(0.0, 12.0, 0.0), drive_t_yard(0.0, 12.0, 0.0))
+    for _ in 0..150u32 { a.step(DRIVE_T_BIG, 1.0, 0.0, 1.0, []) ; b.pitch = 0.25 ; b.step(DRIVE_T_BIG, 1.0, 0.0, 1.0, []) }
+    assert b.speed < a.speed * 0.85
+    assert b.speed > a.speed * 0.4
+}
+test "left turns left" {
+    let d = drive_t_yard(5.0, 8.0, 0.0)
+    drive_t_goes(mut d, 100, 0.6, -1.0, 1.0, [])
+    assert d.steer > 0.2
+    assert d.yaw > 0.4
+    assert d.at.x < 4.7
+}
+test "right turns right" {
+    let d = drive_t_yard(-5.0, 8.0, 0.0)
+    drive_t_goes(mut d, 100, 0.6, 1.0, 1.0, [])
+    assert d.yaw < -0.4
+    assert d.at.x > -4.7
+}
+test "it answers the wheel within a fifth of a second" {
+    let d = drive_t_yard(0.0, 8.0, 0.0)
+    drive_t_goes(mut d, 12, 0.6, 1.0, 1.0, [])
+    assert d.steer < -0.3
+}
+test "the wheels come back by themselves" {
+    let d = drive_t_yard(0.0, 8.0, 0.0)
+    drive_t_goes(mut d, 60, 0.6, 1.0, 1.0, [])
+    drive_t_goes(mut d, 45, 0.6, 0.0, 1.0, [])
+    assert d.steer.abs() < 0.02
+}
+test "without gas it stands still soon" {
+    let d = drive_t_yard(0.0, 12.0, 0.0)
+    drive_t_goes(mut d, 90, 1.0, 0.0, 1.0, [])
+    drive_t_goes(mut d, 180, 0.0, 0.0, 1.0, [])
+    assert d.speed == 0.0
+}
+test "gas back brakes first" {
+    let d = drive_t_yard(0.0, 12.0, 0.0)
+    drive_t_goes(mut d, 90, 1.0, 0.0, 1.0, [])
+    let fast = d.speed
+    drive_t_goes(mut d, 15, -1.0, 0.0, 1.0, [])
+    assert d.speed < fast - 1.5
+    assert d.speed >= 0.0
+}
+test "gas back backs up then" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    drive_t_goes(mut d, 120, -1.0, 0.0, 1.0, [])
+    assert d.speed < -1.5
+    assert d.at.z > 1.5
+}
+test "wheels turn back when it backs up" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    drive_t_goes(mut d, 120, -1.0, 0.0, 1.0, [])
+    assert d.rolled < -1.5
+}
+
+test "a wall ahead stops it" {
+    let walls = [drive_t_wall(0.0, -6.0, 6.0, 0.3, 0.0)]
+    let d = drive_t_yard(0.0, 9.0, 0.0)
+    let deepest: f32 = 0.0
+    for _ in 0..360u32 { d.step(DRIVE_T_BIG, 1.0, 0.0, 1.0, walls) ; deepest = deepest.max(drive_t_deep(d, walls)) }
+    assert deepest < 0.02
+    assert d.at.z - DRIVE_T_BIG.ahead >= -5.72
+    assert d.speed < 1.0
+}
+test "a hit is told" {
+    let walls = [drive_t_wall(0.0, -6.0, 6.0, 0.3, 0.0)]
+    let d = drive_t_yard(0.0, 9.0, 0.0)
+    let most: f32 = 0.0
+    for _ in 0..360u32 { d.step(DRIVE_T_BIG, 1.0, 0.0, 1.0, walls) ; most = most.max(d.bump) }
+    assert most > 2.0
+}
+test "from a wall one gets away again" {
+    let walls = [drive_t_wall(0.0, -6.0, 60.0, 0.3, 0.0)]
+    let d = drive_t_yard(0.0, 4.0, 0.0)
+    drive_t_goes(mut d, 240, 1.0, 0.0, 1.0, walls)
+    let at = d.at
+    drive_t_goes(mut d, 150, -1.0, -0.6, 1.0, walls)
+    assert d.at.z > at.z + 2.0
+}
+test "at a slant it slides along the wall" {
+    let walls = [drive_t_wall(6.0, 0.0, 0.3, 30.0, 0.0)]
+    let d = drive_t_yard(2.0, 11.0, -0.5)
+    let deepest: f32 = 0.0
+    for _ in 0..240u32 { d.step(DRIVE_T_BIG, 0.7, 0.0, 1.0, walls) ; deepest = deepest.max(drive_t_deep(d, walls)) }
+    assert deepest < 0.02
+    assert d.at.z < 3.0
+    assert d.yaw.abs() < 0.15
+    assert d.at.x + DRIVE_T_BIG.half_wide < 5.75
+}
+test "a wall that stands askew" {
+    let walls = [drive_t_wall(0.0, -4.0, 8.0, 0.4, 0.7)]
+    let d = drive_t_yard(0.0, 9.0, 0.0)
+    let deepest: f32 = 0.0
+    for _ in 0..300u32 { d.step(DRIVE_T_BIG, 1.0, 0.0, 1.0, walls) ; deepest = deepest.max(drive_t_deep(d, walls)) }
+    assert deepest < 0.02
+}
+test "it doesn't turn into a wall beside it" {
+    let walls = [drive_t_wall(1.8, 0.0, 0.3, 14.0, 0.0), drive_t_wall(-1.8, 0.0, 0.3, 14.0, 0.0)]
+    let d = drive_t_yard(0.0, 6.0, 0.0)
+    let deepest: f32 = 0.0
+    for n in 0..240u32 { d.step(DRIVE_T_BIG, 0.6, if n / 40 % 2 == 0 { 1.0 } else { -1.0 }, 1.0, walls) ; deepest = deepest.max(drive_t_deep(d, walls)) }
+    assert deepest < 0.05
+    assert d.at.z < 3.0
+}
+test "off the corner of a house it slips by itself" {
+    let walls = [drive_t_wall(5.7, -3.0, 5.0, 4.0, 0.0)]
+    let d = drive_t_yard(0.0, 11.0, 0.0)
+    let deepest: f32 = 0.0
+    for _ in 0..420u32 { d.step(DRIVE_T_BIG, 1.0, 0.0, 1.0, walls) ; deepest = deepest.max(drive_t_deep(d, walls)) }
+    assert deepest < 0.03
+    assert d.at.z < -6.0
+}
+test "with its nose against a wall it can still turn away" {
+    let walls = [drive_t_wall(0.0, -6.0, 60.0, 0.3, 0.0)]
+    let d = drive_t_yard(0.0, 4.0, 0.0)
+    drive_t_goes(mut d, 180, 1.0, 0.0, 1.0, walls)
+    drive_t_goes(mut d, 150, 1.0, -1.0, 1.0, walls)
+    assert d.yaw > 1.0
+}
+test "out of a corner it gets again" {
+    let walls = [drive_t_wall(0.0, -7.0, 8.0, 0.3, 0.0), drive_t_wall(5.0, 0.0, 0.3, 8.0, 0.0)]
+    let d = drive_t_yard(1.0, 4.0, -0.4)
+    drive_t_goes(mut d, 400, 1.0, 0.8, 1.0, walls)
+    let at = d.at
+    drive_t_goes(mut d, 180, -1.0, 0.0, 1.0, walls)
+    assert d.at.far_from(at) > 2.0
+    assert drive_t_deep(d, walls) < 0.02
+}
+test "a wild drive among walls never gets into one and never stays stuck" {
+    let walls = [drive_t_wall(9.0, 0.0, 0.3, 12.0, 0.0), drive_t_wall(-9.0, 0.0, 0.3, 12.0, 0.0), drive_t_wall(0.0, -9.0, 10.0, 0.3, 0.0), drive_t_wall(0.0, 11.0, 10.0, 0.3, 0.0), drive_t_wall(1.0, 0.0, 1.0, 1.0, 0.6)]
+    let r = kit.dice(3, "wild")
+    let d = drive_t_yard(-5.0, 6.0, 0.0)
+    let (deepest, longest, still): (f32, u32, u32) = (0.0, 0, 0)
+    for _ in 0..120u32 {
+        let gas = if r.unit_f32() < 0.6 { 1.0f32 } else { -1.0 }
+        let wheel = r.range_f32(-1.0, 1.0)
+        let from = d.at
+        for _ in 0..60u32 { d.step(DRIVE_T_BIG, gas, wheel, 1.0, walls) ; deepest = deepest.max(drive_t_deep(d, walls)) }
+        if d.at.far_from(from) < 0.3 { still += 1 ; longest = std.num.max(longest, still) } else { still = 0 }
+    }
+    assert deepest < 0.05
+    assert longest <= 7
+    assert d.at.x.abs() < 9.0
+}
+test "a beam high over the way is no wall" {
+    let walls = [Wall { at: kit.vec3(0.0, 5.0, 0.0), half: kit.vec3(6.0, 0.4, 0.4), yaw: 0.0 }]
+    let d = drive_t_yard(0.0, 9.0, 0.0)
+    drive_t_goes(mut d, 200, 1.0, 0.0, 1.0, walls)
+    assert d.at.z < -1.0
+}
+
+test "it never leaves the land" {
+    let d = drive_from(kit.vec3(150.0, 0.0, 120.0), -1.2)
+    let (far, slow): (f32, f32) = (0.0, 100.0)
+    for n in 0..2400u32 { d.step(DRIVE_T_BIG, 1.0, 0.0, 1.0, []) ; far = far.max(d.at.x.abs()).max(d.at.z.abs()) ; if n > 900 { slow = slow.min(d.speed) } }
+    assert far <= DRIVE_LAND + 0.01
+    assert d.at.is_finite()
+}
+test "at the end of the land it can turn round" {
+    let d = drive_from(kit.vec3(150.0, 0.0, 0.0), -1.5)
+    drive_t_goes(mut d, 600, 1.0, 0.0, 1.0, [])
+    let least = d.at.x
+    for _ in 0..420u32 { d.step(DRIVE_T_BIG, 1.0, -1.0, 1.0, []) ; least = least.min(d.at.x) }
+    assert least < DRIVE_LAND - 5.0
+}
+test "it stands on the land wherever it goes" {
+    let d = drive_t_yard(0.0, 0.0, 0.8)
+    let worst: f32 = 0.0
+    for n in 0..1500u32 {
+        d.step(DRIVE_T_BIG, 1.0, (n.to_f32() * 0.01).sin() * 0.5, 0.9, [])
+        let (a, b) = drive_axles(d.at, d.yaw, DRIVE_T_BIG)
+        worst = worst.max((d.at.y - height(b.x, b.z)).abs())
+    }
+    assert worst < 0.3
+    assert d.pitch.abs() < 0.9
+}
+test "ahead uphill looks up" {
+    assert drive_turn(0.0, 0.2, 0.0).apply(kit.AHEAD).y > 0.1
+}
+test "leaning right puts the right side down" {
+    assert drive_turn(0.0, 0.0, 0.2).apply(kit.RIGHT).y < -0.1
+}
+test "place and turn go smoothly between two steps" {
+    let d = drive_t_yard(0.0, 8.0, 0.0)
+    drive_t_goes(mut d, 60, 1.0, 1.0, 1.0, [])
+    let (a, b, c) = (d.place(0.0), d.place(0.5), d.place(1.0))
+    assert (a.mix(c, 0.5).minus(b)).length() < 0.001
+    assert c.minus(d.at).length() < 0.001
+}
+
+test "in deep mud a road tyre gets stuck" {
+    let d = drive_t_yard(0.0, 8.0, 0.0)
+    drive_t_goes(mut d, 60, 1.0, 0.0, 1.0, [])
+    let grip = grip_of(.Mud, 1)
+    drive_t_goes(mut d, 420, 1.0, 0.0, grip, [])
+    assert d.stuck_for > 1.5
+    assert d.speed.abs() < 0.2
+    assert d.slip > 0.5
+}
+test "a short piece of mud is taken with a run" {
+    let d = drive_t_yard(0.0, 12.0, 0.0)
+    drive_t_goes(mut d, 150, 1.0, 0.0, 1.0, [])
+    let at = d.at
+    let least: f32 = 99.0
+    while d.at.far_from(at) < 3.0 { d.step(DRIVE_T_BIG, 1.0, 0.0, 0.1, []) ; least = least.min(d.speed) }
+    assert least > 1.0
+}
+test "mud tyres never get stuck" {
+    let d = drive_t_yard(0.0, 12.0, 0.0)
+    let grip = grip_of(.Mud, 2)
+    drive_t_goes(mut d, 300, 1.0, 0.0, grip, [])
+    assert d.stuck_for == 0.0
+    assert d.speed > 4.0
+}
+test "field and double tyres get through mud slowly" {
+    assert grip_of(.Mud, 0) > DRIVE_LOW
+    assert grip_of(.Mud, 3) > grip_of(.Mud, 0)
+    assert grip_of(.Mud, 2) > grip_of(.Mud, 3)
+}
+test "the road tyre is the quickest on the road" {
+    for n in [0u32, 2, 3] { assert grip_of(.Road, n) < grip_of(.Road, 1) }
+    for n in [0u32, 1, 2, 3] { assert grip_of(.Road, n) > 0.6 }
+}
+test "a tyre there isn't counts as the last" { assert grip_of(.Road, 77) == grip_of(.Road, 3) }
+
+/// Drives into mud that lies across the yard from z = 4 on and is `long`, and waits for Little E. When it was free, or 0.
+fn drive_t_rescue(long: f32, walls: [Wall], start: kit.Vec3) -> (f32, Drive, Friend) {
+    let d = drive_from(start, 0.0)
+    let f = friend_beside(d, DRIVE_T_BIG)
+    let (stuck, free): (u32, u32) = (0, 0)
+    let pulled = false
+    for n in 0..1800u32 {
+        let mud = d.at.z < 4.0 && d.at.z > 4.0 - long
+        d.step(DRIVE_T_BIG, if pulled && !f.is_pulling() { 0.0 } else { 1.0 }, 0.0, if mud { 0.1 } else { 1.0 }, walls)
+        f.step(mut d, DRIVE_T_BIG)
+        if stuck == 0 && d.stuck_for > 0.0 { stuck = n }
+        if f.is_pulling() { pulled = true }
+        if pulled && !f.is_pulling() && free == 0 { free = n }
+    }
+    (if free > stuck { (free - stuck).to_f32() * kit.STEP } else { 0.0 }, d, f)
+}
+test "Little E pulls it out" {
+    let (took, d, _f) = drive_t_rescue(9.0, [], kit.vec3(0.0, 0.0, 9.0))
+    assert took > 1.5
+    assert took < 8.0
+    assert d.at.z < -4.9 || d.at.z > 3.9
+    assert d.stuck_for == 0.0
+}
+test "with a wall ahead it is pulled out all the same" {
+    let walls = [drive_t_wall(0.0, -5.0, 9.0, 0.4, 0.0)]
+    let (took, d, _f) = drive_t_rescue(8.0, walls, kit.vec3(0.0, 0.0, 9.0))
+    assert took > 1.5
+    assert took < 10.0
+    assert d.at.z > 3.8
+    assert drive_t_deep(d, walls) < 0.05
+}
+test "with the gas still down after the pull, Little E gets out of the way" {
+    let d = drive_t_yard(0.0, 9.0, 0.0)
+    let f = friend_beside(d, DRIVE_T_BIG)
+    let small = Body { half_wide: 0.6, ahead: 1.2, behind: 0.5, base: 1.0, quick: 1.0 }
+    let (deepest, since): (f32, u32) = (0.0, 0)
+    let pulled = false
+    for n in 0..1200u32 {
+        d.step(DRIVE_T_BIG, 1.0, 0.0, if n > 60 && n < 500 { 0.1 } else { 1.0 }, [])
+        f.step(mut d, DRIVE_T_BIG)
+        if f.is_pulling() { pulled = true } else if pulled { since += 1 }
+        if since == 150 { break }
+        if drive_apart(drive_box(f.at, f.yaw, small), drive_box(d.at, d.yaw, DRIVE_T_BIG)) is .Some((_, deep)) { deepest = deepest.max(deep) }
+    }
+    assert since == 150
+    assert deepest < 0.05
+    assert f.at.minus(d.at).turned(-d.yaw).z > -DRIVE_T_BIG.ahead
+}
+test "a machine with its origin in the middle turns about its rear axle" {
+    let body = Body { half_wide: 1.3, ahead: 3.0, behind: 3.0, base: 3.0, quick: 9.0, rear: 1.5 }
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    for _ in 0..60u32 { d.step(body, 0.5, 1.0, 1.0, []) }
+    let (_, was) = drive_axles(d.at, d.yaw, body)
+    let yaw = d.yaw
+    d.step(body, 0.5, 1.0, 1.0, [])
+    let (_, now) = drive_axles(d.at, d.yaw, body)
+    assert d.yaw < -0.1
+    assert now.minus(was).level().dot(kit.RIGHT.turned(yaw)).abs() < 0.001
+}
+test "a long lorry gets out of the mud too" {
+    let body = Body { half_wide: 1.25, ahead: 5.9, behind: 2.0, base: 4.6, quick: 14.0 }
+    let d = drive_t_yard(0.0, 9.0, 0.0)
+    let f = friend_beside(d, body)
+    let pulled = false
+    let free: u32 = 0
+    for n in 0..1200u32 {
+        d.step(body, 1.0, 0.0, if d.at.z < 7.0 && d.at.z > -2.0 { 0.1 } else { 1.0 }, [])
+        f.step(mut d, body)
+        if f.is_pulling() { pulled = true } else if pulled && free == 0 { free = n }
+    }
+    assert free > 0
+    assert free < 720
+    assert d.at.z < -3.0
+}
+test "it can drive on after that" {
+    let (_took, d, _f) = drive_t_rescue(9.0, [], kit.vec3(0.0, 0.0, 9.0))
+    let at = d.at
+    drive_t_goes(mut d, 120, 1.0, 0.0, 1.0, [])
+    assert d.at.far_from(at) > 3.0
+}
+test "while it pulls there is a rope, and it is no longer than a rope" {
+    let d = drive_t_yard(0.0, 6.0, 0.0)
+    let f = friend_beside(d, DRIVE_T_BIG)
+    let (seen, longest): (u32, f32) = (0, 0.0)
+    for n in 0..900u32 {
+        d.step(DRIVE_T_BIG, 1.0, 0.0, if n < 400 { 0.1 } else { 1.0 }, [])
+        f.step(mut d, DRIVE_T_BIG)
+        if f.rope(d, DRIVE_T_BIG, 1.0) is .Some((a, b)) { seen += 1 ; longest = longest.max(a.far_from(b)) }
+    }
+    assert seen > 60
+    assert longest < 4.5
+}
+test "it says what it does" {
+    let d = drive_t_yard(0.0, 6.0, 0.0)
+    let f = friend_beside(d, DRIVE_T_BIG)
+    let heard = ""
+    let last = ""
+    for n in 0..900u32 {
+        d.step(DRIVE_T_BIG, 1.0, 0.0, if n < 400 { 0.1 } else { 1.0 }, [])
+        f.step(mut d, DRIVE_T_BIG)
+        let now = f.says() ?? ""
+        if now != last { heard.push(now) ; last = now.clone() }
+    }
+    assert heard == "Kom maar!Hou je vast!Los!"
+}
+
+test "Little E keeps up" {
+    let d = drive_t_yard(0.0, 12.0, 0.0)
+    let f = friend_beside(d, DRIVE_T_BIG)
+    let furthest: f32 = 0.0
+    for n in 0..1200u32 { d.step(DRIVE_T_BIG, 1.0, (n.to_f32() * 0.008).sin() * 0.4, 1.0, []) ; f.step(mut d, DRIVE_T_BIG) ; furthest = furthest.max(f.at.far_from(d.at)) }
+    assert furthest < 16.0
+}
+test "Little E stands still when the big one does" {
+    let d = drive_t_yard(0.0, 6.0, 0.0)
+    let f = friend_beside(d, DRIVE_T_BIG)
+    for _ in 0..240u32 { d.step(DRIVE_T_BIG, 0.0, 0.0, 1.0, []) ; f.step(mut d, DRIVE_T_BIG) }
+    let at = f.at
+    for _ in 0..120u32 { d.step(DRIVE_T_BIG, 0.0, 0.0, 1.0, []) ; f.step(mut d, DRIVE_T_BIG) }
+    assert f.at.far_from(at) < 0.05
+    assert f.at.far_from(d.at) > 2.5
+}
+test "Little E gets out of the way when one backs up" {
+    let d = drive_t_yard(0.0, -2.0, 0.0)
+    let f = friend_from(kit.vec3(0.2, 0.0, 3.0), 0.0)
+    let deepest: f32 = 0.0
+    for _ in 0..150u32 {
+        d.step(DRIVE_T_BIG, -1.0, 0.0, 1.0, [])
+        f.step(mut d, DRIVE_T_BIG)
+        if drive_apart(drive_box(f.at, f.yaw, Body { half_wide: 0.6, ahead: 1.2, behind: 0.5, base: 1.0, quick: 1.0 }), drive_box(d.at, d.yaw, DRIVE_T_BIG)) is .Some((_, deep)) { deepest = deepest.max(deep) }
+    }
+    assert d.at.z > 1.0
+    assert deepest < 0.05
+}
+test "Little E never stops the big one" {
+    let (d, alone) = (drive_t_yard(0.0, 6.0, 0.0), drive_t_yard(0.0, 6.0, 0.0))
+    let f = friend_from(kit.vec3(0.0, 0.0, -3.0), 0.0)
+    for _ in 0..150u32 { d.step(DRIVE_T_BIG, 1.0, 0.0, 1.0, []) ; f.step(mut d, DRIVE_T_BIG) ; alone.step(DRIVE_T_BIG, 1.0, 0.0, 1.0, []) }
+    assert d.at.far_from(alone.at) < 0.001
+}
+test "left far behind, Little E is there again" {
+    let d = drive_t_yard(0.0, 6.0, 0.0)
+    let f = friend_from(kit.vec3(0.0, 0.0, 60.0), 0.0)
+    for _ in 0..240u32 { d.step(DRIVE_T_BIG, 0.0, 0.0, 1.0, []) ; f.step(mut d, DRIVE_T_BIG) }
+    assert f.at.far_from(d.at) < 8.0
+}
+test "Little E goes round walls, not through" {
+    let walls = [drive_t_wall(0.0, 7.0, 3.0, 0.4, 0.0)]
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let f = friend_from(kit.vec3(0.0, 0.0, 11.0), 0.0)
+    let small = Body { half_wide: 0.6, ahead: 1.2, behind: 0.5, base: 1.0, quick: 1.0 }
+    let deepest: f32 = 0.0
+    for _ in 0..300u32 { d.step(DRIVE_T_BIG, 0.0, 0.0, 1.0, walls) ; f.step(mut d, DRIVE_T_BIG) ; deepest = deepest.max(drive_deep(drive_box(f.at, f.yaw, small), 3.0, walls)) }
+    assert deepest < 0.05
+}
+
+test "the camera is behind it and above the land, everywhere" {
+    let d = drive_t_yard(0.0, 0.0, 0.9)
+    let (least, far): (f32, f32) = (99.0, 0.0)
+    for n in 0..1800u32 {
+        d.step(DRIVE_T_BIG, 1.0, (n.to_f32() * 0.013).sin() * 0.7, 0.9, [])
+        let c = d.camera(DRIVE_T_BIG, 1.0)
+        least = least.min(c.at.y - height(c.at.x, c.at.z))
+        far = far.max(c.at.far_from(d.at))
+    }
+    assert least > 1.0
+    assert far < 22.0
+}
+test "the camera sees the vehicle and what lies ahead" {
+    let d = drive_t_yard(0.0, 8.0, 0.0)
+    drive_t_goes(mut d, 60, 1.0, 0.0, 1.0, [])
+    let c = d.camera(DRIVE_T_BIG, 1.0)
+    let (_, y) = c.shows(d.at.plus(kit.UP), 1.6) ?? (9.0f32, 9.0f32)
+    let (_, up) = c.shows(d.at.plus(kit.vec3(0.0, 0.0, -30.0)), 1.6) ?? (9.0f32, 9.0f32)
+    assert c.at.z > d.at.z + 5.0
+    assert y.abs() < 0.6
+    assert up > y
+    assert up < 0.9
+}
+test "the camera turns softly" {
+    let d = drive_t_yard(0.0, 6.0, 0.0)
+    let most: f32 = 0.0
+    let last = d.camera(DRIVE_T_BIG, 1.0)
+    for _ in 0..240u32 { d.step(DRIVE_T_BIG, 0.8, 1.0, 1.0, []) ; let c = d.camera(DRIVE_T_BIG, 1.0) ; most = most.max(kit.turn_between(kit.yaw_of(last.ahead), kit.yaw_of(c.ahead)).abs()) ; last = c }
+    assert most < 0.035
+}
+test "a longer vehicle is seen from further away" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let long = Body { half_wide: 1.35, ahead: 7.0, behind: 5.0, base: 4.0, quick: 11.0 }
+    assert d.camera(long, 1.0).at.z > d.camera(DRIVE_T_BIG, 1.0).at.z + 4.0
+}
+test "with a wall behind it the camera comes nearer" {
+    let walls = [Wall { at: kit.vec3(0.0, 4.0, 9.0), half: kit.vec3(8.0, 4.0, 1.0), yaw: 0.0 }]
+    let d = drive_t_yard(0.0, 2.0, 0.0)
+    drive_t_goes(mut d, 120, 0.0, 0.0, 1.0, walls)
+    assert d.camera(DRIVE_T_BIG, 1.0).at.z < 8.0
+}
+
+test "a finger that comes down does nothing yet" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    assert wants(mut d, drive_t_finger(0.7, -0.5, 0), 0, DRIVE_T_KEYS) == (0.0f32, 0.0f32)
+    assert d.stick.held
+    assert d.stick.x == 35.0
+    assert d.stick.y == 25.0
+}
+test "a finger that goes up is gas" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let _ = wants(mut d, drive_t_finger(0.7, -0.5, 0), 0, DRIVE_T_KEYS)
+    let (gas, wheel) = wants(mut d, drive_t_finger(0.7, -0.2, 1), 0, DRIVE_T_KEYS)
+    assert gas == 1.0
+    assert wheel == 0.0
+}
+test "a finger that goes down is back" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let _ = wants(mut d, drive_t_finger(0.0, 0.0, 0), 0, DRIVE_T_KEYS)
+    let (gas, _) = wants(mut d, drive_t_finger(0.0, -0.4, 1), 0, DRIVE_T_KEYS)
+    assert gas == -1.0
+}
+test "a finger that only goes left steers left and creeps on" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let _ = wants(mut d, drive_t_finger(0.0, 0.0, 0), 0, DRIVE_T_KEYS)
+    let (gas, wheel) = wants(mut d, drive_t_finger(-0.3, -0.05, 1), 0, DRIVE_T_KEYS)
+    assert wheel < -0.95
+    assert gas > 0.2
+    assert gas < 0.6
+}
+test "a trembling finger does nothing" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let _ = wants(mut d, drive_t_finger(0.0, 0.0, 0), 0, DRIVE_T_KEYS)
+    assert wants(mut d, drive_t_finger(0.03, -0.03, 1), 0, DRIVE_T_KEYS) == (0.0f32, 0.0f32)
+}
+test "the knob stays on its ring" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let _ = wants(mut d, drive_t_finger(0.0, 0.0, 0), 0, DRIVE_T_KEYS)
+    let _ = wants(mut d, drive_t_finger(0.9, 0.9, 1), 0, DRIVE_T_KEYS)
+    let s = d.stick
+    assert kit.vec3(s.knob_x - s.x, 0.0, s.knob_y - s.y).length() < DRIVE_REACH * 50.0 + 0.1
+}
+test "after a long way up, a short way down brakes" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let _ = wants(mut d, drive_t_finger(0.0, -0.8, 0), 0, DRIVE_T_KEYS)
+    let _ = wants(mut d, drive_t_finger(0.0, 0.8, 1), 0, DRIVE_T_KEYS)
+    let (gas, _) = wants(mut d, drive_t_finger(0.0, 0.1, 1), 0, DRIVE_T_KEYS)
+    assert gas < -0.5
+}
+test "let go is no gas" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let _ = wants(mut d, drive_t_finger(0.0, 0.0, 0), 0, DRIVE_T_KEYS)
+    assert wants(mut d, kit.Input { now: kit.Moves { point_y: 0.3 }, before: 1 }, 0, DRIVE_T_KEYS) == (0.0f32, 0.0f32)
+    assert !d.stick.held
+}
+test "a press that was for a button is no stick" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let _ = wants(mut d, drive_t_finger(0.0, 0.0, 0), 0, DRIVE_T_KEYS)
+    d.let_go()
+    assert wants(mut d, drive_t_finger(0.0, 0.3, 1), 0, DRIVE_T_KEYS) == (0.0f32, 0.0f32)
+}
+test "keys do the same" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    assert wants(mut d, drive_t_holds([1, 3]), 0, DRIVE_T_KEYS) == (1.0f32, -1.0f32)
+    assert wants(mut d, drive_t_holds([2, 4]), 0, DRIVE_T_KEYS) == (-1.0f32, 1.0f32)
+}
+test "keys win over the finger" {
+    let d = drive_t_yard(0.0, 0.0, 0.0)
+    let _ = wants(mut d, drive_t_finger(0.0, 0.0, 0), 0, DRIVE_T_KEYS)
+    let i = kit.Input { now: kit.Moves { held: kit.holding([0, 2]), point_y: 0.4 }, before: 1 }
+    assert wants(mut d, i, 0, DRIVE_T_KEYS) == (-1.0f32, 0.0f32)
+}
+test "the same drive twice is the same" {
+    let (a, b) = (drive_t_yard(0.0, 0.0, 0.3), drive_t_yard(0.0, 0.0, 0.3))
+    drive_t_goes(mut a, 300, 1.0, 0.3, 0.8, [])
+    drive_t_goes(mut b, 300, 1.0, 0.3, 0.8, [])
+    assert a.at == b.at
+    assert a.yaw == b.yaw
+}
