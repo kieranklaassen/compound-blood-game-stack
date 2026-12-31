@@ -1,4 +1,4 @@
-/// The nine vehicles: what each is made of, what can be put on it, where its wheels are, and how it is drawn.
+/// The thirteen vehicles: what each is made of, what can be put on it, where its wheels are, and how it is drawn.
 /// Metres; the origin is on the ground, the front looks to -z.
 namespace game
 
@@ -11,21 +11,25 @@ pub const COMPACT: u32 = 5
 pub const LITTLE: u32 = 6
 pub const FIRE: u32 = 7
 pub const MONSTER: u32 = 8
-pub const CARS: u32 = 9
+pub const TRAIN: u32 = 9
+pub const HELI: u32 = 10
+pub const BOAT: u32 = 11
+pub const ROCKET: u32 = 12
+pub const CARS: u32 = 13
 /// So many buttons at most.
 pub const PARTS: u64 = 6
 
 pub fn car_name(car: u32) -> str {
-    match car { 0 => "Trekker", 1 => "Kiepwagen", 2 => "Maaidorser", 3 => "Shovel", 4 => "Graafmachine", 5 => "CK2640 H", 7 => "Brandweerwagen", 8 => "Monstertruck", _ => "Little E" }
+    match car { 0 => "Trekker", 1 => "Kiepwagen", 2 => "Maaidorser", 3 => "Shovel", 4 => "Graafmachine", 5 => "CK2640 H", 7 => "Brandweerwagen", 8 => "Monstertruck", 9 => "Trein", 10 => "Helikopter", 11 => "Sleepboot", 12 => "Raket", _ => "Little E" }
 }
 /// What a harder word means.
 pub fn car_says(car: u32) -> str {
-    match car { 0 => "sterk op de akker", 1 => "brengt zand en stenen weg", 2 => "maait graan en maïs", 3 => "schept en tilt", 4 => "graaft diepe kuilen", 5 => "klein maar handig", 7 => "blust elke brand", 8 => "springt over alles heen", _ => "het kleinste trekkertje" }
+    match car { 0 => "sterk op de akker", 1 => "brengt zand en stenen weg", 2 => "maait graan en maïs", 3 => "schept en tilt", 4 => "graaft diepe kuilen", 5 => "klein maar handig", 7 => "blust elke brand", 8 => "springt over alles heen", 9 => "stopt bij elk station", 10 => "tilt koeien uit de knel", 11 => "vist badeendjes op", 12 => "vliegt hoog en landt nooit goed", _ => "het kleinste trekkertje" }
 }
 
 /// What a button changes.
 @derive(Copy, Eq)
-pub enum Kind { Paint, Rims, Tyres, Front, Rear, Lights, Load, Bed, Pipe, Boom, Tracks, Roof, Eyes, Hat, Jet, Nose }
+pub enum Kind { Paint, Rims, Tyres, Front, Rear, Lights, Load, Bed, Pipe, Boom, Tracks, Roof, Eyes, Hat, Jet, Nose, Wagon, Whistle, Blades, Flag, Flame }
 pub fn kinds(car: u32) -> Vec<Kind> {
     match car {
         0 => [.Paint, .Rims, .Tyres, .Front, .Rear, .Lights],
@@ -36,13 +40,17 @@ pub fn kinds(car: u32) -> Vec<Kind> {
         5 => [.Paint, .Rims, .Tyres, .Front, .Rear, .Roof],
         7 => [.Paint, .Rims, .Tyres, .Jet, .Lights],
         8 => [.Paint, .Rims, .Tyres, .Nose, .Lights],
+        9 => [.Paint, .Wagon, .Whistle, .Lights],
+        10 => [.Paint, .Blades, .Lights],
+        11 => [.Paint, .Flag, .Lights],
+        12 => [.Paint, .Flame],
         _ => [.Paint, .Rims, .Tyres, .Hat, .Rear, .Eyes],
     }
 }
 /// These are switches and faces: they cost nothing.
 pub fn is_free(kind: Kind) -> bool { match kind { .Lights => true, .Bed => true, .Pipe => true, .Eyes => true, .Load => true, _ => false } }
 pub fn title(kind: Kind) -> str {
-    match kind { .Paint => "Lak", .Rims => "Velgen", .Tyres => "Banden", .Front => "Voor", .Rear => "Achter", .Lights => "Lampen", .Load => "Lading", .Bed => "Laadbak", .Pipe => "Pijp", .Boom => "Giek", .Tracks => "Rupsbanden", .Roof => "Dak", .Eyes => "Ogen", .Hat => "Hoed", .Jet => "Spuit", .Nose => "Neus" }
+    match kind { .Paint => "Lak", .Rims => "Velgen", .Tyres => "Banden", .Front => "Voor", .Rear => "Achter", .Lights => "Lampen", .Load => "Lading", .Bed => "Laadbak", .Pipe => "Pijp", .Boom => "Giek", .Tracks => "Rupsbanden", .Roof => "Dak", .Eyes => "Ogen", .Hat => "Hoed", .Jet => "Spuit", .Nose => "Neus", .Wagon => "Wagons", .Whistle => "Fluit", .Blades => "Wieken", .Flag => "Vlag", .Flame => "Vlam" }
 }
 /// The names of what can be chosen; the first is there from the beginning.
 pub fn names(car: u32, kind: Kind) -> Vec<str> {
@@ -72,11 +80,16 @@ pub fn names(car: u32, kind: Kind) -> Vec<str> {
         .Roof => ["beugel", "zonnedak"],
         .Jet => ["water", "schuim", "bellen"],
         .Nose => ["niets", "haai", "stier", "clown"],
+        .Wagon => ["één", "twee", "drie"],
+        .Whistle => ["stoom", "toeter", "koe"],
+        .Blades => ["zwart", "geel", "rood"],
+        .Flag => ["niets", "piraat", "eend"],
+        .Flame => ["oranje", "blauw", "regenboog"],
         .Eyes => ["blij", "slaperig", "boos"],
         .Hat => ["niets", "strik", "pet", "feesthoed"],
     }
 }
-fn factory(car: u32) -> u32 { match car { 1 => 2, 2 => 1, 3 => 3, 4 => 4, 5 => 4, 8 => 5, _ => 0 } }
+fn factory(car: u32) -> u32 { match car { 1 => 2, 2 => 1, 3 => 3, 4 => 4, 5 => 4, 8 => 5, 9 => 1, 10 => 4, 11 => 0, 12 => 0, _ => 0 } }
 fn paint(car: u32, k: u32) -> kit.Color {
     match (factory(car) + k) % 7 { 0 => kit.rgb(0xC4201A), 1 => kit.rgb(0x2C7A32), 2 => kit.rgb(0x1E57A8), 3 => kit.rgb(0xF0B41C), 4 => kit.rgb(0xE8661A), 5 => kit.rgb(0x33373C), _ => kit.rgb(0xE77FA6) }
 }
@@ -94,17 +107,26 @@ pub struct Ride {
     pub pipe: f32 = 0.0
     /// How far what hangs behind is turned against the vehicle.
     pub trail: f32 = 0.0
+    /// How its arms stand against how they were made, radians: the arm or boom, the stick of the digger, the tool (upwards), the house.
+    pub arm: f32 = 0.0
+    pub stick: f32 = 0.0
+    pub curl: f32 = 0.0
+    pub swing: f32 = 0.0
+    /// How far what turns has turned: rotors, the wheels of the train.
+    pub spin: f32 = 0.0
+    /// Outside: the boat and the rocket are off their trailer, the net is out.
+    pub out: bool = false
 }
 pub fn fresh(car: u32) -> Ride { Ride { car, chosen: [0, 0, 0, 0, 0, 0] } }
 /// Which button of a vehicle changes a kind; 9 where it has none. The same order as `kinds`, without making a list.
 pub fn slot(car: u32, kind: Kind) -> u64 {
     match kind {
         .Paint => 0,
-        .Rims => if car == DIGGER { 9 } else { 1 },
-        .Tyres => if car == DIGGER { 9 } else { 2 },
+        .Rims => if car == DIGGER || car > MONSTER { 9 } else { 1 },
+        .Tyres => if car == DIGGER || car > MONSTER { 9 } else { 2 },
         .Front => if car == TRUCK || car >= LITTLE { 9 } else { 3 },
         .Rear => if car == TRACTOR || car == COMPACT || car == LITTLE { 4 } else { 9 },
-        .Lights => if car <= COMBINE { 5 } else if car <= DIGGER || car > LITTLE { 4 } else { 9 },
+        .Lights => if car == TRAIN { 3 } else if car == HELI || car == BOAT { 2 } else if car == ROCKET { 9 } else if car <= COMBINE { 5 } else if car <= DIGGER || car > LITTLE { 4 } else { 9 },
         .Load => if car == TRUCK { 3 } else { 9 },
         .Bed => if car == TRUCK { 4 } else { 9 },
         .Pipe => if car == COMBINE { 4 } else { 9 },
@@ -115,6 +137,11 @@ pub fn slot(car: u32, kind: Kind) -> u64 {
         .Jet => if car == FIRE { 3 } else { 9 },
         .Nose => if car == MONSTER { 3 } else { 9 },
         .Eyes => if car == LITTLE { 5 } else { 9 },
+        .Wagon => if car == TRAIN { 1 } else { 9 },
+        .Whistle => if car == TRAIN { 2 } else { 9 },
+        .Blades => if car == HELI { 1 } else { 9 },
+        .Flag => if car == BOAT { 1 } else { 9 },
+        .Flame => if car == ROCKET { 1 } else { 9 },
     }
 }
 /// Which number is chosen for a kind; 0 where the vehicle has no such button.
@@ -132,9 +159,13 @@ pub fn Ride.long(r: Ride) -> bool { r.has(.Rear) != 0 && r.car != COMPACT && !(r
 struct Piece { file: u32, tint: u32 }
 /// What moves together: some models and their dirt. `extra`: how much further on its own dirt is kept, where two share a shape.
 @derive(Copy)
-pub struct Group { skin: Option<u64>, pieces: [Piece; 4], at: kit.Vec3, turn: kit.Turn, size: f32, behind: bool, extra: u64 }
+pub struct Group { skin: Option<u64>, pieces: [Piece; 4], at: kit.Vec3, turn: kit.Turn, size: f32, behind: bool, extra: u64, tray: bool }
 const NO: Piece = Piece { file: 9999, tint: 0 }
-fn group(skin: Option<u64>, pieces: [Piece; 4]) -> Group { Group { skin, pieces, at: kit.vec3(0.0, 0.0, 0.0), turn: kit.Turn {}, size: 1.0, behind: false, extra: 0 } }
+fn group(skin: Option<u64>, pieces: [Piece; 4]) -> Group { Group { skin, pieces, at: kit.vec3(0.0, 0.0, 0.0), turn: kit.Turn {}, size: 1.0, behind: false, extra: 0, tray: false } }
+/// Turned about x at `pin`, which hangs on another group.
+fn Group.hung(move g: Group, on: Group, pin: kit.Vec3, lift: f32) -> Group { g.turn = kit.turn_about(kit.RIGHT, lift).then(on.turn) ; g.size = on.size ; g.at = on.point(pin).minus(g.turn.apply(pin.times(on.size))) ; g }
+/// A tool on arms: it keeps its own slope, however high the arms are.
+fn Group.held(move g: Group, on: Group, pin: kit.Vec3, slope: f32) -> Group { g.turn = kit.turn_about(kit.RIGHT, slope) ; g.at = on.point(pin).minus(g.turn.apply(pin)) ; g.tray = true ; g }
 fn pc(file: u32, tint: u32) -> Piece { Piece { file, tint } }
 /// Turned about an axis through `pin`.
 fn Group.about(move g: Group, pin: kit.Vec3, turn: kit.Turn) -> Group { g.turn = turn ; g.at = pin.minus(turn.apply(pin)) ; g }
@@ -146,14 +177,17 @@ pub fn groups(r: Ride) -> Vec<Group> {
     match r.car {
         0 => {
             out.push(group(.Some(TRACTOR_SKIN), [pc(F_TRACTOR_PAINT, 1), pc(F_TRACTOR_FRAME, 0), pc(F_TRACTOR_CAB, 0), pc(F_TRACTOR_GLASS, 4)]))
-            match r.has(.Front) {
-                1 => out.push(group(.Some(LOADER_SKIN), [pc(F_LOADER_PAINT, 1), pc(F_LOADER_IRON, 0), pc(F_BUCKET, 0), NO])),
-                2 => out.push(group(.Some(SPIKES_SKIN), [pc(F_LOADER_PAINT, 1), pc(F_LOADER_IRON, 0), pc(F_SPIKES, 0), NO])),
-                3 => out.push(group(.Some(BLADE_SKIN), [pc(F_BLADE_PAINT, 2), pc(F_BLADE_IRON, 0), NO, NO])),
-                _ => {}
+            if r.has(.Front) == 3 { out.push(group(.Some(BLADE_SKIN), [pc(F_BLADE_PAINT, 2), pc(F_BLADE_IRON, 0), NO, NO])) }
+            else if r.has(.Front) > 0 {
+                out.push(group(.None, [pc(F_LOADER_POSTS, 0), NO, NO, NO]))
+                let arms = group(.Some(LOADER_SKIN), [pc(F_LOADER_PAINT, 1), pc(F_LOADER_IRON, 0), NO, NO]).about(LOADER_PIN, kit.turn_about(kit.RIGHT, r.arm))
+                out.push(arms)
+                let tool = (if r.has(.Front) == 1 { group(.Some(BUCKET_SKIN), [pc(F_BUCKET, 0), NO, NO, NO]) } else { group(.Some(SPIKES_SKIN), [pc(F_SPIKES, 0), NO, NO, NO]) }).held(arms, kit.vec3(0.0, 0.68, -4.18), r.curl)
+                tool.tray = r.has(.Rear) == 0
+                out.push(tool)
             }
             let g: Option<Group> = match r.has(.Rear) {
-                1 => .Some(group(.Some(TIPPER_SKIN), [pc(F_TIPPER_PAINT, 1), pc(F_TIPPER_IRON, 0), NO, NO])),
+                1 => .Some(group(.Some(TIPPER_SKIN), [pc(F_TIPPER_IRON, 0), NO, NO, NO])),
                 2 => .Some(group(.Some(TANK_SKIN), [pc(F_TANK_PAINT, 1), pc(F_TANK_IRON, 0), NO, NO])),
                 3 => .Some(group(.Some(PLOUGH_SKIN), [pc(F_PLOUGH_PAINT, 1), pc(F_PLOUGH_IRON, 0), NO, NO])),
                 4 => .Some(group(.Some(FLAT_SKIN), [pc(F_FLAT_PAINT, 1), pc(F_FLAT_IRON, 0), NO, NO])),
@@ -163,12 +197,16 @@ pub fn groups(r: Ride) -> Vec<Group> {
                 let one = it.about(hook, if r.has(.Rear) == 3 { kit.Turn {} } else { tail })
                 one.behind = true
                 out.push(one)
+                if r.has(.Rear) == 1 { tipper_body(mut out, one, r.bed * 0.78, 0) }
             }
         }
         1 => {
             out.push(group(.Some(TRUCK_SKIN), [pc(F_TRUCK_PAINT, 1), pc(F_TRUCK_IRON, 0), NO, NO]))
-            let load = match r.has(.Load) { 1 => pc(F_SAND_IRON, 5), 2 => pc(F_ROCK_IRON, 5), _ => NO }
-            out.push(group(.Some(TRUCK_BED_SKIN), [pc(F_TRUCK_BED_PAINT, 1), pc(F_TRUCK_BED_IRON, 0), load, NO]).about(kit.vec3(0.0, 1.22, 1.75), kit.turn_about(kit.RIGHT, r.bed * 0.82)))
+            let bed = group(.Some(TRUCK_BED_SKIN), [pc(F_TRUCK_BED_PAINT, 1), pc(F_TRUCK_BED_IRON, 0), NO, NO]).about(kit.vec3(0.0, 1.22, 1.75), kit.turn_about(kit.RIGHT, r.bed * 0.82))
+            bed.tray = true
+            out.push(bed)
+            // the side behind hangs from its top, and hangs straight down when the body goes up
+            out.push(group(.None, [pc(F_TRUCK_GATE_PAINT, 1), NO, NO, NO]).hung(bed, kit.vec3(0.0, 2.50, 2.05), r.bed * -1.05))
         }
         2 => {
             out.push(group(.Some(COMBINE_SKIN), [pc(F_COMBINE_PAINT, 1), pc(F_COMBINE_IRON, 0), pc(F_COMBINE_GLASS, 4), NO]))
@@ -178,14 +216,20 @@ pub fn groups(r: Ride) -> Vec<Group> {
         }
         3 => {
             out.push(group(.Some(SHOVEL_SKIN), [pc(F_SHOVEL_PAINT, 1), pc(F_SHOVEL_IRON, 0), pc(F_SHOVEL_GLASS, 4), NO]))
-            out.push(match r.has(.Front) {
-                1 => group(.Some(SHOVEL_FORKS_SKIN), [pc(F_SHOVEL_FORKS_IRON, 0), NO, NO, NO]),
-                2 => group(.Some(SHOVEL_GRAB_SKIN), [pc(F_SHOVEL_GRAB_PAINT, 1), pc(F_SHOVEL_GRAB_IRON, 0), NO, NO]),
+            let arms = group(.Some(SHOVEL_ARMS_SKIN), [pc(F_SHOVEL_ARMS_PAINT, 1), NO, NO, NO]).about(SHOVEL_PIN, kit.turn_about(kit.RIGHT, r.arm))
+            out.push(arms)
+            out.push((match r.has(.Front) {
+                1 => group(.Some(SHOVEL_FORKS_SKIN), [pc(F_SHOVEL_FORKS_IRON, 0), if r.out { NO } else { pc(F_FORK_SACKS_IRON, 0) }, NO, NO]),
+                2 => group(.Some(SHOVEL_GRAB_SKIN), [pc(F_SHOVEL_GRAB_PAINT, 1), pc(F_SHOVEL_GRAB_IRON, 0), if r.out { NO } else { pc(F_GRAB_LOGS_IRON, 0) }, NO]),
                 _ => group(.Some(SHOVEL_BUCKET_SKIN), [pc(F_SHOVEL_BUCKET_PAINT, 1), pc(F_SHOVEL_BUCKET_IRON, 0), NO, NO]),
-            })
+            }).held(arms, kit.vec3(0.0, 0.42, -2.74), r.curl))
         }
         4 => {
-            out.push(group(.Some(DIGGER_SKIN), [pc(F_DIGGER_PAINT, 1), pc(F_DIGGER_IRON, 0), pc(F_DIGGER_GLASS, 4), NO]))
+            let round = kit.turn_about(kit.UP, r.swing)
+            let house = group(.Some(DIGGER_SKIN), [pc(F_DIGGER_PAINT, 1), pc(F_DIGGER_IRON, 0), pc(F_DIGGER_GLASS, 4), NO])
+            house.turn = round
+            out.push(house)
+            out.push(group(.None, [pc(F_DIGGER_BASE_IRON, 0), NO, NO, NO]))
             let track = if r.has(.Tracks) == 1 { F_TRACK_STEEL_IRON } else { F_TRACK_RUBBER_IRON }
             for side in [1.0f32, -1.0] {
                 let g = group(.None, [pc(track, 0), NO, NO, NO])
@@ -193,14 +237,30 @@ pub fn groups(r: Ride) -> Vec<Group> {
                 g.turn = kit.turn_about(kit.UP, if side > 0.0 { 0.0f32 } else { std.f32.PI })
                 out.push(g)
             }
-            out.push(group(.Some(BOOM_SKIN), [pc(F_BOOM_PAINT, 3), pc(F_BOOM_IRON, 0), NO, NO]))
+            let boom = group(.Some(BOOM_SKIN), [pc(F_BOOM_PAINT, 3), pc(F_BOOM_IRON, 0), NO, NO]).hung(house, kit.vec3(0.0, 1.60, -0.56), r.arm)
+            out.push(boom)
+            // the stick and the tool have their own slope too, so that one can say where they go
+            let stick = group(.Some(STICK_SKIN), [pc(F_STICK_PAINT, 3), pc(F_STICK_IRON, 0), NO, NO])
+            let elbow = kit.vec3(0.0, 2.52, -3.84)
+            stick.turn = kit.turn_about(kit.RIGHT, r.stick).then(round)
+            stick.at = boom.point(elbow).minus(stick.turn.apply(elbow))
+            out.push(stick)
             let tool = group(.None, [pc(match r.has(.Front) { 1 => F_DIGGER_HAMMER_IRON, 2 => F_DIGGER_GRAB_IRON, _ => F_DIGGER_BUCKET_IRON }, 0), NO, NO, NO])
-            tool.at = kit.vec3(0.05, 0.98, -4.05)
+            tool.at = stick.point(kit.vec3(0.05, 0.98, -4.05))
+            tool.turn = kit.turn_about(kit.RIGHT, r.curl).then(round)
+            tool.tray = true
             out.push(tool)
         }
         5 => {
             out.push(group(.Some(CK_SKIN), [pc(F_CK_PAINT, 1), pc(F_CK_IRON, 0), if r.has(.Roof) == 1 { pc(F_CK_ROOF_PAINT, 1) } else { NO }, if r.has(.Roof) == 1 { pc(F_CK_ROOF_IRON, 0) } else { NO }]))
-            if r.has(.Front) == 1 { out.push(group(.Some(CK_LOADER_SKIN), [pc(F_CK_LOADER_PAINT, 1), pc(F_CK_LOADER_IRON, 0), NO, NO])) }
+            if r.has(.Front) == 1 {
+                out.push(group(.None, [pc(F_CK_LOADER_POSTS_IRON, 0), NO, NO, NO]))
+                let arms = group(.Some(CK_LOADER_SKIN), [pc(F_CK_LOADER_PAINT, 1), pc(F_CK_LOADER_IRON, 0), NO, NO]).about(CK_PIN, kit.turn_about(kit.RIGHT, r.arm))
+                out.push(arms)
+                let tool = group(.Some(CK_BUCKET_SKIN), [pc(F_CK_BUCKET_IRON, 0), NO, NO, NO]).held(arms, kit.vec3(0.0, 0.50, -2.57), r.curl)
+                tool.tray = r.has(.Rear) == 0
+                out.push(tool)
+            }
             match r.has(.Rear) {
                 1 => out.push(group(.Some(CK_TILLER_SKIN), [pc(F_CK_TILLER_PAINT, 1), pc(F_CK_TILLER_IRON, 0), NO, NO])),
                 2 => out.push(group(.Some(CK_MOWER_SKIN), [pc(F_CK_MOWER_PAINT, 1), pc(F_CK_MOWER_IRON, 0), NO, NO])),
@@ -209,7 +269,7 @@ pub fn groups(r: Ride) -> Vec<Group> {
         }
         7 => {
             // the same cab, frame and body as the lorry, so the same places for mud, kept further on
-            let extra = PATCHES + SKIN[TIPPER_SKIN].many - SKIN[TRUCK_SKIN].first
+            let extra = PATCHES + SKIN[TIPPER_SKIN].many + SKIN[TIPPER_BODY_SKIN].many - SKIN[TRUCK_SKIN].first
             let front = group(.Some(TRUCK_SKIN), [pc(F_FIRE_PAINT, 1), pc(F_FIRE_IRON, 0), NO, NO])
             front.extra = extra
             out.push(front)
@@ -226,6 +286,53 @@ pub fn groups(r: Ride) -> Vec<Group> {
                 out.push(g)
             }
         }
+        9 => {
+            out.push(group(.Some(TRAIN_SKIN), [pc(F_TRAIN_PAINT, 1), pc(F_TRAIN_IRON, 0), NO, NO]))
+            for z in [-1.55f32, -0.45, 0.65, 1.75] { let w = group(.None, [pc(F_TRAIN_WHEELS_IRON, 0), NO, NO, NO]) ; w.at = kit.vec3(0.0, 0.57, z) ; w.turn = kit.turn_about(kit.RIGHT, -r.spin) ; out.push(w) }
+            let rod = group(.None, [pc(F_TRAIN_ROD_IRON, 0), NO, NO, NO])
+            rod.at = kit.turn_about(kit.RIGHT, -r.spin).apply(kit.vec3(0.0, 0.22, 0.0)).plus(kit.vec3(0.0, 0.57, -1.55))
+            out.push(rod)
+            let hook = kit.vec3(0.0, 0.0, 2.9)
+            let bend: f32 = 0.0
+            for n in 0..r.has(.Wagon) + 1 {
+                bend += r.trail
+                let g = group(if n == 0 { .Some(TRAIN_WAGON_SKIN) } else { .None }, [pc(F_TRAIN_WAGON_PAINT, if n == 1 { 3 } else { 1 }), pc(F_TRAIN_WAGON_IRON, 0), NO, NO])
+                g.at = hook
+                g.turn = kit.turn_about(kit.UP, bend)
+                g.behind = true
+                g.tray = true
+                out.push(g)
+                for z in [1.05f32, 3.65] { let w = group(.None, [pc(F_TRAIN_WHEELS_IRON, 0), NO, NO, NO]) ; w.at = g.point(kit.vec3(0.0, 0.57, z)) ; w.turn = kit.turn_about(kit.RIGHT, -r.spin).then(g.turn) ; w.behind = true ; out.push(w) }
+                hook = g.point(kit.vec3(0.0, 0.0, WAGON))
+            }
+        }
+        10 => {
+            out.push(group(.Some(HELI_SKIN), [pc(F_HELI_PAINT, 1), pc(F_HELI_IRON, 0), NO, NO]))
+            let top = group(.None, [pc(F_HELI_ROTOR_IRON, 7), NO, NO, NO])
+            top.at = kit.vec3(0.0, 2.9, 0.0)
+            top.turn = kit.turn_about(kit.UP, r.spin)
+            out.push(top)
+            let tail = group(.None, [pc(F_HELI_TAIL_IRON, 0), NO, NO, NO])
+            tail.at = kit.vec3(0.17, 2.30, 4.70)
+            tail.turn = kit.turn_about(kit.RIGHT, r.spin * 1.3)
+            out.push(tail)
+        }
+        11 => {
+            let hull = group(.Some(BOAT_SKIN), [pc(F_BOAT_PAINT, 1), pc(F_BOAT_IRON, 0), NO, NO])
+            // on the water it lies as deep as it is made for
+            if r.out { hull.at = kit.vec3(0.0, -1.0, 0.0) }
+            out.push(hull)
+            let net = group(.None, [pc(F_BOAT_NET_IRON, 0), NO, NO, NO])
+            net.at = hull.point(kit.vec3(1.2, 2.0, 1.7))
+            net.turn = kit.turn_about(kit.AHEAD, r.arm)
+            net.tray = true
+            out.push(net)
+            if !r.out { out.push(group(.None, [pc(F_TRAILER_IRON, 0), NO, NO, NO])) }
+        }
+        12 => {
+            out.push(group(.Some(ROCKET_SKIN), [pc(F_ROCKET_PAINT, 1), pc(F_ROCKET_IRON, 0), NO, NO]))
+            if !r.out { out.push(group(.None, [pc(F_TRAILER_IRON, 0), NO, NO, NO])) }
+        }
         _ => {
             out.push(group(.Some(LITTLE_SKIN), [pc(F_LITTLE_PAINT, 1), pc(F_LITTLE_IRON, 0), NO, NO]))
             let hat = match r.has(.Hat) { 1 => F_BOW_IRON, 2 => F_CAP_IRON, 3 => F_PARTY_IRON, _ => 9999u32 }
@@ -237,7 +344,7 @@ pub fn groups(r: Ride) -> Vec<Group> {
                 out.push(g)
             }
             if r.has(.Rear) == 1 {
-                let g = group(.Some(TIPPER_SKIN), [pc(F_TIPPER_PAINT, 1), pc(F_TIPPER_IRON, 0), NO, NO])
+                let g = group(.Some(TIPPER_SKIN), [pc(F_TIPPER_IRON, 0), NO, NO, NO])
                 let pin = kit.vec3(0.0, 0.0, 0.42)
                 g.turn = tail
                 g.size = 0.42
@@ -245,11 +352,28 @@ pub fn groups(r: Ride) -> Vec<Group> {
                 g.at = pin.plus(tail.apply(kit.vec3(0.0, 0.0, -0.22)))
                 g.behind = true
                 out.push(g)
+                tipper_body(mut out, g, r.bed * 0.78, g.extra)
             }
         }
     }
     out
 }
+/// The body of the tipping trailer, with its side behind.
+fn tipper_body(mut out: Vec<Group>, on: Group, up: f32, extra: u64) {
+    let g = group(.Some(TIPPER_BODY_SKIN), [pc(F_TIPPER_BODY_PAINT, 1), pc(F_TIPPER_BODY_IRON, 0), NO, NO]).hung(on, kit.vec3(0.0, 1.02, 5.95), up)
+    g.behind = true
+    g.extra = extra
+    g.tray = true
+    out.push(g)
+    let gate = group(.None, [pc(F_TIPPER_GATE_PAINT, 1), pc(F_TIPPER_GATE_IRON, 0), NO, NO]).hung(g, kit.vec3(0.0, 2.36, 6.20), up * -1.3)
+    gate.behind = true
+    out.push(gate)
+}
+const LOADER_PIN: kit.Vec3 = kit.Vec3 { x: 0.0, y: 1.62, z: -1.95 }
+const SHOVEL_PIN: kit.Vec3 = kit.Vec3 { x: 0.0, y: 1.87, z: -0.62 }
+const CK_PIN: kit.Vec3 = kit.Vec3 { x: 0.0, y: 1.18, z: -1.02 }
+/// How long a wagon is, from hook to hook.
+pub const WAGON: f32 = 4.55
 /// A place on a group, as the vehicle has it.
 pub fn Group.point(g: Group, v: kit.Vec3) -> kit.Vec3 { g.at.plus(g.turn.apply(v.times(g.size))) }
 
@@ -268,6 +392,8 @@ pub fn wheels(r: Ride) -> Vec<Wheel> {
         4 => [],
         5 => [(0.52, 0.0, 0.52, 0.38, false), (0.50, -1.67, 0.34, 0.22, true)],
         8 => [(1.10, 1.55, 0.86, 0.70, false), (1.10, -1.55, 0.86, 0.70, true)],
+        9 | 10 => [],
+        11 | 12 => if r.out { [] } else { [(0.90, 0.35, 0.36, 0.24, false)] },
         _ => [(0.42, 0.0, 0.42, 0.34, false), (0.38, -0.95, 0.24, 0.20, true)],
     }
     for row in rows { for side in [1.0f32, -1.0] {
@@ -278,7 +404,7 @@ pub fn wheels(r: Ride) -> Vec<Wheel> {
     } else if r.car == LITTLE && r.has(.Rear) == 1 { [(0.98, 4.10, 0.53, 0.40), (0.98, 5.16, 0.53, 0.40)] } else { [] }
     if tail.len() > 0 {
         let all = groups(r)
-        let g = all[all.len() - 1]
+        let g = all[all.len() - (if r.has(.Rear) == 1 { 3u64 } else { 1 })]
         for row in tail { for side in [1.0f32, -1.0] {
             out.push(Wheel { at: g.point(kit.vec3(side * row.0, row.2, row.1)), side, radius: row.2 * g.size, wide: row.3 * g.size, steers: false, behind: true, file: F_TYRE_ROAD })
         } }
@@ -287,13 +413,13 @@ pub fn wheels(r: Ride) -> Vec<Wheel> {
 }
 
 /// How dirty everything is: each patch 1 to 0 and the foam on it, the tyres of each vehicle, and the dust on its paint.
-pub struct Grime { pub mud: Vec<f32>, pub foam: Vec<f32>, pub tyres: [[f32; 12]; 9], pub dust: [f32; 9] }
+pub struct Grime { pub mud: Vec<f32>, pub foam: Vec<f32>, pub tyres: [[f32; 12]; 13], pub dust: [f32; 13] }
 pub fn grime_new() -> Grime {
     let mud: Vec<f32> = []
     let foam: Vec<f32> = []
-    for _ in 0..PATCHES + SKIN[TIPPER_SKIN].many + SKIN[TRUCK_SKIN].many + SKIN[TRUCK_BED_SKIN].many { mud.push(0.0) ; foam.push(0.0) }
+    for _ in 0..PATCHES + SKIN[TIPPER_SKIN].many + SKIN[TIPPER_BODY_SKIN].many + SKIN[TRUCK_SKIN].many + SKIN[TRUCK_BED_SKIN].many { mud.push(0.0) ; foam.push(0.0) }
     let row: [f32; 12] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    Grime { mud, foam, tyres: [row, row, row, row, row, row, row, row, row], dust: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] }
+    Grime { mud, foam, tyres: [row; 13], dust: [0.0; 13] }
 }
 /// All of one vehicle at once: 1 as dirty as can be, 0 clean.
 pub fn Grime.all(mut d: Grime, r: Ride, much: f32) {
@@ -339,9 +465,9 @@ pub fn top_at(r: Ride, z: f32) -> f32 {
     best
 }
 /// Half its width, for the brushes at its sides, and what hangs off it: how far it comes ahead and behind.
-pub fn half_wide(r: Ride) -> f32 { match r.car { 0 => if r.tyre() == 3 { 2.0 } else { 1.34 }, 1 => 1.32, 2 => 1.64, 3 => 1.30, 4 => 1.50, 5 => 0.76, 7 => 1.32, 8 => 1.46, _ => if r.has(.Rear) == 1 { 0.66 } else { 0.62 } } }
-pub fn ahead_of(r: Ride) -> f32 { match r.car { 0 => match r.has(.Front) { 0 => 3.9, 3 => 5.0, _ => 5.4 }, 1 => 6.1, 2 => 5.3, 3 => 4.3, 4 => 4.9, 5 => if r.has(.Front) == 1 { 3.2 } else { 2.2 }, 7 => 6.1, 8 => if r.has(.Nose) == 0 { 2.9 } else { 3.1 }, _ => 1.3 } }
-pub fn behind_of(r: Ride) -> f32 { match r.car { 0 => match r.has(.Rear) { 0 => 1.3, 1 => 6.3, 2 => 7.1, 3 => 5.0, _ => 7.4 }, 1 => 2.2, 2 => 3.8, 3 => 3.0, 4 => 2.4, 5 => match r.has(.Rear) { 0 => 1.0, 1 => 1.8, _ => 2.7 }, 7 => 2.6, 8 => 2.6, _ => if r.has(.Rear) == 1 { 2.9 } else { 0.6 } } }
+pub fn half_wide(r: Ride) -> f32 { match r.car { 0 => if r.tyre() == 3 { 2.0 } else { 1.34 }, 1 => 1.32, 2 => 1.64, 3 => 1.30, 4 => 1.50, 5 => 0.76, 7 => 1.32, 8 => 1.46, 9 => 1.05, 10 => 1.15, 11 => 1.30, 12 => 1.25, _ => if r.has(.Rear) == 1 { 0.66 } else { 0.62 } } }
+pub fn ahead_of(r: Ride) -> f32 { match r.car { 0 => match r.has(.Front) { 0 => 3.9, 3 => 5.0, _ => 5.4 }, 1 => 6.1, 2 => 5.3, 3 => 4.3, 4 => 4.9, 5 => if r.has(.Front) == 1 { 3.2 } else { 2.2 }, 7 => 6.1, 8 => if r.has(.Nose) == 0 { 2.9 } else { 3.1 }, 9 => 3.5, 10 => 3.3, 11 => 3.6, 12 => 3.6, _ => 1.3 } }
+pub fn behind_of(r: Ride) -> f32 { match r.car { 0 => match r.has(.Rear) { 0 => 1.3, 1 => 6.3, 2 => 7.1, 3 => 5.0, _ => 7.4 }, 1 => 2.2, 2 => 3.8, 3 => 3.0, 4 => 2.4, 5 => match r.has(.Rear) { 0 => 1.0, 1 => 1.8, _ => 2.7 }, 7 => 2.6, 8 => 2.6, 9 => 7.4 + WAGON * r.has(.Wagon).to_f32(), 10 => 5.3, 11 => 2.8, 12 => 2.7, _ => if r.has(.Rear) == 1 { 2.9 } else { 0.6 } } }
 
 /// Where a vehicle stands in the world, and how it is turned.
 @derive(Copy)
@@ -354,6 +480,8 @@ pub struct Look {
     pub lit: bool = false
     /// The blue lamps go round.
     pub alarm: bool = false
+    /// The lamp that turns on the roof.
+    pub beacon: bool = false
     /// The bales on the tractor's wagon and spikes. Outside, its work draws those that are really there.
     pub bales: bool = true
     /// Too far away to see its mud.
@@ -384,7 +512,8 @@ pub fn ride_draw(mut p: kit.Picture, r: Ride, o: Place, d: Grime, look: Look) {
         for it in g.pieces {
             if it.file == 9999 { continue }
             let fresh = match it.tint { 1 => paint(r.car, r.has(.Paint)), 2 => kit.rgb(0xFFC43C),
-                3 => match r.has(.Boom) { 0 => paint(r.car, r.has(.Paint)), 1 => kit.rgb(0x33373C), 2 => kit.rgb(0xF0B41C), _ => kit.rgb(0xF2EFE6) }, _ => WHITEST }
+                3 => if r.car == TRAIN { kit.rgb(0xC4201A) } else { match r.has(.Boom) { 0 => paint(r.car, r.has(.Paint)), 1 => kit.rgb(0x33373C), 2 => kit.rgb(0xF0B41C), _ => kit.rgb(0xF2EFE6) } },
+                7 => match r.has(.Blades) { 0 => WHITEST, 1 => kit.rgb(0xFFD23A), _ => kit.rgb(0xFF5A48) }, _ => WHITEST }
             let color = match it.tint {
                 4 => WHITEST, 5 => WHITEST, 6 => WHITEST,
                 0 => WHITEST.mix(MUD_ON_IT, share * 0.3).mix(DUST, dust * 0.45),
@@ -411,7 +540,7 @@ pub fn ride_draw(mut p: kit.Picture, r: Ride, o: Place, d: Grime, look: Look) {
         } }
     }
     if look.lit {
-        let (x, y, z): (f32, f32, f32) = match r.car { 0 => (0.45f32, 1.5f32, -4.1f32), 1 => (0.85, 0.9, -6.3), 2 => (0.7, 2.6, -3.3), 3 => (0.5, 2.0, -2.4), 4 => (0.6, 2.6, -1.3), 5 => (0.25, 1.0, -2.3), 7 => (0.85, 0.9, -6.3), 8 => (0.4, 3.0, -1.4), _ => (0.2, 0.7, -1.4) }
+        let (x, y, z): (f32, f32, f32) = match r.car { 0 => (0.45f32, 1.5f32, -4.1f32), 1 => (0.85, 0.9, -6.3), 2 => (0.7, 2.6, -3.3), 3 => (0.5, 2.0, -2.4), 4 => (0.6, 2.6, -1.3), 5 => (0.25, 1.0, -2.3), 7 => (0.85, 0.9, -6.3), 8 => (0.4, 3.0, -1.4), 9 => (0.3, 2.2, -3.7), 10 => (0.3, 0.9, -2.4), 11 => (0.3, 2.6, -1.4), _ => (0.2, 0.7, -1.4) }
         for side in [-1.0f32, 1.0] { p.lamp(o.point(kit.vec3(side * x, y, z)), kit.rgb(0xFFF0CC), 7.0, 2.0) }
     }
     if look.alarm && r.car == FIRE {
@@ -423,6 +552,8 @@ pub fn ride_draw(mut p: kit.Picture, r: Ride, o: Place, d: Grime, look: Look) {
             p.lamp(at.plus(kit.UP.times(0.8)), kit.rgb(0x3A78FF), 14.0, 5.0)
         }
     }
+    rams_draw(mut p, r, o)
+    if r.car == BOAT && r.has(.Flag) > 0 { flag_draw(mut p, r, o, look.clock) }
     let rim = rims(r.has(.Rims))
     let round = wheels(r)
     for n in 0..round.len() {
@@ -469,5 +600,64 @@ fn face_draw(mut p: kit.Picture, o: Place, mood: u32, lid: kit.Color, look: Look
         let shut: f32 = if blink { 0.10 } else { match mood { 1 => 0.045, 2 => 0.050, _ => -0.004 } }
         let lean = kit.turn_about(kit.AHEAD, if mood == 2 { side * -0.42 } else if mood == 1 { 0.0 } else { side * 0.12 })
         p.add(kit.Thing { shape: .Ball, at: o.point(mid.plus(kit.vec3(0.0, 0.062 - shut, 0.014))), size: kit.vec3(0.250, 0.180, 0.236), turn: lean.then(o.turn), color: lid, rough: 0.35 })
+    }
+}
+
+/// A ram: a black barrel, and out of it a bright rod as long as it has to be.
+fn ram_draw(mut p: kit.Picture, o: Place, a: kit.Vec3, b: kit.Vec3, thick: f32, barrel: f32) {
+    let (a, b) = (o.point(a), o.point(b))
+    let line = b.minus(a)
+    let far = line.length().max(0.01)
+    let turn = kit.turn_from_to(kit.UP, line.times(1.0 / far))
+    let long = barrel.min(far * 0.92)
+    p.add(kit.Thing { shape: .Cylinder, at: a.plus(line.times(long * 0.5 / far)), size: kit.vec3(thick, long, thick), turn, color: kit.rgb(0x1C1E20), rough: 0.45 })
+    p.add(kit.Thing { shape: .Cylinder, at: a.plus(line.times((long + far) * 0.5 / far)), size: kit.vec3(thick * 0.55, far - long, thick * 0.55), turn, color: kit.rgb(0xDDE2E6), metal: 1.0, rough: 0.15 })
+}
+/// The rams that push the arms: they grow and shrink as the arms move.
+fn rams_draw(mut p: kit.Picture, r: Ride, o: Place) {
+    let all = groups(r)
+    if r.car == SHOVEL {
+        let (arms, tool) = (all[1], all[2])
+        for side in [-1.0f32, 1.0] { ram_draw(mut p, o, kit.vec3(side * 0.30, 1.05, -0.72), arms.point(kit.vec3(side * 0.42, 1.28, -1.80)), 0.15, 0.72) }
+        ram_draw(mut p, o, kit.vec3(0.0, 2.02, -0.70), arms.point(kit.vec3(0.0, 1.90, -1.97)), 0.15, 0.80)
+        ram_draw(mut p, o, arms.point(kit.vec3(0.0, 1.24, -2.06)), tool.point(kit.vec3(0.0, 0.92, -2.88)), 0.09, 0.2)
+    } else if r.car == DIGGER {
+        let n = all.len()
+        let (house, boom, stick, tool) = (all[0], all[n - 3], all[n - 2], all[n - 1])
+        for x in [-0.21f32, 0.31] { ram_draw(mut p, o, house.point(kit.vec3(x, 1.16, -0.92)), boom.point(kit.vec3(x, 2.42, -2.12)), 0.14, 1.15) }
+        ram_draw(mut p, o, boom.point(kit.vec3(0.05, 2.98, -1.98)), stick.point(kit.vec3(0.05, 3.06, -3.44)), 0.14, 1.05)
+        ram_draw(mut p, o, stick.point(kit.vec3(0.05, 2.62, -4.00)), tool.point(kit.vec3(0.0, 0.08, -0.33)), 0.11, 0.80)
+    } else if r.car == TRACTOR && (r.has(.Front) == 1 || r.has(.Front) == 2) {
+        let (arms, tool) = (all[2], all[3])
+        for side in [-0.56f32, 0.56] {
+            ram_draw(mut p, o, kit.vec3(side, 1.02, -2.02), arms.point(kit.vec3(side, 1.50, -3.06)), 0.096, 0.78)
+            ram_draw(mut p, o, arms.point(kit.vec3(side, 1.76, -3.20)), tool.point(kit.vec3(side, 1.02, -4.14)), 0.084, 0.62)
+        }
+    } else if r.car == COMPACT && r.has(.Front) == 1 {
+        let (arms, tool) = (all[2], all[3])
+        for side in [-0.395f32, 0.395] {
+            ram_draw(mut p, o, kit.vec3(side, 0.74, -1.05), arms.point(kit.vec3(side, 1.08, -1.82)), 0.064, 0.50)
+            ram_draw(mut p, o, arms.point(kit.vec3(side, 1.26, -2.0)), tool.point(kit.vec3(side, 0.74, -2.56)), 0.056, 0.42)
+        }
+    } else if r.car == TRUCK {
+        if r.bed > 0.02 { ram_draw(mut p, o, kit.vec3(0.0, 0.95, -2.9), all[1].point(kit.vec3(0.0, 1.30, -3.0)), 0.20, 0.45) }
+    } else if r.car == TRACTOR || r.car == LITTLE {
+        for n in 0..all.len() { if all[n].tray && all[n].behind { let g = all[n - 1] ; ram_draw(mut p, o, g.point(kit.vec3(0.0, 0.80, 2.02)), all[n].point(kit.vec3(0.0, 1.60, 2.06)), 0.16 * g.size, 0.75 * g.size) } }
+    }
+}
+/// The flag of the boat, in the wind.
+fn flag_draw(mut p: kit.Picture, r: Ride, o: Place, clock: f32) {
+    let y = if r.out { 2.75f32 } else { 3.75 }
+    let duck = r.has(.Flag) == 2
+    p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.0, y - 0.35, 2.45)), size: kit.vec3(0.04, 1.5, 0.04), turn: o.turn, color: kit.rgb(0xE8E4DA) })
+    for n in 0..7u32 {
+        let u = n.to_f32() * 0.13
+        p.add(kit.Thing { shape: .Box, at: o.point(kit.vec3(0.07 * (u * 7.0 - clock * 7.0).sin() * (0.3 + u), y, 2.55 + u)), size: kit.vec3(0.02, 0.55, 0.14), turn: kit.turn_about(kit.UP, 0.4 * (u * 7.0 - clock * 7.0).cos()).then(o.turn), color: if duck { kit.rgb(0x3FA7D6) } else { kit.rgb(0x1C1E22) } })
+    }
+    let mid = o.point(kit.vec3(0.0, y + 0.03, 2.95))
+    if duck { p.add(kit.Thing { shape: .Model(F_DUCK_BODY), at: mid.minus(kit.UP.times(0.16)), turn: kit.turn_about(kit.UP, 1.57).then(o.turn), size: kit.vec3(0.7, 0.7, 0.6), color: kit.rgb(0xFFD52E) }) }
+    else {
+        p.add(kit.Thing { shape: .Ball, at: mid, size: kit.vec3(0.16, 0.24, 0.26), turn: o.turn, color: WHITEST })
+        for z in [-0.06f32, 0.06] { p.add(kit.Thing { shape: .Ball, at: mid.plus(o.turn.apply(kit.vec3(0.0, 0.01, z))), size: kit.vec3(0.18, 0.08, 0.07), turn: o.turn, color: kit.rgb(0x1C1E22) }) }
     }
 }

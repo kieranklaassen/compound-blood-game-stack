@@ -1,0 +1,171 @@
+/// The way to where one wants to go: a glowing strip on the road with arrows that run along it, and a tall arrow over the place itself.
+namespace game
+
+/// The roads as places with links between them. `next` leads from every place to the goal.
+pub struct Route {
+    nodes: Vec<(f32, f32)>, links: Vec<Vec<u32>>, next: Vec<u32>, cost: Vec<f32>
+    goal: kit.Vec3, solved: bool
+    /// The strip now: places two metres apart or so, from the vehicle on.
+    path: Vec<kit.Vec3>, pub far: f32, clock: u32
+}
+fn Route.joins(mut r: Route, a: u32, b: u32) { r.links[a.to_u64()].push(b) ; r.links[b.to_u64()].push(a) }
+fn Route.adds(mut r: Route, at: (f32, f32)) -> u32 { r.nodes.push(at) ; r.links.push([]) ; r.nodes.len().to_u32() - 1 }
+fn Route.line(mut r: Route, path: [(f32, f32)], lines: u32, mut on: Vec<u32>) {
+    for n in 0..path.len() { let k = r.adds(path[n]) ; on.push(lines) ; if n > 0 { r.joins(k - 1, k) } }
+}
+fn route_off(a: (f32, f32), b: (f32, f32)) -> f32 { let (x, z) = (a.0 - b.0, a.1 - b.1) ; (x * x + z * z).sqrt() }
+pub fn route_new() -> Route {
+    let r = Route { nodes: [], links: [], next: [], cost: [], goal: kit.Vec3 {}, solved: false, path: [], far: 0.0, clock: 0 }
+    let on: Vec<u32> = []
+    r.line(WORLD_MAIN, 0, mut on)
+    r.line(WORLD_NORTH, 1, mut on)
+    r.line(WORLD_INNER, 2, mut on)
+    r.line(WORLD_FORD, 3, mut on)
+    r.line([(0.0f32, 0.0f32), (0.0, -5.0), (0.0, -9.0), (0.0, -14.0), (0.0, -20.0), (0.0, -26.6)], 4, mut on)
+    // the streets of the town, four places between two crossings; each crossing is one place
+    let first = r.nodes.len().to_u32()
+    for x in WORLD_XS { for z in WORLD_ZS { let _ = r.adds((x, z)) ; on.push(9) } }
+    for i in 0..4u32 { for j in 0..6u32 {
+        let here = first + i * 6 + j
+        for k in 0..2u32 {
+            if (k == 0 && i == 3) || (k == 1 && j == 5) || (k == 1 && i == 2 && j == 4) { continue }
+            let there = if k == 0 { here + 6 } else { here + 1 }
+            let (a, b) = (r.nodes[here.to_u64()], r.nodes[there.to_u64()])
+            let was = here
+            for m in 1..5u32 { let u = m.to_f32() * 0.2 ; let q = r.adds((glide(a.0, b.0, u), glide(a.1, b.1, u))) ; on.push(9) ; r.joins(was, q) ; was = q }
+            r.joins(was, there)
+        }
+    } }
+    for a in 0..r.nodes.len() { for b in 0..a { if on[a] != on[b] && route_off(r.nodes[a], r.nodes[b]) < 7.6 { r.joins(a.to_u32(), b.to_u32()) } } }
+    r.next = [0u32 for _ in 0..r.nodes.len()]
+    r.cost = [1.0e9f32 for _ in 0..r.nodes.len()]
+    r
+}
+/// From every place the way to the goal. Beside the road it is slower going.
+const ROUTE_ROUGH: f32 = 1.7
+fn Route.solve(mut r: Route, goal: kit.Vec3) {
+    r.goal = goal
+    r.solved = true
+    let many = r.nodes.len()
+    let near: f32 = 1.0e9
+    for n in r.nodes { near = near.min(route_off(n, (goal.x, goal.z))) }
+    let done: Vec<bool> = [false for _ in 0..many]
+    for n in 0..many { let d = route_off(r.nodes[n], (goal.x, goal.z)) ; r.cost[n] = if d < near + 14.0 { d * ROUTE_ROUGH } else { 1.0e9 } ; r.next[n] = 9999 }
+    for _ in 0..many {
+        let best: f32 = 1.0e8
+        let at: u64 = many
+        for n in 0..many { if !done[n] && r.cost[n] < best { best = r.cost[n] ; at = n } }
+        if at == many { break }
+        done[at] = true
+        for m in 0..r.links[at].len() {
+            let q = r.links[at][m].to_u64()
+            let c = best + route_off(r.nodes[at], r.nodes[q])
+            if c < r.cost[q] { r.cost[q] = c ; r.next[q] = at.to_u32() }
+        }
+    }
+}
+/// `straight`: it flies, or floats, and needs no road.
+pub fn Route.step(mut r: Route, goal: Option<kit.Vec3>, from: kit.Vec3, yaw: f32, front: f32, straight: bool) {
+    r.clock += 1
+    let Some(goal) = goal else { r.path = [] ; r.solved = false ; return }
+    let fresh = !r.solved || goal.minus(r.goal).level().length() > 1.5
+    if !fresh && r.clock % 12 != 0 { return }
+    let line: Vec<kit.Vec3> = []
+    let nose = from.plus(kit.way_of(yaw, 0.0).times(front + 0.6)).level()
+    let direct = goal.minus(from).level().length()
+    r.far = direct
+    line.push(nose)
+    let road = false
+    if !straight {
+        if fresh { r.solve(goal) }
+        let best: f32 = 1.0e9
+        let at: u32 = 9999
+        for n in 0..r.nodes.len() {
+            let d = route_off(r.nodes[n], (nose.x, nose.z))
+            let c = r.cost[n] + d * (if d < 14.0 { 1.12f32 } else { ROUTE_ROUGH })
+            if c < best { best = c ; at = n.to_u32() }
+        }
+        if direct * ROUTE_ROUGH > best && direct > 16.0 && at != 9999 {
+            road = true
+            r.far = best
+            // the first place is not one that lies behind
+            let long: f32 = 0.0
+            while at != 9999 && long < 95.0 {
+                let q = r.nodes[at.to_u64()]
+                let here = kit.vec3(q.0, 0.0, q.1)
+                let step = here.minus(line[line.len() - 1]).length()
+                if step > 2.2 { line.push(here) ; long += step }
+                at = r.next[at.to_u64()]
+            }
+            if at == 9999 { line.push(goal.level()) }
+        }
+    } else { r.solved = true ; r.goal = goal }
+    if !road { line.push(goal.level()) }
+    // corners become bends
+    if road { for _ in 0..2u32 {
+        let soft: Vec<kit.Vec3> = [line[0]]
+        for k in 1..line.len() { let (a, b) = (line[k - 1], line[k]) ; soft.push(a.mix(b, 0.25)) ; soft.push(a.mix(b, 0.75)) }
+        soft.push(line[line.len() - 1])
+        line = soft
+    } }
+    // the same step everywhere, and on the right of the road
+    let out: Vec<kit.Vec3> = []
+    let left: f32 = 0.0
+    let gone: f32 = 0.0
+    for k in 1..line.len() {
+        let (a, b) = (line[k - 1], line[k])
+        let long = b.minus(a).length()
+        if long < 0.01 { continue }
+        let way = b.minus(a).times(1.0 / long)
+        let u = left
+        while u < long {
+            let q = a.plus(way.times(u))
+            let lane = if road && gone > 3.0 { 1.45 * ((gone - 3.0) / 8.0).min(1.0) } else { 0.0 }
+            if road && ground(q.x, q.z) != .Road { lane *= 0.3 }
+            out.push(q.plus(kit.vec3(-way.z, 0.0, way.x).times(lane)))
+            u += 2.0
+            gone += 2.0
+            if gone > 84.0 { break }
+        }
+        left = u - long
+        if gone > 84.0 { break }
+    }
+    r.path = out
+}
+/// On the ground: the strip, the arrows on it, and what stands over the goal.
+pub fn Route.draw(r: Route, mut p: kit.Picture, home: bool, on_water: bool) {
+    if r.path.len() < 1 { return }
+    let c = p.camera
+    let color = if home { kit.rgb(0x35B8FF) } else { SUN }
+    let runs = (p.time * 5.0) % 6.0
+    let many = r.path.len()
+    for k in 1..many {
+        let (a, b) = (route_on(r.path[k - 1], on_water), route_on(r.path[k], on_water))
+        let mid = a.mix(b, 0.5)
+        if !world_seen(c, mid, 2.0, 95.0) { continue }
+        let way = b.minus(a)
+        let long = way.length()
+        if long < 0.05 || long > 6.0 { continue }
+        let turn = kit.turn_about(kit.RIGHT, std.f32.atan2(way.y, way.level().length())).then(kit.turn_about(kit.UP, kit.yaw_of(way.level())))
+        // it grows narrower where it ends
+        let wide = if k + 5 > many { 0.25 + 0.13 * (many - k).to_f32() } else { 0.85f32 }
+        p.add(kit.Thing { shape: .Own(WORLD_STRIP), at: mid, turn, size: kit.vec3(wide, 1.0, long + 0.10), color, glow: 0.55, lights: false, casts: false, shaded: false })
+        // every six metres an arrow, and they run ahead
+        let from = (k - 1).to_f32() * 2.0
+        let u = runs - from % 6.0
+        if u < 0.0 { u += 6.0 }
+        if u < 2.0 && k + 4 < many { p.add(kit.Thing { shape: .Own(WORLD_ARROW), at: a.mix(b, u * 0.5).plus(kit.UP.times(0.05)), turn, size: kit.vec3(1.5, 1.0, 1.5), color: WHITE, glow: 1.4, lights: false, casts: false, shaded: false }) }
+    }
+    // over the goal: a shaft of light, and an arrow that hops
+    let g = r.goal
+    let low = height(g.x, g.z).max(WORLD_WATER).max(if g.y > 3.0 { g.y } else { -99.0 })
+    let at = kit.vec3(g.x, low, g.z)
+    let far = at.minus(c.at).length()
+    let big = (far / 42.0).clamp(0.8, 4.0)
+    // close by it only stands in the way
+    if r.far > 16.0 { p.lines.push(kit.Line { from: kit.End { at }, to: kit.End { at: at.plus(kit.UP.times(60.0)) }, width: 0.35 * big, color, bright: 1.4, fade: 0.30 }) }
+    let face = kit.turn_about(kit.UP, kit.yaw_of(at.minus(c.at).level()))
+    let hops = 0.5 * (p.time * 4.0).sin().abs() * big
+    for n in 0..2u32 { p.add(kit.Thing { shape: .Own(WORLD_ARROW), at: at.plus(kit.UP.times((3.6 + n.to_f32() * 1.1) * big.max(1.0) + hops)), turn: kit.turn_about(kit.RIGHT, -std.f32.PI * 0.5).then(face), size: kit.vec3(2.2, 1.0, 2.0).times(big), color, glow: 1.6, lights: false, casts: false, shaded: false }) }
+}
+fn route_on(at: kit.Vec3, on_water: bool) -> kit.Vec3 { kit.vec3(at.x, (if on_water { height(at.x, at.z).max(WORLD_WATER + 0.02) } else { height(at.x, at.z) }) + 0.13, at.z) }

@@ -59,6 +59,17 @@ const FLUSH: u32 = 57
 const SPLASH: u32 = 58
 const ICE_TUNE: u32 = 59
 const SIREN: u32 = 60
+const POURS: u32 = 61
+const RUBBLE: u32 = 62
+const STEAM_WHISTLE: u32 = 63
+const SHIP_HORN: u32 = 64
+const BELL: u32 = 65
+const COUNTS: u32 = 66
+const ROTOR: u32 = 67
+const STEAM: u32 = 68
+const ROARS: u32 = 69
+const POLICE: u32 = 70
+const CAR_ALARM: u32 = 71
 
 pub fn with_sounds(move about: kit.About) -> kit.About {
     about
@@ -81,6 +92,8 @@ pub fn with_sounds(move about: kit.About) -> kit.About {
         .sound_file("laugh", "sound/lach_1.mp3").sound_file("laugh2", "sound/lach_2.mp3").sound_file("laugh3", "sound/lach_3.mp3").sound_file("flush", "sound/wc.mp3").sound_file("splash", "sound/plons.mp3")
         .sound_file("ice_tune", "sound/ijsco.mp3")
         .loop_file("siren", "sound/sirene.wav")
+        .sound_file("pours", "sound/stort.mp3").sound_file("rubble", "sound/puin.mp3").sound_file("steam_whistle", "sound/stoomfluit.mp3").sound_file("ship_horn", "sound/scheepshoorn.mp3").sound_file("bell", "sound/bel.mp3").sound_file("counts", "sound/tel.mp3")
+        .loop_file("rotor", "sound/wieken.wav").loop_file("steam", "sound/stoom.wav").loop_file("roars", "sound/straalmotor.wav").loop_file("police", "sound/politie.wav").loop_file("car_alarm", "sound/autoalarm.wav")
         .channel("birds", .Ambient).channel("workshop_tune", .Music).channel("road_tune", .Music)
         .preload("press").preload("toot").preload("starter")
 }

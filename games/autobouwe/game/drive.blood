@@ -98,6 +98,15 @@ pub fn drive_from(at: kit.Vec3, yaw: f32) -> Drive {
         near: [DriveBox {}; 12], near_many: 0 }
 }
 
+/// Something else says where it stands: it is at work.
+pub fn Drive.held_at(mut d: Drive, at: kit.Vec3, yaw: f32) {
+    d.rolled += at.minus(d.at).dot(kit.way_of(d.yaw, 0.0))
+    d.at = at
+    d.yaw = yaw
+    d.speed = 0.0
+    d.steer *= 0.9
+}
+
 /// How well a tyre holds, 0 to 1. Tyre: 0 field, 1 road, 2 mud, 3 double.
 ///
 ///              field  road   mud    double

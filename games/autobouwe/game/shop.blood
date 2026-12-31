@@ -2,11 +2,11 @@
 /// Nobody can lose here: a wrong answer costs nothing, there is no clock, and the panel can always be closed.
 namespace game
 
-/// One thing to buy: car 0 to 8, part 0 to 5 (paint, rims, tyres, then tools and trailers), choice 0 to 7.
+/// One thing to buy: car 0 to 12, part 0 to 5 (paint, rims, tyres, then tools and trailers), choice 0 to 7.
 @derive(Copy, Eq, Show)
 pub struct Item { pub car: u32, pub part: u32, pub choice: u32 }
 
-const SHOP_CARS: u32 = 9
+const SHOP_CARS: u32 = 13
 const SHOP_PARTS: u32 = 6
 const SHOP_CHOICES: u32 = 8
 /// No more than this goes into the purse.
@@ -246,18 +246,6 @@ fn shop_cash(mut w: kit.Words, x: f32, y: f32, euros: u32, seen: f32) {
 }
 fn shop_icon(part: u32) -> str { match part { 0 => SHOP_BRUSH, 1 => SHOP_RIM, 2 => SHOP_TYRE, 4 => SHOP_TRAILER, _ => SHOP_SPANNER } }
 
-/// The money, above on the right. Not while a sum is asked: the panel would cover half of it on an iPad.
-pub fn shop_purse(s: Shop, mut p: kit.Picture) {
-    if s.page == .Sum || s.page == .Short { return }
-    let says = "€ ${s.money}"
-    let wide = p.words.width(5.6, says) ?? 14.0
-    p.words.box(.TopRight, 2.5, 3.0, wide + 11.2, 9.4, 4.7, SHOP_BACK.faded(0.88))
-    let x = 2.5 + wide + 3.0
-    p.words.box(.TopRight, x, 4.2, 7.0, 7.0, 3.5, SHOP_GOLD)
-    p.words.box(.TopRight, x + 0.9, 5.1, 5.2, 5.2, 2.6, SHOP_SUN)
-    p.words.text(.TopRight, 6.2, 4.9, 5.6, SHOP_WHITE, says)
-}
-
 /// The panel, over everything else. Nothing when it is closed.
 pub fn Shop.draw(s: Shop, mut p: kit.Picture, clock: u32) {
     if !s.is_open() { return }
@@ -319,7 +307,7 @@ pub fn Shop.draw(s: Shop, mut p: kit.Picture, clock: u32) {
 pub fn Shop.save(s: Shop) -> str {
     let out = "autobouwe1 ${s.money} ${s.bought}"
     for car in 0..SHOP_CARS { for part in 0..SHOP_PARTS { for choice in 1..SHOP_CHOICES {
-        if s.owns(Item { car, part, choice }) && !shop_gift(Item { car, part, choice }) { out.push(" $car$part$choice") }
+        if s.owns(Item { car, part, choice }) && !shop_gift(Item { car, part, choice }) { let c = if car < 10 { "$car" } else { ["a", "b", "c", "d"][(car - 10).to_u64()].clone() } ; out.push(" $c$part$choice") }
     } } }
     out
 }
@@ -338,8 +326,9 @@ pub fn shop_load(text: str) -> Shop {
     for n in 3..words.len() {
         if words[n].len() != 3 { continue }
         let (a, b, c) = (words[n].byte(0), words[n].byte(1), words[n].byte(2))
-        if a < 48 || a > 57 || b < 48 || b > 57 || c < 49 || c > 57 { continue }
-        s.gives(Item { car: (a - 48).to_u32(), part: (b - 48).to_u32(), choice: (c - 48).to_u32() })
+        let car = if a >= 97 { a - 87 } else if a >= 48 { a - 48 } else { 99 }
+        if a < 48 || (a > 57 && a < 97) || a > 100 || b < 48 || b > 57 || c < 49 || c > 57 { continue }
+        s.gives(Item { car: car.to_u32(), part: (b - 48).to_u32(), choice: (c - 48).to_u32() })
     }
     s
 }

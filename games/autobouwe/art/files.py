@@ -13,4 +13,5 @@ files = [f'{n}.glb' for n in names] + ['mud/tyre.glb']
 credits = ROOT / 'CREDITS.md'
 all_ = ', '.join(sorted(f.relative_to(ROOT).as_posix() for f in (ROOT / 'assets').rglob('*.glb')))
 sounds = ', '.join(sorted(f.relative_to(ROOT).as_posix() for f in (ROOT / 'assets' / 'sound').glob('*.*')))
-credits.write_text('\n'.join(f'- {all_}: made for Autobouwe, MIT' if l.startswith('- assets/') and '.glb' in l else f'- {sounds}: made for Autobouwe with Kkfonie by Kieran Klaassen, MIT' if l.startswith('- assets/sound/') else l for l in credits.read_text().split('\n')))
+ui = ', '.join(sorted(f.relative_to(ROOT).as_posix() for f in (ROOT / 'assets' / 'ui').glob('*.webp')))
+credits.write_text('\n'.join(f'- {all_}: made for Autobouwe, MIT' if l.startswith('- assets/') and '.glb' in l else f'- {sounds}: made for Autobouwe with Kkfonie by Kieran Klaassen, MIT' if l.startswith('- assets/sound/') else f'- {ui}: drawn for Autobouwe by art/ui.py, MIT' if l.startswith('- assets/ui/') else l for l in credits.read_text().split('\n')))

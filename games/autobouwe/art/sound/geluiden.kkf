@@ -418,3 +418,89 @@ effect ijsco {
   bell = sin(turn(hz)) + 0.45 * sin(turn(hz * 2.01)) + 0.25 * sin(turn(hz * 3.03)) * open
   0.4 * bell * open
 }
+
+effect stort {
+  now = 1.4s * ramp(1.4s)
+  open = gate_at(now, 0.02s, 0.75s, 120ms)
+  rush = bandpass(pink(301), 1500Hz + 900Hz * exp(-now / 0.3s), 0.7) * open
+  grains = highpass(dust(420Hz, 303), 2200Hz, 0.7) * open
+  heap_ = lowpass(pink(305), 420Hz, 0.9) * hit(now, 0.12s, 260ms)
+  1.6 * rush + 0.5 * grains + 2.2 * heap_
+}
+
+effect puin {
+  now = 1.6s * ramp(1.6s)
+  fall = dust(26Hz, 311) * (gate_at(now, 0s, 0.8s, 90ms) + hit(now, 0.02s, 60ms))
+  rock = sum(mode(fall, [290Hz, 610Hz, 1120Hz, 1950Hz], [46ms, 32ms, 18ms, 10ms]) * [1, 0.9, 0.7, 0.4])
+  tray = sum(mode(dust(9Hz, 313) * gate_at(now, 0s, 0.7s, 60ms), [142Hz, 263Hz, 471Hz], [190ms, 130ms, 80ms]) * [1, 0.7, 0.4])
+  grit = bandpass(pink(315), 1100Hz, 0.8) * gate_at(now, 0.02s, 0.8s, 140ms)
+  saturate(1.7 * rock + 0.9 * tray + 1.1 * grit) * 0.8
+}
+
+effect wieken {
+  beat = turn(12Hz)
+  slap = exp(-9 * beat) + 0.35 * exp(-9 * turn(12Hz, 0.5))
+  chop = lowpass(pink(321), 620Hz, 1.1) * slap * 3
+  thud = sin(turn(74Hz)) * exp(-7 * beat) * 0.8
+  turbine = (sin(turn(1230Hz + 6Hz * sin(turn(1Hz)))) + 0.5 * sin(turn(2460Hz))) * 0.05
+  wind = bandpass(pink(323), 1500Hz, 0.7) * (0.25 + 0.6 * slap)
+  saturate(small_speaker(chop + thud, 280Hz, 560Hz, 0.9) + wind + turbine) * 0.6
+}
+
+effect stoom {
+  beat = turn(4Hz)
+  stroke = pick(floor(turn(1Hz) * 4), [1, 0.72, 0.86, 0.68])
+  puff = bandpass(pink(331), 700Hz + 1500Hz * exp(-6 * beat), 0.8) * stroke * exp(-5.5 * beat)
+  low = lowpass(noise(333), 210Hz, 1.2) * stroke * exp(-8 * beat)
+  rods = sum(mode((if beat < 0.02 then noise(335) else 0) * stroke, [870Hz, 1610Hz, 2480Hz], [30ms, 22ms, 12ms])) * 0.05
+  hiss = highpass(noise(337), 4kHz, 0.7) * 0.05
+  saturate(small_speaker(2.4 * low, 260Hz, 520Hz, 0.8) + 3.2 * puff + rods + hiss) * 0.6
+}
+
+effect stoomfluit {
+  now = 2s * ramp(2s)
+  open = gate_at(now, 0.02s, 0.42s, 25ms) + gate_at(now, 0.55s, 1.5s, 35ms)
+  bend = 1 - 0.05 * exp(-now / 0.06s) - 0.04 * clamp((now - 1.3s) / 0.3s, 0, 1)
+  pipes = sum(sin(turn([622Hz, 740Hz, 932Hz, 1244Hz] * bend * (1 + 0.004 * sin(turn(6Hz))))) * [0.5, 0.42, 0.38, 0.14])
+  air = bandpass(noise(341), 2400Hz, 0.8) * 0.35
+  (saturate(1.2 * pipes) + air) * open * 0.6
+}
+
+effect scheepshoorn {
+  now = 2.2s * ramp(2.2s)
+  open = gate_at(now, 0.03s, 1.5s, 60ms)
+  hz = 147Hz * (1 - 0.04 * exp(-now / 0.09s))
+  reed = saw(hz) + 0.7 * saw(hz * 1.498) + 0.4 * saw(hz * 2.003)
+  small_speaker(lowpass(reed, 1500Hz, 0.8), 440Hz, 880Hz, 0.8) * open * 0.4
+}
+
+effect straalmotor {
+  roar = lowpass(pink(351), 900Hz, 0.8) * (0.8 + 0.2 * smooth(noise(353), 14Hz) * 6)
+  crackle = bandpass(dust(90Hz, 355), 700Hz, 0.8) * 1.2
+  tear = bandpass(noise(357), 2200Hz, 0.7) * (0.5 + 0.5 * smooth(noise(359), 22Hz) * 6)
+  saturate(small_speaker(2.6 * roar, 240Hz, 480Hz, 1) + crackle + 0.35 * tear) * 0.6
+}
+
+effect politie {
+  hz = 600Hz + 700Hz * (0.5 - 0.5 * cos(turn(0.5Hz)))
+  tone = pulse(turn(hz), 45%, 3%) + 0.4 * sin(turn(hz * 2))
+  0.45 * (bandpass(tone, 1000Hz, 0.7) + 0.5 * bandpass(tone, 2300Hz, 1.2))
+}
+
+effect autoalarm {
+  step = floor(turn(1Hz) * 8)
+  hz = pick(step, [880Hz, 1320Hz, 880Hz, 1320Hz, 990Hz, 1480Hz, 990Hz, 1480Hz])
+  open = if turn(8Hz) < 0.86 then 1 else 0
+  0.4 * bandpass(pulse(turn(hz), 50%, 4%), 1500Hz, 0.8) * lag(open, 4ms)
+}
+
+effect bel {
+  now = 1.6s * ramp(1.6s)
+  strike = noise(371) * (hit(now, 0s, 3ms) + hit(now, 0.32s, 3ms) * 0.9)
+  sum(mode(strike, [880Hz, 1768Hz, 2410Hz, 3290Hz], [420ms, 260ms, 160ms, 90ms]) * [1, 0.7, 0.5, 0.3]) * 0.25
+}
+
+effect tel {
+  now = 0.5s * ramp(0.5s)
+  (sin(turn(740Hz)) + 0.4 * sin(turn(1480Hz)) + 0.2 * sin(turn(2220Hz))) * gate_at(now, 0.005s, 0.13s, 6ms) * 0.5
+}

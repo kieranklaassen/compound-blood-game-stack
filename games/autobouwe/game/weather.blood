@@ -1,0 +1,187 @@
+/// The weather: sun, clouds, rain, thunder and snow, one after the other, and with its button at once. Rain makes mud and washes dust
+/// off, snow lies on roofs and fields and melts again, and after the rain there is a rainbow.
+namespace game
+
+@derive(Copy, Eq)
+pub enum Sky { Sun, Clouds, Rain, Storm, Snow }
+/// The order by itself, and the seconds of each.
+const SKIES: [(u32, f32); 9] = [(0, 80.0), (1, 25.0), (2, 60.0), (0, 70.0), (1, 25.0), (3, 60.0), (0, 60.0), (1, 25.0), (4, 100.0)]
+fn sky_of(n: u32) -> Sky { match n { 1 => .Clouds, 2 => .Rain, 3 => .Storm, 4 => .Snow, _ => .Sun } }
+fn sky_name(s: Sky) -> str { match s { .Sun => "zon", .Clouds => "wolken", .Rain => "regen", .Storm => "onweer", .Snow => "sneeuw" } }
+/// Where somebody made a snowman: x, z.
+const SNOWMEN: [(f32, f32); 5] = [(-8.6, -11.8), (-60.0, 4.0), (92.0, 22.0), (60.0, -66.0), (30.0, -24.0)]
+
+@derive(Copy)
+struct Track { at: kit.Vec3, yaw: f32, wide: f32 }
+pub struct Weather {
+    pub sky: Sky, turn: u64, since: u32, clock: u32
+    /// How much of each there is now, 0 to 1. `lies`: the snow on the ground.
+    pub dull: f32, dark: f32, pub rain: f32, falls: f32, pub lies: f32, bow: f32
+    /// When it last flashed, where, and when the next one comes.
+    flash: u32, bolt: kit.Vec3, next: u32
+    tracks: Vec<Track>, next_track: u64, last: kit.Vec3
+    men: [u32; 5]
+}
+pub fn weather_new() -> Weather { Weather { sky: .Sun, turn: 0, since: 0, clock: 0, dull: 0.0, dark: 0.0, rain: 0.0, falls: 0.0, lies: 0.0, bow: 0.0, flash: 0, bolt: kit.Vec3 {}, next: 0, tracks: [], next_track: 0, last: kit.Vec3 {}, men: [0; 5] } }
+fn Weather.becomes(mut w: Weather, n: u64) { w.turn = n % 9 ; w.sky = sky_of(SKIES[w.turn].0) ; w.since = w.clock ; w.next = w.clock + 160 }
+/// The button: the next kind of weather, without the clouds between.
+pub fn Weather.pressed(mut w: Weather) {
+    let to: u64 = match w.sky { .Sun | .Clouds => 2, .Rain => 5, .Storm => 8, .Snow => 0 }
+    if w.sky == .Clouds { to = (w.turn + 1) % 9 }
+    w.becomes(to)
+}
+pub fn Weather.step(mut w: Weather, at: kit.Vec3, mut s: kit.Sound) {
+    w.clock += 1
+    if (w.clock - w.since).to_f32() * kit.STEP > SKIES[w.turn].1 { w.becomes(w.turn + 1) }
+    let (dull, dark, rain, falls): (f32, f32, f32, f32) = match w.sky { .Sun => (0.0f32, 0.0f32, 0.0f32, 0.0f32), .Clouds => (0.75, 0.0, 0.0, 0.0), .Rain => (1.0, 0.25, 0.7, 0.0), .Storm => (1.0, 1.0, 1.0, 0.0), .Snow => (0.85, 0.0, 0.0, 1.0) }
+    // the sun comes out while the last drops fall
+    if w.sky == .Sun && w.rain > 0.25 { w.bow = 1.0 }
+    if w.clock - w.since > 2400 || w.sky != .Sun { w.bow = drive_to(w.bow, 0.0, 0.004) }
+    w.dull = drive_to(w.dull, dull, 0.0045)
+    w.dark = drive_to(w.dark, dark, 0.0045)
+    w.rain = drive_to(w.rain, if w.dull > 0.45 || rain == 0.0 { rain } else { 0.0 }, 0.004)
+    w.falls = drive_to(w.falls, falls, 0.004)
+    w.lies = drive_to(w.lies, if w.falls > 0.3 { 1.0 } else { 0.0 }, if w.falls > 0.3 { 0.0011 } else { 0.0009 })
+    if w.lies <= 0.0 && !w.tracks.is_empty() { w.tracks = [] ; w.next_track = 0 ; w.men = [0; 5] }
+    if w.rain > 0.02 {
+        s.hold(.Own(JET), kit.How { loud: 0.30 * w.rain, pitch: 1.5, above: 1800.0, fade_in: 0.5, fade_out: 0.8, who: .Some(8) })
+        s.scatter(.Own(PLOP), 5.0 * w.rain, kit.How { loud: 0.10, pitch: 1.9 }, kit.Spread { pitch: 0.7, loud: 0.8, side: 0.8 })
+    }
+    if w.sky == .Storm && w.rain > 0.6 && w.clock >= w.next {
+        let dice = kit.dice(w.clock.to_u64(), "bolt")
+        w.flash = w.clock
+        w.next = w.clock + 260 + dice.below(420).to_u32()
+        let a = dice.range_f32(0.0, 6.283)
+        w.bolt = kit.vec3(at.x + a.sin() * 150.0, 0.0, at.z + a.cos() * 150.0)
+    }
+    // the thunder comes after the light
+    if w.flash > 0 && w.clock == w.flash + 55 { s.play(.Own(RUBBLE), kit.How { loud: 1.0, pitch: 0.36, below: 700.0 }) ; s.play(.Own(CRASH), kit.How { loud: 0.7, pitch: 0.30, below: 500.0 }) }
+}
+/// How well the wheels hold: a wet road is a little smooth, snow more.
+pub fn Weather.grip(w: Weather) -> f32 { 1.0 - 0.10 * w.rain - 0.22 * w.lies }
+/// What the wheels leave in the snow, and what becomes of a snowman.
+pub fn Weather.under(mut w: Weather, b: Bully, r: Ride, mut k: Wreck, mut work: Work, mut s: kit.Sound) {
+    if w.lies < 0.25 { return }
+    let on = ground(b.at.x, b.at.z)
+    let bare = on == .Road || on == .Yard || on == .Water || on == .Mud
+    if !bare && b.at.minus(w.last).level().length() > 0.8 {
+        w.last = b.at
+        let turn = kit.turn_about(kit.UP, b.yaw)
+        for side in [-1.0f32, 1.0] {
+            let q = b.at.plus(turn.apply(kit.vec3(side * b.half * 0.78, 0.0, if b.speed > 0.0 { 0.6 } else { -0.6 })))
+            let t = Track { at: kit.vec3(q.x, height(q.x, q.z) + 0.10, q.z), yaw: b.yaw, wide: 0.16 + 0.22 * b.half }
+            if w.tracks.len() < 220 { w.tracks.push(t) } else { w.tracks[w.next_track % 220] = t }
+            w.next_track += 1
+        }
+        let dice = kit.dice(w.clock.to_u64(), "white")
+        for _ in 0..3u32 { k.throws(b.at.plus(turn.apply(kit.vec3(dice.range_f32(-1.0, 1.0) * b.half, 0.15, b.behind * 0.6))), kit.vec3(dice.range_f32(-1.5, 1.5), dice.range_f32(1.0, 3.0), dice.range_f32(-1.5, 1.5)), dice.range_f32(0.03, 0.08), WHITEST) }
+    }
+    for n in 0..5u64 {
+        if w.men[n] > 0 || w.lies < 0.5 { continue }
+        let m = SNOWMEN[n]
+        let at = kit.vec3(m.0, height(m.0, m.1), m.1)
+        if !b.touches(at, 0.7, 0.2) || b.speed.abs() < 0.6 { continue }
+        w.men[n] = w.clock
+        let dice = kit.dice(w.clock.to_u64(), "poof")
+        for _ in 0..70u32 { k.throws(at.plus(kit.UP.times(dice.range_f32(0.2, 1.7))), b.moves().times(0.7).plus(kit.vec3(dice.range_f32(-4.0, 4.0), dice.range_f32(1.0, 7.0), dice.range_f32(-4.0, 4.0))), dice.range_f32(0.06, 0.24), WHITEST) }
+        s.play(.Own(SPLAT), kit.How { loud: 0.9, pitch: 1.4 })
+        s.play(.Own(LAUGH2), kit.How { loud: 0.6 })
+        work.tells("Poef! Sorry, meneer Sneeuwpop.", false)
+        k.smears_glass(mut dice, 13.0, WHITEST)
+    }
+    let _ = r.car
+}
+
+/// The light of the day under this sky. After `world_light`.
+pub fn Weather.light(w: Weather, mut p: kit.Picture) {
+    let (d, k) = (w.dull, w.dark)
+    p.sun_color = p.sun_color.mix(kit.rgb(0x9AA6B4), d * 0.80).mix(kit.rgb(0x4A5668), k * 0.6)
+    p.sky = p.sky.mix(kit.rgb(0x7C8894), d * 0.85).mix(kit.rgb(0x2E3640), k * 0.8)
+    p.horizon = p.horizon.mix(kit.rgb(0xAEB6BC), d * 0.9).mix(kit.rgb(0x565F6A), k * 0.8).mix(kit.rgb(0xDDE4EC), w.falls * 0.8)
+    p.clouds = glide(p.clouds, 0.95, d)
+    p.shade = glide(p.shade, 0.80, d)
+    p.haze = glide(p.haze, 330.0, w.rain.max(w.falls))
+    p.exposure = p.exposure * (1.0 + 0.16 * d - 0.26 * k) - 0.05 * w.lies
+    if d > 0.4 { p.cloud_shade = .None }
+    // the flash: twice, close together
+    let age = w.clock - w.flash
+    if w.flash > 0 && age < 14 && age % 7 < 4 { p.exposure += 1.1 ; p.horizon = kit.rgb(0xE8F0FF) }
+}
+fn weather_wrap(a: f32, wide: f32) -> f32 { a - (a / wide + 0.5).floor() * wide }
+pub fn Weather.draw(w: Weather, mut p: kit.Picture) {
+    let c = p.camera
+    let t = p.time
+    let dice = kit.dice(4, "drops")
+    // they stay where they fall when the eye moves on
+    if w.rain > 0.03 {
+        let slant = kit.vec3(1.6 + 2.0 * w.dark, -17.0, 0.7)
+        for _ in 0..(300.0 * w.rain).to_u32() {
+            let (a, b, d) = (dice.unit_f32() * 26.0, dice.unit_f32() * 15.0, dice.unit_f32() * 26.0)
+            let at = kit.vec3(c.at.x + c.ahead.x * 8.0 + weather_wrap(a + slant.x * t - c.at.x - c.ahead.x * 8.0, 26.0), c.at.y + weather_wrap(b + slant.y * t - c.at.y, 15.0), c.at.z + c.ahead.z * 8.0 + weather_wrap(d + slant.z * t - c.at.z - c.ahead.z * 8.0, 26.0))
+            p.sprite(kit.Sprite { look: .Spark, at, tail: at.minus(slant.times(0.035)), size: 0.014, color: kit.rgb(0xCFE0EC), bright: 0.9, fade: 0.55 })
+        }
+        for n in 0..(46.0 * w.rain).to_u32() {
+            // where they land it splashes
+            let u = (t * 2.6 + n.to_f32() * 0.618).fract()
+            let m = (t * 2.6 + n.to_f32() * 0.618).floor()
+            let (x, z) = (c.at.x + c.ahead.x * 11.0 + 20.0 * (world_chance(m + n.to_f32() * 3.7, 1.3) - 0.5), c.at.z + c.ahead.z * 11.0 + 20.0 * (world_chance(2.1, m * 1.7 + n.to_f32()) - 0.5))
+            let at = kit.vec3(x, height(x, z).max(WORLD_WATER) + 0.05 + 0.10 * u, z)
+            p.sprite(kit.Sprite { look: .Smoke, at, tail: at, size: 0.05 + 0.16 * u, color: kit.rgb(0xDCE8F0), bright: 0.9, fade: 0.5 * (1.0 - u) })
+        }
+    }
+    if w.falls > 0.03 {
+        for n in 0..(420.0 * w.falls).to_u32() {
+            let (a, b, d) = (dice.unit_f32() * 30.0, dice.unit_f32() * 14.0, dice.unit_f32() * 30.0)
+            let own = n.to_f32()
+            let at = kit.vec3(c.at.x + c.ahead.x * 9.0 + weather_wrap(a + 0.7 * t + 0.5 * (t * 1.1 + own).sin() - c.at.x - c.ahead.x * 9.0, 30.0), c.at.y + weather_wrap(b - 1.7 * t - c.at.y, 14.0), c.at.z + c.ahead.z * 9.0 + weather_wrap(d + 0.5 * (t * 0.9 + own * 2.0).cos() - c.at.z - c.ahead.z * 9.0, 30.0))
+            p.sprite(kit.Sprite { look: .Dust, at, tail: at, size: 0.05 + 0.05 * (own * 0.37).fract(), color: WHITEST, bright: 1.1, fade: 0.9 })
+        }
+    }
+    if w.lies > 0.2 {
+        for q in w.tracks { if world_seen(c, q.at, 1.0, 70.0) { p.add(kit.Thing { shape: .Own(WORLD_STRIP), at: q.at, turn: kit.turn_about(kit.UP, q.yaw), size: kit.vec3(q.wide, 1.0, 1.0), color: kit.rgb(0x8E8A84), rough: 0.9, casts: false }) } }
+        for n in 0..5u64 {
+            let m = SNOWMEN[n]
+            let at = kit.vec3(m.0, height(m.0, m.1) - 1.6 * (1.0 - ((w.lies - 0.3) / 0.4).clamp(0.0, 1.0)), m.1)
+            if w.men[n] > 0 || w.lies < 0.3 || !world_seen(c, at, 2.0, 130.0) { continue }
+            snowman_draw(mut p, at, kit.turn_about(kit.UP, kit.yaw_of(c.at.minus(at).level()) * 0.5 + 0.4 * n.to_f32()), t + n.to_f32())
+        }
+    }
+    let age = w.clock - w.flash
+    if w.flash > 0 && age < 16 {
+        let own = kit.dice(w.flash.to_u64(), "zigzag")
+        let at = w.bolt.plus(kit.UP.times(95.0))
+        for n in 0..9u32 {
+            let to = kit.vec3(w.bolt.x + own.range_f32(-9.0, 9.0), 95.0 - (n + 1).to_f32() * 10.5, w.bolt.z + own.range_f32(-9.0, 9.0))
+            p.lines.push(kit.Line { from: kit.End { at }, to: kit.End { at: to }, width: 0.9, color: kit.rgb(0xE4ECFF), bright: 14.0, fade: if age < 10 { 1.0 } else { 0.4 } })
+            if n == 3 || n == 5 { p.lines.push(kit.Line { from: kit.End { at: to }, to: kit.End { at: to.plus(kit.vec3(own.range_f32(-22.0, 22.0), -18.0, 0.0)) }, width: 0.5, color: kit.rgb(0xE4ECFF), bright: 9.0, fade: 0.8 }) }
+            at = to
+        }
+    }
+    if w.bow > 0.02 && w.dull < 0.9 {
+        // against the sun, always as far away
+        let away = kit.vec3(-p.sun.x, 0.0, -p.sun.z).unit()
+        let side = kit.vec3(-away.z, 0.0, away.x)
+        let mid = kit.vec3(c.at.x, -12.0, c.at.z).plus(away.times(190.0))
+        let fade = 0.30 * (w.bow * 2.0).min(1.0) * (1.0 - w.dull * 0.6)
+        for n in 0..6u64 {
+            let far = 98.0 - n.to_f32() * 3.4
+            let color = kit.rgb([0xFF3B30u32, 0xFF9A1E, 0xFFE438, 0x3FCB4A, 0x2F86FF, 0x9A4DE8][n])
+            for m in 0..22u32 {
+                let (a, b) = (m.to_f32() / 22.0 * std.f32.PI, (m + 1).to_f32() / 22.0 * std.f32.PI)
+                p.lines.push(kit.Line { from: kit.End { at: mid.plus(side.times(a.cos() * far)).plus(kit.UP.times(a.sin() * far)) }, to: kit.End { at: mid.plus(side.times(b.cos() * far)).plus(kit.UP.times(b.sin() * far)) }, width: 3.6, color, bright: 1.0, fade })
+            }
+        }
+    }
+}
+fn snowman_draw(mut p: kit.Picture, at: kit.Vec3, turn: kit.Turn, t: f32) {
+    let o = Place { at, turn: aside(0.04 * (t * 1.7).sin()).then(turn) }
+    for (y, r) in [(0.42f32, 1.02f32), (1.10, 0.76), (1.66, 0.54)] { p.add(kit.Thing { shape: .Ball, at: o.point(kit.vec3(0.0, y, 0.0)), size: kit.vec3(r, r * 0.94, r), color: WHITEST, stuff: .Snow, rough: 0.9 }) }
+    p.add(kit.Thing { shape: .Ball, at: o.point(kit.vec3(0.0, 1.66, -0.36)), turn: o.turn, size: kit.vec3(0.08, 0.08, 0.38), color: kit.rgb(0xF07818) })
+    for x in [-0.10f32, 0.10] { p.add(kit.Thing { shape: .Ball, at: o.point(kit.vec3(x, 1.76, -0.23)), size: kit.vec3(0.07, 0.08, 0.06), color: INK }) ; p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(x * 6.5, 1.28, 0.0)), turn: aside(if x > 0.0 { -1.0 } else { 1.0 }).then(o.turn), size: kit.vec3(0.04, 0.85, 0.04), color: kit.rgb(0x5A3A22) }) }
+    for n in 0..5u32 { let a = (n.to_f32() - 2.0) * 0.22 ; p.add(kit.Thing { shape: .Ball, at: o.point(kit.vec3(a * 0.55, 1.55 + a * a * 0.35, -0.24)), size: kit.vec3(0.035, 0.035, 0.03), color: INK }) }
+    for y in [0.98f32, 1.16] { p.add(kit.Thing { shape: .Ball, at: o.point(kit.vec3(0.0, y, -0.37)), size: kit.vec3(0.07, 0.07, 0.05), color: INK }) }
+    // the hat of somebody who builds
+    p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.0, 1.88, 0.0)), turn: o.turn, size: kit.vec3(0.62, 0.04, 0.66), color: SUN, rough: 0.35 })
+    p.add(kit.Thing { shape: .Ball, at: o.point(kit.vec3(0.0, 1.90, 0.02)), turn: o.turn, size: kit.vec3(0.48, 0.40, 0.50), color: SUN, rough: 0.35 })
+    p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.0, 1.42, 0.0)), turn: o.turn, size: kit.vec3(0.56, 0.12, 0.56), color: kit.rgb(0xC4281E), stuff: .Cloth })
+}

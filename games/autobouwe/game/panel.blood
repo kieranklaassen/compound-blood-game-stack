@@ -1,0 +1,368 @@
+/// All that lies over the picture: plates with a picture each, signposts, round buttons, and on each the key that does the same.
+/// Who plays with a finger sees no keys. With the keyboard the keys stand there, with a controller its letters.
+namespace game
+
+const BY_FINGER: u32 = 0
+const BY_KEYS: u32 = 1
+const BY_PAD: u32 = 2
+
+// where the buttons lie, in hundredths of the height
+const KIND_HIGH: f32 = 17.5
+const TOP_HIGH: f32 = 14.5
+const NOTE_X: f32 = -46.6
+const SKY_X: f32 = -57.4
+const ROUND: f32 = 10.0
+const SIGN_X: f32 = 20.4
+const SIGN_WIDE: f32 = 40.0
+const SIGN_HIGH: f32 = 10.5
+const TRIO_X: [f32; 3] = [40.2, 51.4, 62.6]
+const TRIO_Y: f32 = 26.5
+const TRIO: f32 = 10.4
+const DO_X: f32 = 51.4
+const DO_Y: f32 = 6.5
+const DO_WIDE: f32 = 25.0
+const DO_HIGH: f32 = 18.3
+const BUY_Y: f32 = 22.3
+const BUY_WIDE: f32 = 42.0
+const BUY_HIGH: f32 = 10.5
+
+/// A button by its place.
+@derive(Copy)
+struct Spot { corner: kit.Corner, x: f32, y: f32, wide: f32, high: f32 }
+fn Spot.hit(t: Spot, now: kit.Moves) -> bool { kit.over_at(now, t.corner, t.x, t.y, t.wide, t.high) }
+/// Where the pointer is when it is in the middle of it.
+fn Spot.point(t: Spot) -> (f32, f32) {
+    match t.corner {
+        .Top => (t.x / 50.0, 1.0 - (t.y + t.high * 0.5) / 50.0)
+        .Bottom => (t.x / 50.0, (t.y + t.high * 0.5) / 50.0 - 1.0)
+        _ => (t.x / 50.0, -t.y / 50.0)
+    }
+}
+fn spot_middle(a: [f32; 4]) -> Spot { Spot { corner: .Middle, x: a[0], y: a[1], wide: a[2], high: a[3] } }
+fn spot_top(k: u64) -> Spot { Spot { corner: .Top, x: upper_x(k), y: UP, wide: WIDE, high: TOP_HIGH } }
+fn spot_kind(k: u64, many: u64) -> Spot { Spot { corner: .Bottom, x: button_x(k, many), y: UP, wide: WIDE, high: KIND_HIGH } }
+fn spot_round(k: u64) -> Spot { Spot { corner: .Bottom, x: TRIO_X[k], y: TRIO_Y, wide: TRIO, high: TRIO } }
+fn spot_sign(home: bool) -> Spot { Spot { corner: .Top, x: if home { SIGN_X } else { -SIGN_X }, y: UP, wide: SIGN_WIDE, high: SIGN_HIGH } }
+fn spot_note() -> Spot { Spot { corner: .Top, x: NOTE_X, y: UP, wide: ROUND, high: ROUND } }
+fn spot_sky() -> Spot { Spot { corner: .Top, x: SKY_X, y: UP, wide: ROUND, high: ROUND } }
+fn spot_do() -> Spot { Spot { corner: .Bottom, x: DO_X, y: DO_Y, wide: DO_WIDE, high: DO_HIGH } }
+fn spot_buy() -> Spot { Spot { corner: .Bottom, x: 0.0, y: BUY_Y, wide: BUY_WIDE, high: BUY_HIGH } }
+
+// ---- drawing
+
+/// A line that never grows wider than `most`.
+fn line_at(mut w: kit.Words, corner: kit.Corner, x: f32, y: f32, size: f32, most: f32, color: kit.Color, says: str) {
+    let wide = w.width(size, says) ?? most
+    let s = if wide > most { size * most / wide } else { size }
+    w.text(corner, x, y + (if corner == .Middle { 0.0 } else { (size - s) * 0.5 }), s, color, says)
+}
+fn picture_at(mut w: kit.Words, corner: kit.Corner, x: f32, y: f32, size: f32, name: str, dim: f32) { w.image(corner, x, y, size, size, "ui/$name.webp", dim) }
+/// The key or the letter that does the same, as a cap. `x` is its middle.
+fn cap(mut w: kit.Words, by: u32, corner: kit.Corner, x: f32, y: f32, key: str, pad: str) {
+    if by == BY_FINGER { return }
+    let says = if by == BY_PAD { pad } else { key }
+    if says.is_empty() { return }
+    let long = w.width(3.0, says) ?? 3.0
+    if by == BY_KEYS {
+        let wide = (long + 2.6).max(5.2)
+        w.box(corner, x, y - (if corner == .Bottom { 0.5f32 } else { -0.5 }), wide, 5.2, 1.2, kit.rgb(0x6C777F))
+        w.box(corner, x, y, wide, 4.8, 1.2, INK)
+        w.box(corner, x, y + 0.3, wide - 0.6, 4.2, 1.0, kit.rgb(0xF4F7F9))
+        w.text(corner, x, y + 0.95, 2.9, INK, says)
+        return
+    }
+    let color = match says { "A" => kit.rgb(0x3FA535), "B" => kit.rgb(0xD8342B), "X" => kit.rgb(0x2467C9), "Y" => kit.rgb(0xF2B21B), _ => kit.rgb(0x4A545C) }
+    let wide = (long + 2.8).max(5.6)
+    w.box(corner, x, y, wide, 5.6, 2.8, INK)
+    w.box(corner, x, y + 0.45, wide - 0.9, 4.7, 2.35, color)
+    w.text(corner, x, y + 1.25, 3.1, WHITE, says)
+}
+/// Around the button that A or the space bar presses.
+fn ring(mut w: kit.Words, t: Spot, time: f32) {
+    let g = 1.2 + 0.4 * (time * 6.0).sin()
+    let y = if t.corner == .Middle { t.y } else { t.y - g }
+    w.box(t.corner, t.x, y, t.wide + g * 2.0, t.high + g * 2.0, 4.0, SUN)
+}
+fn plate(mut w: kit.Words, t: Spot, file: str, picture: str, small: str, large: str, ink: kit.Color, dim: f32) {
+    w.image(t.corner, t.x, t.y, t.wide, t.high, "ui/$file.webp", dim)
+    let most = t.wide - 3.0
+    if t.corner == .Top {
+        picture_at(mut w, .Top, t.x, t.y + 1.1, 8.0, picture, dim)
+        line_at(mut w, .Top, t.x, t.y + 9.1, 3.7, most, ink.faded(dim), large)
+    } else {
+        picture_at(mut w, .Bottom, t.x, t.y + 8.2, 8.0, picture, dim)
+        line_at(mut w, .Bottom, t.x, t.y + 5.7, 2.5, most, ink.faded(0.8 * dim), small)
+        line_at(mut w, .Bottom, t.x, t.y + 2.0, 3.7, most, ink.faded(dim), large)
+    }
+}
+fn round_at(mut w: kit.Words, t: Spot, picture: str, on: bool, by: u32, key: str, pad: str) {
+    w.image(t.corner, t.x, t.y, t.wide, t.high, if on { "ui/rond_aan.webp" } else { "ui/rond.webp" }, 1.0)
+    picture_at(mut w, t.corner, t.x, t.y + t.high * 0.17, t.high * 0.68, picture, 1.0)
+    cap(mut w, by, t.corner, t.x, if t.corner == .Top { t.y + t.high - 0.6 } else { t.y + t.high - 1.6 }, key, pad)
+}
+/// A signpost with the way to go: bright when the line on the road leads there.
+fn sign_at(mut w: kit.Words, home: bool, on: bool, picture: str, says: str, far: str, by: u32) {
+    let t = spot_sign(home)
+    let dim: f32 = if on { 1.0 } else { 0.42 }
+    w.image(.Top, t.x, t.y, t.wide, t.high, if home { "ui/bord.webp" } else { "ui/bord_geel.webp" }, dim)
+    picture_at(mut w, .Top, t.x - 14.8, t.y + 1.7, 7.0, picture, dim)
+    let ink = if home { WHITE } else { INK }
+    line_at(mut w, .Top, t.x + 2.4, t.y + (if far.is_empty() { 3.4f32 } else { 2.0 }), 3.5, 25.0, ink.faded(dim.max(0.6)), says)
+    if !far.is_empty() { line_at(mut w, .Top, t.x + 2.4, t.y + 5.7, 3.0, 25.0, ink.faded(dim.max(0.6)), far) }
+    if home { cap(mut w, by, .Top, t.x, t.y + SIGN_HIGH - 0.9, "B", "B") } else { cap(mut w, by, .Top, t.x, t.y + SIGN_HIGH - 0.9, "T", "RB") }
+}
+fn kind_picture(k: Kind) -> str {
+    match k { .Paint => "verf", .Rims => "velg", .Tyres => "band", .Front => "voor", .Rear => "achter", .Lights => "lampen", .Load => "lading", .Bed => "kieper", .Pipe => "pijp", .Boom => "giek", .Tracks => "rups", .Roof => "dak", .Eyes => "ogen", .Hat => "hoed", .Jet => "straal", .Nose => "neus", .Wagon => "wagon", .Whistle => "fluit", .Blades => "wieken", .Flag => "vlag", .Flame => "vlam" }
+}
+fn job_picture(j: Job) -> str {
+    match j { .Hoot => "toeter", .Load => "laden", .Tip => "storten", .Plough => "ploegen", .Spray => "spuiten", .Mow => "maaien", .Pour => "graan", .Dig => "graven", .Leap => "springen", .Water => "blussen", .Till => "frezen", .Board => "instappen", .Leave => "uitstappen", .Winch => "ophijsen", .Drop => "parachute", .Net => "schepnet", .Unload => "uitladen", .Launch => "raketstart", .Roll => "koprol" }
+}
+fn sky_picture(s: Sky) -> str { match s { .Sun => "zon", .Clouds => "wolken", .Rain => "regen", .Storm => "onweer", .Snow => "sneeuw" } }
+/// The purse, at the top right.
+pub fn purse_draw(s: Shop, mut w: kit.Words) {
+    if s.page == .Sum || s.page == .Short { return }
+    w.image(.TopRight, 2.5, UP, 25.0, 9.6, "ui/beurs.webp", 1.0)
+    w.image(.TopRight, 19.2, UP + 1.2, 6.6, 6.6, "ui/munt.webp", 1.0)
+    let says = "€ ${s.money}"
+    let wide = w.width(4.8, says) ?? 12.0
+    w.text(.TopRight, 2.5 + (17.0 - wide) * 0.5 + 0.4, UP + 2.1, 4.8, WHITE, says)
+}
+/// How dirty it is, as a bar that empties.
+fn dirt_draw(mut w: kit.Words, much: f32) {
+    let clean = much < 0.02
+    w.box(.Top, 0.0, 27.3, 40.0, 5.6, 2.8, INK.faded(0.80))
+    picture_at(mut w, .Top, -17.2, 27.4, 5.4, if clean { "schoon" } else { "modder" }, 1.0)
+    if clean { w.text(.Top, 1.5, 28.4, 3.2, SUN, "Blinkend schoon!") ; return }
+    w.box(.Top, 2.0, 28.9, 32.0, 2.4, 1.2, kit.rgb(0x59626A))
+    let long = 32.0 * much.clamp(0.05, 1.0)
+    w.box(.Top, 2.0 - 16.0 + long * 0.5, 28.9, long, 2.4, 1.2, kit.rgb(0xA9713C))
+}
+
+/// The buttons that one can walk along with the keyboard or a controller.
+fn Play.spots(g: Play) -> Vec<Spot> {
+    if g.mode == .Outside {
+        if !g.quiz.is_open() { return [] }
+        if g.quiz.answered { return [spot_middle(SHOP_FINE)] }
+        return [spot_middle(SHOP_ANSWER[0]), spot_middle(SHOP_ANSWER[1]), spot_middle(SHOP_ANSWER[2])]
+    }
+    if g.shop.is_open() {
+        if g.shop.page != .Sum { return [spot_middle(SHOP_FINE)] }
+        return [spot_middle(SHOP_ANSWER[0]), spot_middle(SHOP_ANSWER[1]), spot_middle(SHOP_ANSWER[2])]
+    }
+    let many = kinds(g.car).len()
+    let out: Vec<Spot> = [spot_top(GO), spot_top(HOSE), spot_top(PORTAL)]
+    for k in 0..many { out.push(spot_kind(k, many)) }
+    if g.wants_to_buy().is_some() { out.push(spot_buy()) }
+    out
+}
+fn at_spot(i: kit.Input, at: (f32, f32)) -> kit.Input {
+    let n = i.now
+    kit.Input { now: kit.Moves { held: n.held | (1u32 << CLICK), look_x: n.look_x, look_y: n.look_y, point_x: at.0, point_y: at.1, wheel: n.wheel }, before: i.before }
+}
+/// Who plays, and with what: keys and a controller press the same buttons as a finger does.
+fn Play.steered(mut g: Play, i: kit.Input) -> kit.Input {
+    let (x, y) = (i.now.point_x, i.now.point_y)
+    let jumped = (x - g.seen.0).abs() + (y - g.seen.1).abs()
+    g.seen = (x, y)
+    let some = (i.now.held | kit.holding([CLICK, K_PAD])) != kit.holding([CLICK, K_PAD])
+    if i.holds(K_PAD) { g.by = BY_PAD }
+    else if some { g.by = BY_KEYS }
+    // a finger comes down somewhere else; a mouse was there already
+    else if i.pressed(CLICK) && jumped > 0.03 { g.by = BY_FINGER ; g.focus = 99 }
+    else if !i.holds(CLICK) && (i.before & (1u32 << CLICK)) == 0 && jumped > 0.002 && jumped < 0.3 && g.clock > 1002 { g.by = BY_KEYS }
+    let all = g.spots()
+    let many = all.len().to_u32()
+    let panel = g.quiz.is_open() || g.shop.is_open()
+    if many == 0 { g.focus = 99 ; return i }
+    if panel && g.focus >= many && g.by != BY_FINGER && some { g.focus = 0 }
+    if g.hose && !panel && g.mode == .Workshop {
+        // the arrows aim the water
+        let (dx, dy) = (i.axis(LEFT, RIGHT), i.axis(BACK, AHEAD))
+        if dx != 0.0 || dy != 0.0 || i.holds(DO) {
+            g.aim = ((g.aim.0 + dx * 0.022).clamp(-1.12, 1.12), (g.aim.1 + dy * 0.018).clamp(-0.40, 0.42))
+            g.aims = g.clock
+        }
+        return if i.holds(DO) { at_spot(i, g.aim) } else { i }
+    }
+    let go = (if i.pressed(BACK) || (panel && i.pressed(RIGHT)) { 1u32 } else { 0 }) + (if i.pressed(AHEAD) || (panel && i.pressed(LEFT)) { many - 1 } else { 0 })
+    if go > 0 { g.focus = if g.focus >= many { if panel { 0 } else { go % many } } else { (g.focus + go) % many } }
+    if panel && i.pressed(K_HOME) { return at_spot(i, spot_middle(if many == 1 { SHOP_FINE } else { SHOP_CLOSE }).point()) }
+    if i.pressed(DO) {
+        if many == 1 { return at_spot(i, all[0].point()) }
+        if g.focus < many { return at_spot(i, all[g.focus.to_u64()].point()) }
+        // nothing chosen yet: the button that goes out
+        if !panel { g.focus = 0 }
+        return i
+    }
+    if panel {
+        for k in 0..3u32 { if i.pressed(K_ONE + k) && k < many { return at_spot(i, all[k.to_u64()].point()) } }
+        if i.pressed(K_ENTER) && many == 1 { return at_spot(i, all[0].point()) }
+        return i
+    }
+    let top: Option<u64> = if i.pressed(K_ENTER) { .Some(GO) } else if i.pressed(K_HOSE) || i.pressed(K_LAMP) { .Some(HOSE) } else if i.pressed(K_PORTAL) || i.pressed(K_AIM) { .Some(PORTAL) } else { .None }
+    if top is .Some(k) { return at_spot(i, spot_top(k).point()) }
+    if (i.pressed(K_WAIL) || i.pressed(K_HORN)) && g.wants_to_buy().is_some() { return at_spot(i, spot_buy().point()) }
+    let row = kinds(g.car).len()
+    for k in 0..6u32 { if i.pressed(K_ONE + k) && k.to_u64() < row { g.focus = 3 + k ; return at_spot(i, spot_kind(k.to_u64(), row).point()) } }
+    i
+}
+/// The ring around the chosen button, and what presses it.
+fn Play.ring(g: Play, mut p: kit.Picture, behind: bool) {
+    if g.by == BY_FINGER { return }
+    let all = g.spots()
+    if g.focus.to_u64() >= all.len() && all.len() != 1 { return }
+    let t = all[if all.len() == 1 { 0 } else { g.focus.to_u64() }]
+    if behind { ring(mut p.words, t, p.time) ; return }
+    let y = match t.corner { .Middle => t.y - t.high * 0.5, .Top => t.y + t.high - 1.4, _ => t.y + t.high - 2.6 }
+    cap(mut p.words, g.by, t.corner, t.x + t.wide * 0.5 - 2.5, y, "Spatie", "A")
+}
+
+/// The workshop.
+fn Play.panel_inside(g: Play, mut p: kit.Picture, r: Ride) {
+    let by = g.by
+    purse_draw(g.shop, mut p.words)
+    if g.shop.is_open() { g.shop.draw(mut p, g.clock) ; g.ring_over(mut p) ; return }
+    round_at(mut p.words, spot_note(), if g.music { "noot" } else { "noot_uit" }, false, by, "M", "")
+    line_at(mut p.words, .Top, 0.0, 18.6, 5.2, 60.0, WHITE, if g.car == COMPACT || g.car == LITTLE { car_name(g.car) } else { "Aron ${car_name(g.car)}" })
+    line_at(mut p.words, .Top, 0.0, 24.0, 2.9, 70.0, WHITE.faded(0.85), car_says(g.car))
+    dirt_draw(mut p.words, g.grime.much(r))
+    g.ring(mut p, true)
+    let all = kinds(g.car)
+    for k in 0..all.len() {
+        let hot = g.clock - g.changed[k] < 12
+        let t = spot_kind(k, all.len())
+        plate(mut p.words, t, if hot { "plaat_geel" } else { "plaat" }, kind_picture(all[k]), title(all[k]), names(g.car, all[k])[r.chosen[k].to_u64()], if hot { INK } else { WHITE }, 1.0)
+        if by == BY_KEYS { cap(mut p.words, by, .Bottom, t.x - t.wide * 0.5 + 2.8, t.y + t.high - 3.4, "${k + 1}", "") }
+    }
+    let runs = g.portal.is_some()
+    plate(mut p.words, spot_top(GO), if runs { "top" } else { "top_groen" }, "stuur", "", "Rijden!", WHITE, if runs { 0.4 } else { 1.0 })
+    plate(mut p.words, spot_top(HOSE), if g.hose { "top_blauw" } else { "top" }, "slang", "", if g.hose { "Spuit is aan" } else { "Spuiten" }, WHITE, 1.0)
+    plate(mut p.words, spot_top(PORTAL), if runs { "top_blauw" } else { "top" }, "wasstraat", "", if runs { "Bezig..." } else { "Wasstraat" }, WHITE, 1.0)
+    cap(mut p.words, by, .Top, upper_x(GO) - 6.4, UP + 1.4, "Enter", "Start")
+    cap(mut p.words, by, .Top, upper_x(HOSE) - 6.4, UP + 1.4, "O", "Y")
+    cap(mut p.words, by, .Top, upper_x(PORTAL) - 6.4, UP + 1.4, "P", "RB")
+    let awake: f32 = if runs { 0.35 } else { 1.0 }
+    for side in [-1.0f32, 1.0] {
+        if g.hose {
+            p.words.icon(.Middle, side * ARROW_X, ARROW_Y, ARROW, WATER, if side > 0.0 { "M14 62 A36 36 0 0 1 74 34 L84 22 L90 60 L52 54 L63 44 A22 22 0 0 0 29 64 Z" } else { "M86 62 A36 36 0 0 0 26 34 L16 22 L10 60 L48 54 L37 44 A22 22 0 0 1 71 64 Z" })
+            continue
+        }
+        p.words.image(.Middle, side * ARROW_X, ARROW_Y, ARROW, ARROW, "ui/rond_aan.webp", awake)
+        p.words.icon(.Middle, side * ARROW_X, ARROW_Y - 0.3, ARROW * 0.72, INK.faded(awake), if side > 0.0 { "M35 14 L72 50 L35 86 L24 75 L49 50 L24 25 Z" } else { "M65 14 L28 50 L65 86 L76 75 L51 50 L76 25 Z" })
+        cap(mut p.words, by, .Middle, side * ARROW_X, ARROW_Y + 9.0, if side > 0.0 { "→" } else { "←" }, if side > 0.0 { "→" } else { "←" })
+    }
+    if g.wants_to_buy() is .Some(it) {
+        let t = spot_buy()
+        p.words.image(.Bottom, t.x, t.y, t.wide, t.high, "ui/koop.webp", 1.0)
+        picture_at(mut p.words, .Bottom, -15.0, t.y + 1.9, 7.2, "munt", 1.0)
+        line_at(mut p.words, .Bottom, 3.0, t.y + 3.3, 4.8, 28.0, INK, "Kopen: € ${price(it)}")
+        cap(mut p.words, by, .Bottom, t.x + 21.0, t.y + 5.0, "K", "X")
+    }
+    g.ring(mut p, false)
+    // where the water goes when the arrows aim it
+    if g.hose && g.by != BY_FINGER && g.clock - g.aims < 240 {
+        let (x, y) = (g.aim.0 * 50.0, g.aim.1 * -50.0)
+        p.words.icon(.Middle, x, y, 9.0, SUN, "M46 4 H54 V34 H46 Z M46 66 H54 V96 H46 Z M4 46 H34 V54 H4 Z M66 46 H96 V54 H66 Z")
+    }
+    if g.hose && by != BY_FINGER { p.words.box(.Bottom, 0.0, 23.0, 78.0, 7.0, 3.5, INK.faded(0.8)) ; line_at(mut p.words, .Bottom, 0.0, 24.7, 3.6, 74.0, WHITE, if by == BY_PAD { "Richt met de stick en spuit met A. Klaar? Druk op Y." } else { "Spuit met de muis, of richt met de pijltjes en houd Spatie vast." }) }
+}
+/// Over a question: which answer is chosen.
+fn Play.ring_over(g: Play, mut p: kit.Picture) {
+    if g.by == BY_FINGER { return }
+    let all = g.spots()
+    if all.is_empty() || (g.focus.to_u64() >= all.len() && all.len() != 1) { return }
+    let t = all[if all.len() == 1 { 0 } else { g.focus.to_u64() }]
+    let g = 0.9 + 0.3 * (p.time * 6.0).sin()
+    // four bars, so that the words stay to be read
+    for s in [-1.0f32, 1.0] {
+        p.words.box(.Middle, t.x, t.y + s * (t.high * 0.5 + g), t.wide + g * 2.0 + 1.4, 1.4, 0.7, SUN)
+        p.words.box(.Middle, t.x + s * (t.wide * 0.5 + g), t.y, 1.4, t.high + g * 2.0, 0.7, SUN)
+    }
+    // a cap of the engine's kind has its own ground
+    ()
+}
+
+/// Outside.
+fn Play.panel_outside(g: Play, mut p: kit.Picture) {
+    let by = g.by
+    let r = g.ride()
+    purse_draw(g.shop, mut p.words)
+    if g.quiz.is_open() { g.quiz.draw(mut p, g.clock) ; g.ring_over(mut p) ; return }
+    drive_stick(g.drive, mut p)
+    let flies = is_wonder(g.car)
+    round_at(mut p.words, spot_note(), if g.music { "noot" } else { "noot_uit" }, false, by, "M", "")
+    round_at(mut p.words, spot_sky(), sky_picture(g.weather.sky), false, by, "V", "View")
+    // the two ways to go; the bright one is the line on the road
+    let goal = g.aims_at(false)
+    let far = "${g.route.far.to_u32()} m"
+    let job = if flies { g.wonder.job(g.car) } else { g.work.job(r) }
+    if goal is .Some(it) { sign_at(mut p.words, false, !g.homeward, if it.2 is .Some(c) { cargo_picture(c) } else { "doel" }, it.1, if g.homeward { "" } else { far }, by) }
+    else { sign_at(mut p.words, false, !g.homeward, "doel", if g.car == ROCKET { "Naar de maan!" } else { "Vrij rijden" }, "", by) }
+    sign_at(mut p.words, true, g.homeward, "huis", "Werkplaats", if g.homeward { "$far, tik: naar binnen" } else { "" }, by)
+    // horn, lamps, siren
+    round_at(mut p.words, spot_round(0), "toeter", g.horn > 0 && g.clock - g.horn < 14, by, "H", "X")
+    round_at(mut p.words, spot_round(1), "zwaailicht", g.lamp, by, "L", "Y")
+    round_at(mut p.words, spot_round(2), "sirene", g.wail, by, "K", "LB")
+    // the work
+    let busy = g.work.does != .Idle
+    let on = g.work.on || busy
+    let (_, says) = if busy { ("", if g.work.pace > 1.0 { "Snel!" } else { "Sneller" }) } else { job_says(job, g.work.on) }
+    let press = if on { 0.0f32 } else if job != .Hoot { 0.6 * (p.time * 5.0).sin().max(0.0) } else { 0.0 }
+    p.words.image(.Bottom, DO_X, DO_Y - press * 0.5, DO_WIDE + press, DO_HIGH + press, if on { "ui/werkknop_aan.webp" } else { "ui/werkknop.webp" }, 1.0)
+    picture_at(mut p.words, .Bottom, DO_X, DO_Y + 6.6, 9.6, if g.work.on && !busy { "stop" } else { job_picture(job) }, 1.0)
+    line_at(mut p.words, .Bottom, DO_X, DO_Y + 2.7, 4.0, 19.0, WHITE, says)
+    cap(mut p.words, by, .Bottom, DO_X - 9.0, DO_Y + 12.6, if by == BY_KEYS { "Spatie" } else { "" }, "A")
+    // what it carries
+    if (g.work.cargo != .Nothing && g.work.much > 0.0) || r.car == COMBINE {
+        p.words.box(.Bottom, 25.0, DO_Y, 24.0, 6.6, 3.3, INK.faded(0.8))
+        picture_at(mut p.words, .Bottom, 16.0, DO_Y + 0.3, 6.0, if g.work.cargo == .Nothing { "graan" } else { cargo_picture(g.work.cargo) }, 1.0)
+        p.words.box(.Bottom, 27.6, DO_Y + 1.9, 15.6, 2.8, 1.4, kit.rgb(0x59626A))
+        if g.work.much > 0.06 { p.words.box(.Bottom, 27.6 - 7.8 * (1.0 - g.work.much), DO_Y + 1.9, 15.6 * g.work.much, 2.8, 1.4, cargo_color(g.work.cargo)) }
+    }
+    // which keys drive
+    if by != BY_FINGER {
+        let x: f32 = -57.5
+        if by == BY_KEYS {
+            cap(mut p.words, by, .Bottom, x, 9.6, "↑", "") ; cap(mut p.words, by, .Bottom, x, 4.0, "↓", "")
+            cap(mut p.words, by, .Bottom, x - 5.9, 4.0, "←", "") ; cap(mut p.words, by, .Bottom, x + 5.9, 4.0, "→", "")
+            picture_at(mut p.words, .Bottom, x + 13.2, 4.0, 7.0, "stuur", 1.0)
+        } else {
+            cap(mut p.words, by, .Bottom, x, 9.8, "", "RT gas") ; cap(mut p.words, by, .Bottom, x, 3.8, "", "LT achteruit")
+            picture_at(mut p.words, .Bottom, x + 15.0, 4.6, 7.0, "stuur", 1.0) ; cap(mut p.words, by, .Bottom, x + 23.0, 5.4, "", "stick")
+        }
+    }
+    let age = g.clock - g.found_at
+    if g.found_at > 0 && age < 80 {
+        let fades = (2.0 - age.to_f32() / 40.0).min(1.0)
+        let y = -20.0 - age.to_f32() * 0.12
+        p.words.image(.Middle, -11.0, y, 9.0, 9.0, "ui/munt.webp", fades)
+        p.words.text(.Middle, 3.0, y, 8.0, SUN.faded(fades), "+ € ${g.found}")
+    }
+    let k = g.work.clock - g.work.line_at
+    if g.work.line_at > 0 && k < 210 {
+        let fades = ((210 - k).to_f32() / 40.0).min(1.0)
+        let long = (p.words.width(4.6, g.work.line) ?? 60.0).min(92.0)
+        p.words.box(.Middle, 0.0, -11.5, long + 7.0, 8.6, 4.3, INK.faded(0.78 * fades))
+        line_at(mut p.words, .Middle, 0.0, -11.5, 4.6, 92.0, (if g.work.good { WHITE } else { SUN }).faded(fades), g.work.line)
+        return
+    }
+    // help for the first seconds, one line at a time
+    let t = g.clock - g.turned
+    let tip = if g.drive.stuck_for > 0.7 { "Je zit vast in de modder! Little E komt helpen." }
+        else if g.unpaid && t < 260 { "Nog niet gekocht? Dan blijft het in de werkplaats." }
+        else if t < 300 { "Volg de gele streep op de weg." }
+        else if t < 560 { match by { BY_KEYS => "Spatie is werken. Met T en B kies je waar je heen gaat.", BY_PAD => "A is werken. Met RB en B kies je waar je heen gaat.", _ => "Stuur met je vinger. Met de grote knop ga je werken." } }
+        else { "" }
+    if !tip.is_empty() {
+        let long = (p.words.width(3.8, tip) ?? 60.0).min(86.0)
+        p.words.box(.Top, 0.0, 19.4, long + 6.0, 6.8, 3.4, INK.faded(0.78))
+        line_at(mut p.words, .Top, 0.0, 20.9, 3.8, 86.0, WHITE, tip)
+    }
+}
+fn cargo_picture(c: Cargo) -> str { match c { .Sand => "zand", .Stones => "stenen", .Pumpkins => "pompoen", .Ducks => "eend", .Grain => "graan", .Bales => "baal", _ => "doel" } }
+/// Where the line leads: to the work, or home.
+fn Play.aims_at(g: Play, home: bool) -> Option<(kit.Vec3, str, Option<Cargo>)> {
+    if home { return .Some((if g.drive.at.x.abs() < 6.0 && g.drive.at.z < -7.0 && g.drive.at.z > -20.0 || is_wonder(g.car) { kit.vec3(0.0, 0.0, -3.0) } else { kit.vec3(0.0, 0.0, -5.0) }, "Werkplaats", .None)) }
+    if is_wonder(g.car) { return if g.wonder.goal(g.car) is .Some(it) { .Some((it.0, it.1, .None)) } else { .None } }
+    if g.work.goal(g.wreck, g.ride(), g.drive.at) is .Some(it) { .Some((it.0, it.1, if g.work.cargo == .Nothing { .None } else { .Some(g.work.cargo) })) } else { .None }
+}

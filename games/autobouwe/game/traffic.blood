@@ -3,9 +3,9 @@
 namespace game
 
 @derive(Copy, Eq)
-pub enum Wheels { Small, Ice, Bus, Tractor }
+pub enum Wheels { Small, Ice, Bus, Tractor, Mini }
 /// Half its width and length, how fast it goes, and how heavy it is.
-fn wheels_of(w: Wheels) -> (f32, f32, f32, f32) { match w { .Small => (0.92, 2.1, 7.0, 0.35), .Ice => (0.98, 2.35, 4.6, 0.5), .Bus => (1.26, 4.85, 6.0, 1.3), .Tractor => (0.80, 1.7, 4.4, 0.55) } }
+fn wheels_of(w: Wheels) -> (f32, f32, f32, f32) { match w { .Small => (0.92, 2.1, 7.0, 0.35), .Ice => (0.98, 2.35, 4.6, 0.5), .Bus => (1.26, 4.85, 6.0, 1.3), .Tractor => (0.80, 1.7, 4.4, 0.55), .Mini => (0.60, 1.15, 5.2, 0.13) } }
 
 @derive(Copy)
 pub struct Auto {
@@ -14,6 +14,8 @@ pub struct Auto {
     off: kit.Vec3, slides: kit.Vec3, turned: f32, spins: f32
     /// How long it has been waiting, and how long it is still cross.
     waits: u32, cross: u32, says: u32, left: u32, rolled: f32, tune: u32, ice: bool
+    /// Who drives a mini car.
+    who: u32
 }
 /// A way that ends where it begins. Places two metres apart or so, and how far each of them is along it.
 struct Round { places: Vec<kit.Vec3>, fars: Vec<f32>, long: f32 }
@@ -67,11 +69,13 @@ pub fn traffic_new() -> Traffic {
     let rounds: Vec<Round> = [round_of(country, 1.75), round_of(back, 1.75), round_of([(44.0f32, -74.0f32), (124.0, -74.0), (124.0, 14.0), (44.0, 14.0)], 2.0), round_of([(84.0f32, -118.0f32), (84.0, 58.0), (164.0, 58.0), (164.0, -118.0)], 2.0), round_of([(44.0f32, -30.0f32), (44.0, 58.0), (124.0, 58.0), (124.0, -30.0)], 2.0)]
     let cars: Vec<Auto> = []
     for (kind, route, share, color) in [(Wheels.Tractor, 0u64, 0.965f32, 0x2C7A32u32), (.Small, 0, 0.35, 0xB8442E), (.Bus, 1, 0.10, 0xFFFFFF), (.Small, 1, 0.55, 0x3A6EA5), (.Small, 1, 0.86, 0xD9D6CC),
-        (.Ice, 2, 0.02, 0xFFFFFF), (.Small, 2, 0.40, 0xE0B53A), (.Small, 2, 0.72, 0x55606A), (.Small, 3, 0.12, 0x2F7D6B), (.Bus, 3, 0.5, 0xFFFFFF), (.Small, 3, 0.8, 0xA83246), (.Small, 4, 0.2, 0xE8E4DA), (.Small, 4, 0.65, 0x4A5C9C)] {
+        (.Ice, 2, 0.02, 0xFFFFFF), (.Small, 2, 0.40, 0xE0B53A), (.Small, 2, 0.72, 0x55606A), (.Small, 3, 0.12, 0x2F7D6B), (.Bus, 3, 0.5, 0xFFFFFF), (.Small, 3, 0.8, 0xA83246), (.Small, 4, 0.2, 0xE8E4DA), (.Small, 4, 0.65, 0x4A5C9C),
+        // the animals have cars of their own
+        (.Mini, 0, 0.985, 0xE83A2E), (.Mini, 1, 0.02, 0xF2B81E), (.Mini, 1, 0.30, 0x2F9ADF), (.Mini, 0, 0.62, 0xE86AA8), (.Mini, 2, 0.22, 0x3FB54A), (.Mini, 3, 0.33, 0xF07A1C), (.Mini, 4, 0.42, 0x8A5AD0), (.Mini, 2, 0.88, 0x20B8A8)] {
         let far = rounds[route].long * share
         let at = rounds[route].at(far)
         at.y = height(at.x, at.z)
-        cars.push(Auto { kind, route, far, speed: 3.0, at, yaw: kit.yaw_of(rounds[route].at(far + 2.0).minus(at).level()), was: at, yaw_was: 0.0, color: kit.rgb(color), off: kit.Vec3 {}, slides: kit.Vec3 {}, turned: 0.0, spins: 0.0, waits: 0, cross: 0, says: 0, left: 0, rolled: 0.0, tune: 0, ice: kind == .Ice })
+        cars.push(Auto { kind, route, far, speed: 3.0, at, yaw: kit.yaw_of(rounds[route].at(far + 2.0).minus(at).level()), was: at, yaw_was: 0.0, color: kit.rgb(color), off: kit.Vec3 {}, slides: kit.Vec3 {}, turned: 0.0, spins: 0.0, waits: 0, cross: 0, says: 0, left: 0, rolled: 0.0, tune: 0, ice: kind == .Ice, who: cars.len().to_u32() })
     }
     Traffic { cars, rounds, clock: 0 }
 }
@@ -132,7 +136,8 @@ pub fn Traffic.step(mut t: Traffic, b: Bully, body: Body, walls: [Wall], v: Vill
                 a.spins = (a.spins + n.cross(arm).y * hit * 0.16 / long.max(1.0)).clamp(-3.0, 3.0)
                 keeps = keeps.min(1.0 - (0.35 * heavy / b.heavy.max(0.1)).min(0.85))
                 if a.cross < 200 {
-                    s.play(.Own(CRASH), kit.How { loud: (hit / 6.0).clamp(0.35, 1.0), pitch: 1.15, at: .Some(a.at), reach: 70.0 })
+                    if a.kind == .Mini { cry_of(mini_who(a.who), a.at, mut s) }
+                    s.play(.Own(if a.kind == .Mini { BOING } else { CRASH }), kit.How { loud: (hit / 6.0).clamp(0.35, 1.0), pitch: 1.15, at: .Some(a.at), reach: 70.0 })
                     a.toots(mut s)
                     a.says = if a.kind == .Ice && a.ice { 4 } else { 2 }
                     a.left = 130
@@ -177,11 +182,16 @@ pub fn Traffic.step(mut t: Traffic, b: Bully, body: Body, walls: [Wall], v: Vill
     let near: u64 = 0
     for k in 0..t.cars.len() { if t.cars[k].at.minus(b.at).length() < t.cars[near].at.minus(b.at).length() { near = k } }
     let a = t.cars[near]
-    if a.at.minus(b.at).length() < 40.0 { s.hold(.Own(if a.kind == .Bus { BIG_MOTOR } else if a.kind == .Tractor { PUTT } else { MOTOR }), kit.How { loud: 0.32, pitch: (if a.kind == .Small || a.kind == .Ice { 1.5f32 } else { 1.0 }) * (0.8 + 0.06 * a.speed), at: .Some(a.at), reach: 34.0, who: .Some(2) }) }
+    if a.at.minus(b.at).length() < 40.0 { s.hold(.Own(if a.kind == .Bus { BIG_MOTOR } else if a.kind == .Tractor || a.kind == .Mini { PUTT } else { MOTOR }), kit.How { loud: 0.32, pitch: (if a.kind == .Small || a.kind == .Ice { 1.5f32 } else { 1.0 }) * (0.8 + 0.06 * a.speed), at: .Some(a.at), reach: 34.0, who: .Some(2) }) }
     keeps
 }
+fn mini_who(n: u32) -> Who { match n % 8 { 5 => .Cow, 6 => .Hen, 7 => .Sheep, 0 => .Dog, 1 => .Mother, 2 => .Cow, 3 => .Hen, _ => .Sheep } }
+fn mini_says(w: Who, says: u32) -> str {
+    if says == 1 { return match w { .Cow => "Boe! Rijden!", .Sheep => "Bèè! Aan de kant!", .Dog => "Woef! Door!", _ => "Tok tok! Opzij!" } }
+    match w { .Cow => "Boe! Ik heb een rijbewijs!", .Sheep => "Bèè! Mijn autootje!", .Dog => "Woef! Dat was mijn bumper!", .Hen => "Tok! Mijn eieren!", _ => "Kwak! Kijk uit!" }
+}
 fn Auto.toots(a: Auto, mut s: kit.Sound) {
-    let (what, pitch): (u32, f32) = match a.kind { .Bus => (AIR_HORN, 1.3), .Tractor => (TOOT, 0.9), .Ice => (LITTLE_TOOT, 0.9), _ => (TOOT, 1.25 + 0.3 * (a.far * 0.0).abs() + 0.25 * (a.color.r.to_f32() / 255.0)) }
+    let (what, pitch): (u32, f32) = match a.kind { .Bus => (AIR_HORN, 1.3), .Tractor => (TOOT, 0.9), .Ice => (LITTLE_TOOT, 0.9), .Mini => (LITTLE_TOOT, 1.35 + 0.08 * (a.who % 5).to_f32()), _ => (TOOT, 1.25 + 0.3 * (a.far * 0.0).abs() + 0.25 * (a.color.r.to_f32() / 255.0)) }
     s.play(.Own(what), kit.How { loud: 0.6, pitch, at: .Some(a.at), reach: 60.0 })
 }
 pub fn Traffic.draw(t: Traffic, mut p: kit.Picture, d: Grime) {
@@ -194,6 +204,20 @@ pub fn Traffic.draw(t: Traffic, mut p: kit.Picture, d: Grime) {
         let (_, long, _, _) = wheels_of(a.kind)
         match a.kind {
             .Small => { p.add(kit.Thing { shape: .Own(WORLD_CAR), at, turn, color: a.color, rough: 0.22 }) }
+            .Mini => {
+                let hop = 0.03 * (a.rolled * 3.0).sin().abs() + (if a.cross > 200 { 0.5 * ((230 - a.cross).to_f32() * 0.105).sin() } else { 0.0 })
+                let o = Place { at: at.plus(kit.UP.times(hop)), turn: aside(0.03 * (a.rolled * 2.0).sin()).then(turn) }
+                p.add(kit.Thing { shape: .Model(F_MINI_PAINT), at: o.at, turn: o.turn, size: kit.vec3(1.2, 1.2, 1.2), color: a.color, rough: 0.25 })
+                p.add(kit.Thing { shape: .Model(F_MINI_IRON), at: o.at, turn: o.turn, size: kit.vec3(1.2, 1.2, 1.2) })
+                // it sits behind the wheel, and is cross when it is hit
+                let who = mini_who(a.who)
+                let (size, y, z): (f32, f32, f32) = match who { .Cow => (0.62f32, 0.42f32, 0.30f32), .Sheep => (0.80, 0.40, 0.25), .Dog => (0.85, 0.42, 0.25), .Hen => (1.35, 0.72, 0.20), _ => (1.8, 0.70, 0.15) }
+                let sits = swing(if who == .Hen || who == .Mother { 0.0 } else { 0.55 }).then(o.turn)
+                beast_draw(mut p, who, o.point(kit.vec3(0.0, y, z)), sits, size, a.who, a.cross > 180, p.time)
+                // a flag at the back, and a scarf in the wind
+                p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.42, 1.25, 1.05)), turn: o.turn, size: kit.vec3(0.03, 1.3, 0.03), color: WHITE })
+                p.add(kit.Thing { shape: .Box, at: o.point(kit.vec3(0.42 + 0.03 * (p.time * 11.0).sin(), 1.75, 1.27)), turn: kit.turn_about(kit.UP, 0.3 * (p.time * 9.0 + a.rolled).sin()).then(o.turn), size: kit.vec3(0.02, 0.26, 0.42), color: SUN, rough: 0.8 })
+            }
             .Tractor => {
                 let o = Place { at, turn }
                 ride_draw(mut p, Ride { car: COMPACT, chosen: [5, 0, 0, 0, 0, 0] }, o, d, Look { far: true, rolled: a.rolled, sees: p.camera.at, clock: p.time })
@@ -221,6 +245,6 @@ pub fn Traffic.draw(t: Traffic, mut p: kit.Picture, d: Grime) {
                 } } }
             }
         }
-        if a.left > 0 && a.says > 0 && at.minus(p.camera.at).length() < 45.0 { p.label(at.plus(kit.UP.times(if long > 4.0 { 3.6 } else { 2.5 })), 4.6, WHITE, AUTO_LINES[a.says.to_u64()]) }
+        if a.left > 0 && a.says > 0 && at.minus(p.camera.at).length() < 45.0 { p.label(at.plus(kit.UP.times(if long > 4.0 { 3.6 } else { 2.5 })), 4.6, WHITE, if a.kind == .Mini { mini_says(mini_who(a.who), a.says) } else { AUTO_LINES[a.says.to_u64()] }) }
     }
 }

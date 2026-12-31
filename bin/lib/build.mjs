@@ -6,9 +6,15 @@ import { at, blood, games, linker, orc, read, run, tool } from './stack.mjs'
 const dist = (...parts) => at('dist', ...parts)
 const safe = (words) => words.replace(/[&<>"]/g, (sign) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[sign])
 
+/** The game's own part goes in first: a script of its must run before the engine's. */
+export const withOwn = (page, own) => page.replace(/<meta charset[^>]*>/i, (first) => first + "\n" + own)
+
 const make = {
   '3d'({ key }) {
     orc(key, ['publish', '--one-file', '--out', dist(`${key}.html`)])
+    // what a game wants on its own page besides the engine's: a controller, a hint to turn the tablet
+    const own = at('games', key, 'page.html')
+    if (existsSync(own)) writeFileSync(dist(`${key}.html`), withOwn(readFileSync(dist(`${key}.html`), 'utf8'), readFileSync(own, 'utf8')))
     return `${key}.html`
   },
   '2d'({ key }) {

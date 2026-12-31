@@ -45,7 +45,7 @@ fn somebody(who: Who, x: f32, z: f32, to_x: f32, to_z: f32, seed: u32) -> Folk {
         line: 0, left: 0, seed, color: kit.rgb(color), legs: kit.rgb(legs), hat, size: match who { .Girl => 0.72, .Duckling => 0.52, .Hen => 1.15, .Mother => 1.2, _ => 1.0 }, after: 0, shorn: false, shelter: 0.0 }
 }
 
-pub struct Village { pub folk: Vec<Folk>, clock: u32, hoot: u32, pub laughs: u32, pub food: Option<kit.Vec3> }
+pub struct Village { pub folk: Vec<Folk>, clock: u32, hoot: u32, pub laughs: u32, pub rain: f32, pub food: Option<kit.Vec3> }
 pub fn village_new() -> Village {
     let all: Vec<Folk> = []
     let n: u32 = 0
@@ -71,7 +71,7 @@ pub fn village_new() -> Village {
         n += 1
     }
     let _ = mother
-    Village { folk: all, clock: 0, hoot: 0, laughs: 0, food: .None }
+    Village { folk: all, clock: 0, hoot: 0, laughs: 0, rain: 0.0, food: .None }
 }
 
 const LINES: [str; 26] = ["", "Kijk uit!", "Hé!", "Oei!", "Bah, modder!", "Mijn jas!", "Lekker, modder!", "Haha!", "Mis!", "Dag!", "Bezet!", "Doe de deur dicht!", "Boe!", "Bèèè!", "Tok!", "Kwak!", "Woef!", "Daar gaat de boom!", "Poeh, op tijd!", "Wat een stank!", "Dank je wel!", "Au, mijn teen!", "Nog een keer!", "Mijn hoed!", "Brr, nat!", "Ik ben weer schoon!"]
@@ -298,7 +298,7 @@ pub fn Village.step(mut v: Village, b: Bully, mut w: Wreck, walls: [Wall], hoots
                 else if !beast { v.laughs += 1 ; f.begins(if f.seed % 2 == 0 { .Laughs } else { .Scolds }) ; f.says(if w.bang.1 >= 1.0 { 17 } else { 2 }, 110) ; f.voice(if f.seed % 2 == 0 { LAUGH } else { OOPS }, mut s, 0.8) }
             }
         }
-        if f.who == .Granny { f.shelter = glide(f.shelter, if far < 13.0 && f.does != .Leaps && (quick > 1.5 || f.mud > 0.1) && f.does != .Scolds { 1.0 } else { 0.0 }, 0.12) }
+        if f.who == .Granny { f.shelter = glide(f.shelter, if v.rain > 0.2 && f.does != .Leaps || far < 13.0 && f.does != .Leaps && (quick > 1.5 || f.mud > 0.1) && f.does != .Scolds { 1.0 } else { 0.0 }, 0.12) }
 
         // and never inside of what drives there
         if f.at.y < height(f.at.x, f.at.z) + 1.0 { if b.pushes(f.at, wide * 0.8) is .Some(out) { f.gives_way(walls, out.times(if f.does == .Leaps { 0.35 } else { 0.6 }), wide * 0.7) } }

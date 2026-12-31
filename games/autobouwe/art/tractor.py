@@ -379,25 +379,31 @@ def tyre_mud():
 
 
 def arms():
-    """The front loader's arms on their posts. They turn about (1.95, 1.62)."""
+    """The front loader's arms. They turn about (1.95, 1.62); the game draws the rams."""
+    for s in (1, -1):
+        plate([(1.86, 1.70), (1.86, 1.54), (2.4, 1.50), (3.30, 1.50), (3.52, 1.42), (4.12, .62), (4.24, .62), (4.24, .74), (3.62, 1.58), (3.36, 1.70)], s * .515, s * .605, 'paint', .014, 2)
+        rod((s * .49, 1.95, 1.62), (s * .63, 1.95, 1.62), .045, 'steel', 18, .006)
+        plate([(3.10, 1.68), (3.32, 1.68), (3.24, 1.82), (3.16, 1.82)], s * .52, s * .60, 'black', .006)
+        pipe([(s * .625, 2.0, 1.66), (s * .635, 2.7, 1.66), (s * .635, 3.3, 1.68), (s * .63, 3.8, 1.30)], .012, 'black', 8)
+    rod((-.52, 3.42, 1.58), (.52, 3.42, 1.58), .055, 'paint', 18)
+
+
+def loader_posts():
     for s in (1, -1):
         box((s * .50, 1.95, 1.20), (.10, .20, .90), 'black', .02, 3)
         box((s * .38, 1.95, .86), (.30, .24, .12), 'black', .02, 3)
-        plate([(1.86, 1.70), (1.86, 1.54), (2.4, 1.50), (3.30, 1.50), (3.52, 1.42), (4.12, .62), (4.24, .62), (4.24, .74), (3.62, 1.58), (3.36, 1.70)], s * .515, s * .605, 'paint', .014, 2)
-        rod((s * .49, 1.95, 1.62), (s * .63, 1.95, 1.62), .045, 'steel', 18, .006)
-        rod((s * .56, 2.02, 1.02), (s * .56, 2.72, 1.34), .048, 'black', 16, .006)
-        rod((s * .56, 2.72, 1.34), (s * .56, 3.06, 1.50), .026, 'chrome', 14)
-        rod((s * .56, 3.20, 1.76), (s * .56, 3.80, 1.52), .042, 'black', 16, .006)
-        rod((s * .56, 3.80, 1.52), (s * .56, 4.14, 1.02), .024, 'chrome', 14)
-        plate([(3.10, 1.68), (3.32, 1.68), (3.24, 1.82), (3.16, 1.82)], s * .52, s * .60, 'black', .006)
-        pipe([(s * .625, 2.0, 1.66), (s * .635, 2.7, 1.66), (s * .635, 3.3, 1.68), (s * .63, 3.8, 1.30)], .012, 'black', 8)
+
+
+def coupling():
+    """What holds a tool at the end of the arms. It turns about (4.18, .68)."""
+    for s in (1, -1):
         plate([(4.10, .50), (4.28, .50), (4.28, 1.06), (4.12, 1.06)], s * .47, s * .65, 'black', .01)
-    rod((-.52, 3.42, 1.58), (.52, 3.42, 1.58), .055, 'paint', 18)
 
 
 def bucket():
     """A bent sheet between two cheeks, with a worn edge and teeth."""
     fresh()
+    coupling()
     curve = [(5.12, .12), (4.62, .10), (4.44, .13), (4.33, .24), (4.29, .42), (4.31, .66), (4.38, .84), (4.50, .95)]
     skin([[(-1.12, y, z), (1.12, y, z)] for y, z in curve], 'black', .03)
     for s in (1, -1):
@@ -413,6 +419,7 @@ def bucket():
 def spikes():
     """A frame with two long tines and two short ones, for a round bale."""
     fresh()
+    coupling()
     for z in (.46, 1.04):
         box((0, 4.32, z), (1.36, .08, .08), 'black', .012)
     for x in (-.62, -.3, .3, .62):
@@ -487,7 +494,7 @@ def axle(y, z, x):
 
 
 def tipper():
-    """A tipping trailer full of grain."""
+    """A tipping trailer: its frame."""
     drawbar(-2.25, .84)
     for s in (1, -1):
         box((s * .42, -4.15, .84), (.10, 3.9, .16), 'cast', .015)
@@ -497,10 +504,20 @@ def tipper():
         box((0, y, .84), (.86, .09, .12), 'cast', .012)
     for y in (-4.10, -5.16):
         axle(y, .53, .80)
+    # mudguards
+    for s in (1, -1):
+        box((s * .98, -4.63, 1.075), (.36, 1.9, .02), 'black', .006)
+        box((s * .98, -6.06, .86), (.34, .015, .40), 'rubber', .004)
+    box((0, -6.18, .80), (2.1, .07, .12), 'cast', .012)
+    lamps_behind(-6.21, .80, .85)
+
+
+def tipper_body():
+    """It turns about (-5.95, 1.02)."""
     # the body: floor, sides that lean out, ribs, a rim on top
     y0, y1, lo, hi, w0, w1 = -2.12, -6.18, 1.10, 2.34, 1.12, 1.24
     box((0, (y0 + y1) / 2, 1.06), (2.24, y0 - y1, .08), 'paint', .012)
-    sides = [((-w0, y0), (w0, y0), (-w1, y0 + .08), (w1, y0 + .08)), ((w0, y0), (w0, y1), (w1, y0 + .08), (w1, y1 - .03)), ((-w0, y1), (-w0, y0), (-w1, y1 - .03), (-w1, y0 + .08)), ((w0, y1), (-w0, y1), (w1, y1 - .03), (-w1, y1 - .03))]
+    sides = [((-w0, y0), (w0, y0), (-w1, y0 + .08), (w1, y0 + .08)), ((w0, y0), (w0, y1), (w1, y0 + .08), (w1, y1 - .03)), ((-w0, y1), (-w0, y0), (-w1, y1 - .03), (-w1, y0 + .08))]
     for a, b, c, d in sides:
         skin([[(*a, lo), (*b, lo)], [(*c, hi), (*d, hi)]], 'paint', .035)
         rod((*c, hi), (*d, hi), .045, 'paint', 8)
@@ -510,34 +527,22 @@ def tipper():
             rod((s * (w0 + .015), y, lo), (s * (w1 + .012), y, hi - .03), .042, 'paint', 4)
         rod((s * (w0 + .03), y0, lo + .02), (s * (w0 + .03), y1, lo + .02), .05, 'paint', 4)
         letters('ARON', (s * 1.225, -3.92, 1.84), .26, 'white', 'right' if s > 0 else 'left', .012)
-    for x in (-.8, -.27, .27, .8):
-        rod((x, y1 - .02, lo), (x * 1.08, y1 - .055, hi - .03), .042, 'paint', 4)
     # latches, ram, ladder
-    for s in (1, -1):
-        rod((s * .98, y1 - .06, lo + .02), (s * 1.10, y1 - .09, hi), .022, 'steel', 10)
-    rod((0, -2.02, .80), (0, -2.02, 1.9), .085, 'black', 20, .012)
-    rod((0, -2.02, 1.9), (0, -2.02, 2.05), .05, 'chrome', 16)
     for x in (-.62, -.34):
         rod((x, -2.06, 1.1), (x - .02, -1.99, 2.3), .014, 'steel', 8)
     for k in range(5):
         rod((-.62, -2.05 + k * .015, 1.25 + k * .24), (-.34, -2.05 + k * .015, 1.25 + k * .24), .012, 'steel', 8)
-    # mudguards
+
+
+def tipper_gate():
+    """The side behind, hung at its top (-6.17, 2.34)."""
+    y1, lo, hi, w0, w1 = -6.18, 1.10, 2.34, 1.12, 1.24
+    skin([[(w0, y1, lo), (-w0, y1, lo)], [(w1, y1 - .03, hi), (-w1, y1 - .03, hi)]], 'paint', .035)
+    rod((w1, y1 - .03, hi), (-w1, y1 - .03, hi), .045, 'paint', 8)
+    for x in (-.8, -.27, .27, .8):
+        rod((x, y1 - .02, lo), (x * 1.08, y1 - .055, hi - .03), .042, 'paint', 4)
     for s in (1, -1):
-        box((s * .98, -4.63, 1.075), (.36, 1.9, .02), 'black', .006)
-        box((s * .98, -6.06, .86), (.34, .015, .40), 'rubber', .004)
-    box((0, -6.18, .80), (2.1, .07, .12), 'cast', .012)
-    lamps_behind(-6.21, .80, .85)
-    # the grain, heaped
-    rows = []
-    for i in range(23):
-        v = i / 22
-        row = []
-        for k in range(17):
-            u = k / 16
-            hump = (math.sin(math.pi * u) * math.sin(math.pi * v)) ** .7
-            row.append(((-1.19 + 2.38 * u), y0 + .02 + (y1 - y0 - .02) * v, 2.12 + .34 * hump + .02 * math.sin(u * 19 + v * 31) + .015 * math.sin(v * 53 - u * 23)))
-        rows.append(row)
-    skin(rows, 'grain', angle=80)
+        rod((s * .98, y1 - .06, lo + .02), (s * 1.10, y1 - .09, hi), .022, 'steel', 10)
 
 
 def tank():
@@ -716,8 +721,8 @@ def one(name, make, size, light=False):
     save(name, size, light)
 
 
-PARTS = dict(tractor_paint=paint, tractor_frame=frame, tractor_cab=cab, tractor_glass=glass, rim=rim, tyre_field=tyre_field, tyre_road=tyre_road, tyre_mud=tyre_mud, loader=lambda: pair('loader', arms, 512), bucket=bucket, spikes=spikes, blade=lambda: pair('blade', blade, 1024),
-             tipper=lambda: pair('tipper', tipper, 1024, True), tank=lambda: pair('tank', tank, 1024, True), plough=lambda: pair('plough', plough), flat=lambda: pair('flat', flat, 1024, True), bale=bale,
+PARTS = dict(tractor_paint=paint, tractor_frame=frame, tractor_cab=cab, tractor_glass=glass, rim=rim, tyre_field=tyre_field, tyre_road=tyre_road, tyre_mud=tyre_mud, loader=lambda: pair('loader', arms, 512), loader_posts=lambda: one('loader_posts', loader_posts, 128), bucket=bucket, spikes=spikes, blade=lambda: pair('blade', blade, 1024),
+             tipper=lambda: one('tipper_iron', tipper, 512, True), tipper_body=lambda: pair('tipper_body', tipper_body, 512), tipper_gate=lambda: pair('tipper_gate', tipper_gate, 256), tank=lambda: pair('tank', tank, 1024, True), plough=lambda: pair('plough', plough), flat=lambda: pair('flat', flat, 1024, True), bale=bale,
              portal=lambda: one('portal', portal, 1024, True), brush=lambda: one('brush', brush, 512))
 if __name__ == '__main__':
     for part in sys.argv[1:] or PARTS:

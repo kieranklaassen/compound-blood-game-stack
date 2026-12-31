@@ -166,15 +166,20 @@ def ck_roof():
 
 def ck_loader():
     for s in (1, -1):
+        plate([(.94, 1.24), (.94, 1.12), (1.5, 1.12), (2.1, 1.06), (2.52, .46), (2.62, .46), (2.62, .55), (2.2, 1.16), (2.1, 1.22)], s * .365, s * .425, 'paint', .01)
+    rod((-.36, 2.2, 1.12), (.36, 2.2, 1.12), .035, 'paint', 14)
+
+
+def ck_loader_posts():
+    for s in (1, -1):
         box((s * .36, 1.02, .82), (.07, .14, .76), 'black', .015)
         box((s * .28, 1.02, .52), (.22, .20, .09), 'black', .015)
-        plate([(.94, 1.24), (.94, 1.12), (1.5, 1.12), (2.1, 1.06), (2.52, .46), (2.62, .46), (2.62, .55), (2.2, 1.16), (2.1, 1.22)], s * .365, s * .425, 'paint', .01)
-        rod((s * .395, 1.05, .74), (s * .395, 1.5, .94), .032, 'black', 14, .004)
-        rod((s * .395, 1.5, .94), (s * .395, 1.82, 1.08), .018, 'chrome', 12)
-        rod((s * .395, 2.0, 1.26), (s * .395, 2.34, 1.02), .028, 'black', 14, .004)
-        rod((s * .395, 2.34, 1.02), (s * .395, 2.56, .74), .016, 'chrome', 12)
+
+
+def ck_bucket():
+    """It turns about (2.57, .50)."""
+    for s in (1, -1):
         plate([(2.50, .32), (2.62, .32), (2.62, .76), (2.52, .76)], s * .33, s * .46, 'black', .008)
-    rod((-.36, 2.2, 1.12), (.36, 2.2, 1.12), .035, 'paint', 14)
     curve = [(3.12, .08), (2.84, .07), (2.73, .09), (2.66, .16), (2.63, .28), (2.65, .42), (2.70, .53), (2.78, .60)]
     skin([[(-.72, y, z), (.72, y, z)] for y, z in curve], 'black', .02)
     for s in (1, -1):
@@ -311,15 +316,20 @@ def truck_bed():
         box((s * 1.31, .84, 1.90), (.02, 1.30, .52), 'black', .01)
         letters('ARON', (s * 1.322, .84, 1.90), .30, 'white', 'right' if s > 0 else 'left', .01)
     skin([[(-1.2, y0, lo), (1.2, y0, lo)], [(-1.24, y0 + .02, hi), (1.24, y0 + .02, hi)]], 'paint', .04)
-    skin([[(-1.2, y1, lo), (1.2, y1, lo)], [(-1.24, y1 - .05, hi), (1.24, y1 - .05, hi)]], 'paint', .04)
-    for x in (-.75, 0, .75):
-        box((x, y1 - .05, 1.86), (.10, .06, 1.1), 'paint', .015)
     # the roof over the cab
     box((0, 3.62, 2.50), (2.46, .56, .06), 'paint', .015)
     both(box((1.0, 3.62, 2.44), (.06, .5, .10), 'paint', .01))
     for x in (-.8, .8):
         rod((x, y1 - .02, hi + .04), (x + .16, y1 - .02, hi + .04), .05, 'steel', 14)
     both(rod((.52, -1.75, 1.22), (.40, -1.75, 1.22), .07, 'steel', 14))
+
+
+def truck_gate():
+    """The side behind, hung at its top (-2.04, 2.50)."""
+    y1, lo, hi = -2.02, 1.32, 2.46
+    skin([[(-1.2, y1, lo), (1.2, y1, lo)], [(-1.24, y1 - .05, hi), (1.24, y1 - .05, hi)]], 'paint', .04)
+    for x in (-.75, 0, .75):
+        box((x, y1 - .05, 1.86), (.10, .06, 1.1), 'paint', .015)
 
 
 def load_sand():
@@ -501,10 +511,6 @@ def shovel():
             if s < 0:
                 g.data.transform(Matrix.Scale(-1, 4, (1, 0, 0))); g.data.flip_normals()
         lamp((s * .80, -2.96, 1.16), (.20, .09), 'red', -1)
-        # the lift arms
-        plate([(.55, 1.98), (.55, 1.76), (1.2, 1.70), (2.1, 1.20), (2.62, .36), (2.80, .34), (2.86, .46), (2.42, 1.36), (1.4, 1.98)], s * .44, s * .56, 'paint', .015)
-        rod((s * .36, .7, .92), (s * .36, 1.3, 1.22), .075, 'black', 18, .01)
-        rod((s * .36, 1.3, 1.22), (s * .42, 1.75, 1.44), .045, 'chrome', 14)
     # front frame and joint
     plate([(.35, .62), (.35, 1.2), (.50, 2.0), (.80, 2.02), (1.2, 1.35), (2.05, 1.0), (2.05, .62)], -.33, .33, 'paint', .04, 3)
     rod((0, .10, .60), (0, .10, 1.24), .10, 'cast', 18, .02)
@@ -513,16 +519,6 @@ def shovel():
     for y in (F, R):
         box((0, y, .78), (1.3, .30, .28), 'cast', .07, 4)
         both(rod((.60, y, .78), (.80, y, .78), .24, 'cast', 20, .03))
-    # middle lever of the shovel's tilt
-    plate([(1.7, 1.50), (1.9, 1.95), (2.05, 1.95), (2.12, 1.25), (2.0, 1.2)], -.07, .07, 'paint', .02)
-    rod((0, .82, 1.82), (0, 1.4, 1.86), .075, 'black', 18, .01)
-    rod((0, 1.4, 1.86), (0, 1.95, 1.88), .042, 'chrome', 14)
-    rod((0, 2.05, 1.28), (0, 2.74, .86), .045, 'paint', 10)
-    rod((-.54, 2.3, 1.10), (.54, 2.3, 1.10), .08, 'paint', 16)
-    # coupling plate for the tools
-    for s in (1, -1):
-        plate([(2.72, .26), (2.90, .26), (2.90, 1.0), (2.76, 1.0)], s * .36, s * .60, 'black', .012)
-    rod((-.6, 2.82, .92), (.6, 2.82, .92), .05, 'black', 14)
     # cab, ladder, exhaust
     box((0, -.05, 1.30), (1.36, 1.10, .22), 'black', .04, 3)
     cabin((.66, -.58, .52), (.70, -.60, .60), 1.44, 2.86, mid=-.1, over=.10)
@@ -542,6 +538,21 @@ def shovel():
     rod((-.35, -1.3, 1.96), (-.35, -1.3, 2.20), .11, 'black', 20, .02)
 
 
+def shovel_arms():
+    """The lift arms with the lever that tilts. They turn about (.62, 1.87); the game draws the rams."""
+    for s in (1, -1):
+        plate([(.55, 1.98), (.55, 1.76), (1.2, 1.70), (2.1, 1.20), (2.62, .36), (2.80, .34), (2.86, .46), (2.42, 1.36), (1.4, 1.98)], s * .44, s * .56, 'paint', .015)
+    plate([(1.7, 1.50), (1.9, 1.95), (2.05, 1.95), (2.12, 1.25), (2.0, 1.2)], -.07, .07, 'paint', .02)
+    rod((-.54, 2.3, 1.10), (.54, 2.3, 1.10), .08, 'paint', 16)
+
+
+def shovel_coupling():
+    """It turns about (2.74, .42), with the tool."""
+    for s in (1, -1):
+        plate([(2.72, .26), (2.90, .26), (2.90, 1.0), (2.76, 1.0)], s * .36, s * .60, 'black', .012)
+    rod((-.6, 2.82, .92), (.6, 2.82, .92), .05, 'black', 14)
+
+
 def shovel_bucket():
     c = [(4.02, .10), (3.40, .09), (3.12, .14), (2.96, .30), (2.92, .56), (2.98, .86), (3.10, 1.06), (3.22, 1.14)]
     skin([[(-1.36, y, z), (1.36, y, z)] for y, z in c], 'paint', .04)
@@ -552,10 +563,11 @@ def shovel_bucket():
         box((-1.28 + k * .32, 4.20, .11), (.11, .26, .06), 'worn', .014, 1, (.8, 1))
     for x in (-.8, -.4, 0, .4, .8):
         box((x, 2.93, .56), (.05, .06, .56), 'cast', .01)
-    heap(-1.30, 1.30, 3.02, 3.95, .30, .52, 'sand', .02, 14)
+    shovel_coupling()
 
 
 def shovel_forks():
+    shovel_coupling()
     for z in (.36, .98):
         box((0, 2.98, z), (1.70, .08, .10), 'black', .015)
     for x in (-.8, -.4, 0, .4, .8):
@@ -569,18 +581,25 @@ def shovel_forks():
         box((x, 3.80, .22), (.10, 1.1, .10), 'plank', .008, 1)
     for k in range(7):
         box((0, 3.32 + k * .16, .29), (1.25, .12, .03), 'plank', .006, 1)
+
+
+def fork_sacks():
     for z in range(3):
         for k in range(4):
             box((-.30 + .60 * (k % 2), 3.55 + .50 * (k // 2), .42 + z * .20), (.58, .48, .20), 'skinny' if (z + k) % 3 else 'white', .08, 4)
 
 
 def shovel_grab():
+    shovel_coupling()
     box((0, 2.98, .70), (1.30, .10, .70), 'black', .03)
     for x in (-.55, -.18, .18, .55):
         pipe([(x, 2.98, .30), (x, 3.3, .14), (x, 3.8, .10), (x, 4.12, .18)], .042, 'paint', 8)
     for x in (-.36, .36):
         pipe([(x, 2.96, 1.02), (x, 3.15, 1.38), (x, 3.7, 1.42), (x, 4.05, 1.08), (x, 4.06, .78)], .055, 'paint', 8)
         rod((x, 3.0, .74), (x, 3.42, 1.30), .04, 'black', 12)
+
+
+def grab_logs():
     for x, y, z, r in ((0, 3.40, .38, .22), (.05, 3.78, .40, .20), (-.05, 3.56, .74, .21), (.1, 3.90, .72, .15)):
         rod((-1.7 + x, y, z), (1.7 + x, y, z), r, 'plank', 18, .012, r * .9)
         rod((-1.712 + x, y, z), (-1.70 + x, y, z), r * .86, 'skinny', 18)
@@ -589,11 +608,14 @@ def shovel_grab():
 
 # ---- the excavator
 
-def digger():
-    # undercarriage
+def digger_base():
+    """What stays where it is while the house turns."""
     box((0, 0, .62), (1.5, 1.5, .34), 'cast', .06, 3)
     rod((0, 0, .72), (0, 0, .98), .62, 'cast', 40, .02)
     both(box((1.02, 0, .46), (.24, 2.9, .30), 'cast', .05, 3))
+
+
+def digger():
     # the house: panels, a rounded weight behind
     side = [(-1.75, 1.02), (-1.75, 1.95), (-1.62, 2.02), (.55, 1.92), (.68, 1.80), (.68, 1.02)]
     plate(side, .28, 1.24, 'paint', .05, 4)
@@ -626,29 +648,28 @@ def digger():
     # foot of the boom
     for x in (-.17, .23):
         plate([(.30, 1.0), (.30, 1.66), (.56, 1.92), (.92, 1.60), (1.0, 1.0)], x - .025 + .02, x + .025 + .02, 'cast', .01)
-    for x in (-.21, .31):
-        rod((x, .92, 1.16), (x, 1.75, 1.98), .070, 'black', 18, .01)
-        rod((x, 1.75, 1.98), (x, 2.15, 2.38), .042, 'chrome', 14)
 
 
 def boom():
-    """Boom and stick, and the ram and links that move the tool. The tool hangs at (.05, 4.05, .98)."""
+    """It turns about (.56, 1.60); the stick hangs at its end. The game draws the rams."""
     x = .05
     plate([(.42, 1.56), (.60, 1.86), (1.9, 2.78), (2.5, 3.02), (3.1, 2.98), (3.86, 2.60), (3.92, 2.46), (3.78, 2.40), (3.0, 2.62), (2.5, 2.60), (2.0, 2.34), (.72, 1.46), (.52, 1.42)], x - .17, x + .17, 'paint', .025, 3)
-    plate([(3.36, 3.02), (3.50, 3.12), (3.94, 2.74), (4.02, 2.30), (4.14, 1.10), (4.10, .92), (3.98, .90), (3.88, 1.0), (3.70, 2.36), (3.62, 2.62)], x - .125, x + .125, 'paint', .02, 3)
     rod((x - .24, 3.84, 2.52), (x + .24, 3.84, 2.52), .07, 'steel', 18, .01)
     rod((x - .24, .56, 1.60), (x + .24, .56, 1.60), .08, 'steel', 18, .01)
-    rod((x, 1.98, 2.96), (x, 2.75, 3.16), .075, 'black', 18, .01)
-    rod((x, 2.75, 3.16), (x, 3.42, 3.08), .045, 'chrome', 14)
     rod((x, 1.95, 2.76), (x, 1.98, 2.98), .09, 'paint', 8)
-    rod((x, 3.98, 2.62), (x, 4.16, 1.95), .060, 'black', 16, .008)
-    rod((x, 4.16, 1.95), (x, 4.28, 1.46), .036, 'chrome', 14)
     for s in (1, -1):
-        rod((x + s * .15, 4.06, 1.36), (x + s * .15, 4.30, 1.44), .035, 'cast', 10)
-        rod((x + s * .10, 4.30, 1.44), (x + s * .10, 4.38, 1.02), .035, 'cast', 10)
         pipe([(x + s * .19, .8, 1.75), (x + s * .19, 1.9, 2.55), (x + s * .19, 2.6, 2.86), (x + s * .19, 3.4, 2.78)], .016, 'black', 8)
         rod((x + s * .06, 2.45, 2.52), (x + s * .06, 2.45, 2.60), .02, 'black', 8)
+        rod((x + s * .22, 2.12, 2.42), (x + s * .15, 2.12, 2.42), .07, 'steel', 12)
     lamp((x + .24, 2.36, 2.60), (.12, .12))
+
+
+def stick():
+    """It turns about (3.84, 2.52). The tool hangs at (.05, 4.05, .98)."""
+    x = .05
+    plate([(3.36, 3.02), (3.50, 3.12), (3.94, 2.74), (4.02, 2.30), (4.14, 1.10), (4.10, .92), (3.98, .90), (3.88, 1.0), (3.70, 2.36), (3.62, 2.62)], x - .125, x + .125, 'paint', .02, 3)
+    rod((x - .16, 4.05, .98), (x + .16, 4.05, .98), .06, 'steel', 14, .008)
+    rod((x - .15, 3.98, 2.62), (x + .15, 3.98, 2.62), .05, 'steel', 12)
 
 
 def digger_bucket():
@@ -879,25 +900,30 @@ def monster():
 ALL = dict(
     fire=lambda: trio('fire', fire, 512), monster=lambda: trio('monster', monster, 512),
     little=lambda: trio('little', little), bow=lambda: trio('bow', bow, 256, False), cap=lambda: trio('cap', cap, 256, False), party=lambda: trio('party', party, 256, False),
-    ck=lambda: trio('ck', ck), ck_roof=lambda: trio('ck_roof', ck_roof, 256, False, 256), ck_loader=lambda: trio('ck_loader', ck_loader, 512, False, 256),
+    ck=lambda: trio('ck', ck), ck_roof=lambda: trio('ck_roof', ck_roof, 256, False, 256), ck_loader=lambda: trio('ck_loader', ck_loader, 256, False, 256), ck_loader_posts=lambda: trio('ck_loader_posts', ck_loader_posts, 128, False), ck_bucket=lambda: trio('ck_bucket', ck_bucket, 256, False),
     ck_tiller=lambda: trio('ck_tiller', ck_tiller, 512, False, 256), ck_mower=lambda: trio('ck_mower', ck_mower, 512, False, 256),
-    truck=lambda: trio('truck', truck), truck_bed=lambda: trio('truck_bed', truck_bed, 512, False), sand=lambda: trio('sand', load_sand, 512, False), rock=lambda: trio('rock', load_rock, 512, False),
+    truck=lambda: trio('truck', truck), truck_bed=lambda: trio('truck_bed', truck_bed, 512, False), truck_gate=lambda: trio('truck_gate', truck_gate, 256, False, 256), sand=lambda: trio('sand', load_sand, 512, False), rock=lambda: trio('rock', load_rock, 512, False),
     combine=lambda: trio('combine', combine), combine_pipe=lambda: trio('combine_pipe', combine_pipe, 256, False, 256),
     header_grain=lambda: trio('header_grain', header_grain, 1024, False), header_maize=lambda: trio('header_maize', header_maize, 512, False),
-    shovel=lambda: trio('shovel', shovel), shovel_bucket=lambda: trio('shovel_bucket', shovel_bucket, 512, False), shovel_forks=lambda: trio('shovel_forks', shovel_forks, 512, False), shovel_grab=lambda: trio('shovel_grab', shovel_grab, 512, False),
-    digger=lambda: trio('digger', digger), boom=lambda: trio('boom', boom, 512, True), digger_bucket=lambda: trio('digger_bucket', digger_bucket, 512, False),
+    shovel=lambda: trio('shovel', shovel, 512), fork_sacks=lambda: trio('fork_sacks', fork_sacks, 128, False), grab_logs=lambda: trio('grab_logs', grab_logs, 256, False), shovel_arms=lambda: trio('shovel_arms', shovel_arms, 256, False, 256), shovel_bucket=lambda: trio('shovel_bucket', shovel_bucket, 512, False), shovel_forks=lambda: trio('shovel_forks', shovel_forks, 512, False), shovel_grab=lambda: trio('shovel_grab', shovel_grab, 512, False),
+    digger=lambda: trio('digger', digger, 512), digger_base=lambda: trio('digger_base', digger_base, 256, False), boom=lambda: trio('boom', boom, 256, True, 256), stick=lambda: trio('stick', stick, 256, False, 256), digger_bucket=lambda: trio('digger_bucket', digger_bucket, 512, False),
     digger_hammer=lambda: trio('digger_hammer', digger_hammer, 512, False), digger_grab=lambda: trio('digger_grab', digger_grab, 512, False),
     track_steel=lambda: trio('track_steel', lambda: track(True), 512, False), track_rubber=lambda: trio('track_rubber', lambda: track(False), 512, False))
 
-if __name__ == '__main__':
+def crew(everything, file):
+    """Each model in a Blender of its own, four at a time."""
     if sys.argv[1:2] == ['--one']:
-        ALL[sys.argv[2]]()
+        everything[sys.argv[2]]()
         sys.exit()
     import concurrent.futures, subprocess
     def alone(name):
-        out = subprocess.run([sys.executable, __file__, '--one', name], capture_output=True, text=True)
+        out = subprocess.run([sys.executable, file, '--one', name], capture_output=True, text=True)
         said = [l for l in out.stdout.splitlines() if 'triangles' in l]
         return '\n'.join(said) if out.returncode == 0 else f'{name} FAILED\n' + '\n'.join(out.stderr.splitlines()[-6:])
-    with concurrent.futures.ThreadPoolExecutor(4) as crew:
-        for said in crew.map(alone, sys.argv[1:] or ALL):
+    with concurrent.futures.ThreadPoolExecutor(4) as hands:
+        for said in hands.map(alone, sys.argv[1:] or everything):
             print(said, flush=True)
+
+
+if __name__ == '__main__':
+    crew(ALL, __file__)
