@@ -1,18 +1,25 @@
-# the buttons, a turn with the finger, and a tap on the tractor
-wait 30 point 0 -0.78
-hold tap 6 point 0 -0.78
-wait 20 point -1 -0.78
-expect tyres = 1
-hold tap 6 point -1 -0.78
-wait 20 point 0.5 -0.78
-expect paint = 1
-hold tap 6 point 0.5 -0.78
-wait 20 point 1 -0.78
-expect loader = 1
-hold tap 6 point 1 -0.78
-wait 90 point 0 0.1
-expect light = 1
-hold tap 4 point 0 0.1
-wait 60 point 0 0.1
-expect hoots = 1
-see built
+# the tractor gets tools and a trailer, the hose cleans a part of it, and the portal the rest
+wait 1s
+see at 1s dirty
+hold tap 6 point 0.21 -0.82
+wait 20 point 0.21 -0.82
+hold tap 6 point 0.62 -0.82
+wait 20 point 0.62 -0.82
+wait 1s
+expect front = 1
+expect rear = 1
+expect dirt > 0.9
+see trailer
+hold tap 6 point 0.0 0.82
+wait 10 point 0.0 0.82
+hold tap 150 point -0.1 0.0
+see hose
+expect dirt < 0.995
+hold tap 6 point 0.0 0.82
+wait 10 point 0.0 0.82
+hold tap 6 point 0.41 0.82
+wait 6s
+see portal
+wait 11s
+expect dirt = 0
+see clean

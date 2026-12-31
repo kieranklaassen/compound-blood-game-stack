@@ -21,6 +21,12 @@ STUFF = {
     'red': ((0.75, 0.05, 0.04), 0.25, 0.0, 0.2),
     'amber': ((0.95, 0.42, 0.04), 0.22, 0.0, 0.2),
     'lens': ((0.93, 0.95, 0.97), 0.10, 0.0, 0.1),
+    'blue': ((0.05, 0.22, 0.62), 0.6, 0.0, 0.2),
+    'white': ((0.93, 0.93, 0.92), 0.35, 0.0, 0.3),
+    'orange': ((0.88, 0.30, 0.05), 0.4, 0.0, 0.6),
+    'plank': ((0.42, 0.31, 0.20), 0.85, 0.0, 1.0),
+    'straw': ((0.74, 0.60, 0.32), 0.92, 0.0, 1.0),
+    'grain': ((0.80, 0.60, 0.26), 0.95, 0.0, 1.0),
     'yellow': ((0.93, 0.68, 0.08), 0.45, 0.0, 0.9),
 }
 LIT = {'red': 0.35, 'amber': 0.35, 'lens': 0.55}
@@ -173,6 +179,26 @@ def bolts(x, ring, many, size, stuff='steel', way=1, start=0.0):
         rod(c, c + Vector((way * size * .8, 0, 0)), size, stuff, 6, 0.002)
 
 
+def letters(text, at, high, stuff, facing, thick=.006):
+    """Raised letters. `facing` is the side they are read from: 'right', 'left', 'ahead' or 'behind'."""
+    curve = bpy.data.curves.new(text, 'FONT')
+    curve.body, curve.align_x, curve.align_y = text, 'CENTER', 'CENTER'
+    curve.size, curve.extrude, curve.offset, curve.space_character = high * 1.42, thick, high * .035, 1.12
+    curve.resolution_u = 3
+    thing = bpy.data.objects.new(text, curve)
+    bpy.context.collection.objects.link(thing)
+    bpy.context.view_layer.update()
+    mesh = bpy.data.meshes.new_from_object(thing.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(thing)
+    out = bpy.data.objects.new(text, mesh)
+    bpy.context.collection.objects.link(out)
+    mesh.materials.clear()
+    mesh.materials.append(bpy.data.materials[stuff])
+    spin = {'behind': 0, 'right': math.pi / 2, 'ahead': math.pi, 'left': -math.pi / 2}[facing]
+    mesh.transform(Matrix.Translation(Vector(at)) @ Matrix.Rotation(spin, 4, 'Z') @ Matrix.Rotation(math.pi / 2, 4, 'X'))
+    return out
+
+
 def shader(mat, relief):
     """What a surface looks like: its own colour, dirt in the corners, large pale and dark patches, dust from below."""
     colour, rough, metal, old = STUFF[mat.name]
@@ -220,6 +246,14 @@ def shader(mat, relief):
     base = mix(patches, linear, tuple(c * .74 for c in linear))
     grime = maths('MULTIPLY', maths('ADD', maths('MULTIPLY', closed, 1.25), maths('MULTIPLY', maths('SUBTRACT', fine, .5, False), .5, False)), .55 + .35 * old)
     base = mix(grime, base, (0.045, 0.036, 0.026) if mat.name != 'rubber' else (0.05, 0.042, 0.034))
+    if mat.name in ('straw', 'grain'):       # stalks and grains: many small dark gaps
+        stalks = new('ShaderNodeTexNoise')
+        stalks.inputs['Scale'].default_value, stalks.inputs['Detail'].default_value = (55, 3)
+        stretch = new('ShaderNodeMapping')
+        stretch.inputs['Scale'].default_value = (.12, 1, 1) if mat.name == 'straw' else (1, 1, 1)
+        link(geo.outputs['Object'], stretch.inputs['Vector'])
+        link(stretch.outputs[0], stalks.inputs['Vector'])
+        base = mix(maths('MULTIPLY', maths('SUBTRACT', stalks.outputs[0], .40), 3.2), tuple(c * .30 for c in linear), base)
     shine = maths('ADD', rough, maths('MULTIPLY', maths('ADD', grime, maths('MULTIPLY', maths('SUBTRACT', fine, .5, False), .6 * old, False), False), .5, False))
     out = new('ShaderNodeOutputMaterial')
     glow = new('ShaderNodeEmission')
@@ -325,3 +359,14 @@ def save(name, size=1024, light=False, plain=None):
                               export_image_format='JPEG', export_jpeg_quality=86, export_animations=False, export_skins=False,
                               export_morph=False, export_cameras=False, export_lights=False, export_extras=False)
     print(f'{name}: {count} triangles, {os.path.getsize(path) // 1024} KB', flush=True)
+
+
+def pair(name, build, size=1024, light=False):
+    """Two files of one thing: what the game tints (`paint`), and the rest."""
+    for painted in (True, False):
+        fresh()
+        build()
+        for o in list(bpy.context.scene.objects):
+            if (o.data.materials[0].name == 'paint') != painted:
+                bpy.data.objects.remove(o)
+        save(name + ('_paint' if painted else '_iron'), size // 2 if painted else size, light and not painted)
