@@ -420,13 +420,17 @@ fn wild_heather() -> kit.Mesh {
     for k in 0..26u32 {
         let (u, v) = (world_chance(k.to_f32(), 1.0), world_chance(k.to_f32(), 2.0))
         let big = 0.28 + 0.34 * world_chance(k.to_f32(), 5.0)
-        let at = kit.vec3((u - 0.5) * 4.2, big * 0.30, (v - 0.5) * 4.2)
+        let at = kit.vec3((u - 0.5) * 4.2, big * 0.12, (v - 0.5) * 4.2)
         let tone = world_chance(k.to_f32(), 8.0)
-        world_lump(mut m, at, kit.vec3(big * 1.5, big, big * 1.5), 6, 0.22, world_light_of(0x4E4A2C), world_light_of(0xB06AA8).mix(world_light_of(0x8E4C8C), tone))
-        for s in 0..5u32 {
-            let a = s.to_f32() * 1.26 + tone * 6.0
-            let out = kit.vec3(a.cos(), 0.0, a.sin()).times(big * 0.42)
-            world_bar(mut m, at.plus(out), at.plus(out.times(1.35)).plus(kit.UP.times(big * 0.85)), 0.035, 0.012, 3, world_light_of(0x7A4478), world_light_of(0xD08CC8))
+        world_lump(mut m, at, kit.vec3(big * 1.5, big * 0.62, big * 1.5), 7, 0.22, world_light_of(0x3E4226), world_light_of(0x6E5A48).mix(world_light_of(0x8E4C8C), 0.35 + 0.4 * tone))
+        // sprigs all over it, green below and in flower above
+        for s in 0..17u32 {
+            let a = s.to_f32() * 2.4 + tone * 6.0
+            let far = (s.to_f32() / 17.0).sqrt()
+            let out = kit.vec3(a.cos(), 0.0, a.sin()).times(big * 0.62 * far)
+            let high = big * (0.95 - 0.35 * far) * (0.8 + 0.4 * world_chance(s.to_f32(), k.to_f32()))
+            let mid = at.plus(out.times(1.1)).plus(kit.UP.times(high * 0.45))
+            world_bar(mut m, mid, at.plus(out.times(1.45)).plus(kit.UP.times(high)), 0.050, 0.010, 3, world_light_of(0x8A4A86), if (s + k) % 4 == 0 { world_light_of(0xE6B4DE) } else { world_light_of(0xC07AB8) })
         }
     }
     m

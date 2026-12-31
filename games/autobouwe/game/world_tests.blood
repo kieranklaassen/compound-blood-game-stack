@@ -208,7 +208,7 @@ test "each place can be found" {
     let f = finds_new()
     let euros: u32 = 0
     for k in 0..12u64 { let p = WILD_PLACES[k] ; euros += f.step(kit.vec3(p.0 + p.2 + 5.0, 0.0, p.1), 10) }
-    assert euros == 60 && f.many() == 12
+    assert euros == 105 && f.many() == 12
 }
 test "a place is found once" {
     let f = finds_new()

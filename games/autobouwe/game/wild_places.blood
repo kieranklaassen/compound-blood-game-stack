@@ -480,6 +480,17 @@ pub fn spots_draw(mut p: kit.Picture, first: u32, dark: f32) {
         if !world_seen(c, at, 9.0, 520.0) { continue }
         p.add(kit.Thing { shape: .Own(first + WORLD_WILD + WILD_SAILS), at, turn: kit.turn_about(kit.AHEAD, t * (0.55 + 0.09 * k.to_f32()) + k.to_f32()).then(kit.turn_about(kit.UP, m.2)), stuff: .Plain, rough: 0.8 })
     }
+    // which way to go: at the gate and where the ring begins
+    for (x, z, yaw, wide, text) in [(-163.0f32, 27.5f32, 1.32f32, 6.4f32, "ZEE EN BERGEN"), (-243.0, 20.5, 1.57, 6.4, "< HEIDE EN TULPEN"), (-243.0, 3.5, 1.57, 6.4, "BERGEN EN ZEE >"), (-684.5, -30.0, -1.57, 4.6, "STRAND"), (-684.5, 60.0, -1.57, 4.6, "STRAND")] {
+        let y = height(x, z)
+        if !world_seen(c, kit.vec3(x, y, z), 5.0, 150.0) { continue }
+        let turn = kit.turn_about(kit.UP, yaw)
+        let blue = kit.rgb(0x1F4E9C)
+        for s in [-1.0f32, 1.0] { p.add(kit.Thing { shape: .Cylinder, at: kit.vec3(x, y + 1.6, z).plus(turn.apply(kit.vec3(s * wide * 0.36, 0.0, -0.09))), size: kit.vec3(0.13, 3.4, 0.13), color: kit.rgb(0xA8AEB2), rough: 0.5 }) }
+        p.add(kit.Thing { shape: .Box, at: kit.vec3(x, y + 2.7, z), turn, size: kit.vec3(wide, 1.15, 0.08), color: WHITE, rough: 0.5 })
+        p.add(kit.Thing { shape: .Box, at: kit.vec3(x, y + 2.7, z).plus(turn.apply(kit.vec3(0.0, 0.0, 0.01))), turn, size: kit.vec3(wide - 0.14, 1.01, 0.08), color: blue, rough: 0.5 })
+        p.sign(kit.Sign { at: kit.vec3(x, y + 2.7, z).plus(turn.apply(kit.vec3(0.0, 0.0, 0.065))), turn, wide: wide - 0.5, high: 0.72, color: WHITE, glow: 0.7, text: text.clone() })
+    }
     // the light goes round
     let l = spot_at(PLACE_LIGHT).plus(kit.UP.times(18.9))
     if world_seen(c, l, 6.0, 620.0) {
@@ -565,11 +576,15 @@ pub fn Finds.step(mut f: Finds, at: kit.Vec3, clock: u32) -> u32 {
         f.seen[n] = true
         f.at = clock
         f.which = n
-        return 5
+        // the last of all twelve is worth a chest of gold
+        return if f.many() == 12 { 50 } else { 5 }
     }
     0
 }
-pub fn Finds.says(f: Finds, clock: u32) -> str { if f.which < 12 && clock - f.at < 420 { FOUND_WORDS[f.which] } else { "" } }
+pub fn Finds.says(f: Finds, clock: u32) -> str { if f.which < 12 && clock - f.at < 540 {
+        let since = clock - f.at
+        if since < 330 { FOUND_WORDS[f.which] } else if f.many() == 12 { "Alle 12 plekken gevonden! Hier is een schat van 50 euro." } else { "Gevonden: ${f.many()} van de 12 plekken." }
+    } else { "" } }
 /// The nearest place that nobody has seen yet.
 pub fn Finds.goal(f: Finds, at: kit.Vec3) -> Option<(kit.Vec3, str)> {
     let best: f32 = 1.0e9
