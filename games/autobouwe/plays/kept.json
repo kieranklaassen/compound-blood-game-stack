@@ -1,7 +1,16 @@
 {
+  "plays/blaze.play": "720bad2ead8d353ccdc7d7659fc58edc8383afaa0087c05f3bca53e779e45f8c",
   "plays/build.play": "d1c2b7eb0c4125b5c375231fee487f468001bfdcddfdf01c3b03a333cd8aee24",
   "plays/combine.play": "293e690e01eec6f5f233d23df147389d5222756bbe5c47d21f4d74388d337e9e",
+  "plays/dig.play": "cacacd14bfd432a6f9c444c3f8c50bc0632cb32300ba790e5006fa112b6b4eb0",
   "plays/double.play": "010c5536678613087373ccffb44c54f7908b1e132fbe3c1a0b343adebc818389",
+  "plays/leap.play": "002bb139aa854d943866d25965ce127615e954e27ee7429ddebcd346bd7f312a",
+  "plays/mow.play": "00e6d61496907a3b126acf2532c4d66c8fe6974d4ca83776c102ef4fdf692f95",
   "plays/mud.play": "0be2aa85829c3f2c31485f3f0abab4837a8ff1acfdc83f5639104b2a63452260",
-  "plays/round.play": "a508d3b07c089e10bffe2dc394ef8f92d5644cdcae4b905ede5c0bcd250d7157"
+  "plays/reap.play": "c00d3019c8a7e4d1754440599bf7955fa22b3e0742e0dbc22536cdce21481d80",
+  "plays/round.play": "a508d3b07c089e10bffe2dc394ef8f92d5644cdcae4b905ede5c0bcd250d7157",
+  "plays/scoop.play": "10f92d47ef31279729608ae7084401b74460e26974c62720b7be0ab726cc6003",
+  "plays/spray.play": "450f9c7cb39928e26b838a48cb177d3b17838c1f336d685f6b8273dc2420d5d9",
+  "plays/stunt.play": "6557fe048747ddbde1464ba8da376af6e37e9b2a262b785f8df4ec6fd270a3d5",
+  "plays/tip.play": "96db5c15fc3016b3824fcb2169ff8d34a8501a834b09a709d9e644146b5fe678"
 }

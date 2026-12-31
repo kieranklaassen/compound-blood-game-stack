@@ -1,0 +1,455 @@
+/// What gives way when one drives into it: trees that fall, and all that stands about loose and flies off. And the mud: clods that the
+/// wheels throw, the marks where they land, and what of it ends on the glass before one's eyes.
+namespace game
+
+/// The vehicle as the rest of the world meets it.
+@derive(Copy)
+pub struct Bully { pub at: kit.Vec3, pub yaw: f32, pub speed: f32, pub half: f32, pub ahead: f32, pub behind: f32, pub heavy: f32, pub car: u32 }
+/// How heavy it is, the tractor 1.
+fn heavy_of(car: u32) -> f32 { match car { 0 => 1.0, 1 => 1.5, 2 => 1.6, 3 => 1.4, 4 => 1.7, 5 => 0.55, 6 => 0.12, 7 => 1.6, 8 => 1.45, _ => 1.3 } }
+pub fn bully_of(d: Drive, body: Body, car: u32) -> Bully { Bully { at: d.at, yaw: d.yaw, speed: d.speed, half: body.half_wide, ahead: body.ahead, behind: body.end(), heavy: heavy_of(car), car } }
+/// A place as the driver sees it: x to the right, z behind.
+pub fn Bully.sees(b: Bully, at: kit.Vec3) -> kit.Vec3 { at.minus(b.at).level().turned(-b.yaw) }
+pub fn Bully.moves(b: Bully) -> kit.Vec3 { kit.way_of(b.yaw, 0.0).times(b.speed) }
+/// Whether something round lies within reach of it. `more` looks further in the way it goes.
+pub fn Bully.touches(b: Bully, at: kit.Vec3, r: f32, more: f32) -> bool {
+    let q = b.sees(at)
+    let (front, back) = if b.speed >= 0.0 { (b.ahead + more, b.behind) } else { (b.ahead, b.behind + more) }
+    q.x.abs() < b.half + r && q.z > -front - r && q.z < back + r
+}
+/// The shortest way out of it, sideways or ahead, and how far. None outside.
+pub fn Bully.pushes(b: Bully, at: kit.Vec3, r: f32) -> Option<kit.Vec3> {
+    let q = b.sees(at)
+    let side = b.half + r - q.x.abs()
+    let front = q.z + b.ahead + r
+    let back = b.behind + r - q.z
+    if side <= 0.0 || front <= 0.0 || back <= 0.0 { return .None }
+    let out = if side < front && side < back { kit.vec3(if q.x < 0.0 { -side } else { side }, 0.0, 0.0) } else if front < back { kit.vec3(0.0, 0.0, -front) } else { kit.vec3(0.0, 0.0, back) }
+    .Some(out.turned(b.yaw))
+}
+
+// ---- trees
+
+/// A tree that has been hit: which way it falls, how far it leans, and how fast.
+@derive(Copy)
+pub struct Felled { pub tree: u32, pub way: f32, pub lean: f32, pub was: f32, fast: f32, since: u32, pub down: u32 }
+fn Felled.step(mut f: Felled) -> bool {
+    f.was = f.lean
+    f.since += 1
+    if f.down > 0 && f.fast == 0.0 { return false }
+    f.fast += 4.4 * (f.lean + 0.05).sin() * kit.STEP
+    f.lean += f.fast * kit.STEP
+    if f.lean < 1.46 { return false }
+    f.lean = 1.46
+    let first = f.down == 0
+    if first { f.down = f.since }
+    f.fast = if first { -0.30 * f.fast } else { 0.0 }
+    first
+}
+
+// ---- loose things
+
+@derive(Copy, Eq)
+pub enum Junk { Cone, Bin, Gnome, Scarecrow, Churn, Fence, Postbox, Cabin, Apple, Ice, Rock, Pumpkin, Duck, Bale }
+/// Its file, how wide it is round its middle, how high, and how well it bounces.
+fn junk_of(kind: Junk) -> (u32, f32, f32, f32) {
+    match kind { .Cone => (F_CONE, 0.18, 0.72, 0.5), .Bin => (F_BIN, 0.30, 1.10, 0.35), .Gnome => (F_GNOME_BODY, 0.17, 0.80, 0.55), .Scarecrow => (F_SCARECROW, 0.20, 1.90, 0.3), .Churn => (F_CHURN, 0.17, 0.68, 0.45), .Fence => (F_FENCE, 0.08, 1.05, 0.3),
+        .Postbox => (F_POSTBOX, 0.16, 1.32, 0.35), .Cabin => (F_TOILET_BOX, 0.56, 2.30, 0.25), .Apple => (0, 0.06, 0.12, 0.45), .Ice => (F_ICE, 0.24, 1.38, 0.4),
+        .Rock => (0, 0.19, 0.34, 0.30), .Pumpkin => (0, 0.23, 0.38, 0.45), .Duck => (F_DUCK_BODY, 0.16, 0.42, 0.65), .Bale => (F_BALE, 0.62, 1.26, 0.35) }
+}
+@derive(Copy)
+pub struct Loose { pub kind: Junk, pub mid: kit.Vec3, was: kit.Vec3, vel: kit.Vec3, turn: kit.Turn, turn_was: kit.Turn, spin: kit.Vec3, pub flies: bool, pub moved: bool, pub color: kit.Color, since: u32, looks: f32, looks_was: f32, hop: u32 }
+pub fn loose(kind: Junk, x: f32, z: f32, yaw: f32, color: u32) -> Loose {
+    let (_, _, high, _) = junk_of(kind)
+    let mid = kit.vec3(x, height(x, z) + high * 0.5, z)
+    let turn = kit.turn_about(kit.UP, yaw)
+    Loose { kind, mid, was: mid, vel: kit.Vec3 {}, turn, turn_was: turn, spin: kit.Vec3 {}, flies: false, moved: false, color: kit.rgb(color), since: 0, looks: 0.0, looks_was: 0.0, hop: 0 }
+}
+/// Off it goes.
+fn Loose.thrown(mut l: Loose, vel: kit.Vec3, spin: kit.Vec3) { l.vel = vel ; l.spin = spin ; l.flies = true ; l.moved = true ; l.since = 0 }
+/// One step. Says how hard it came down, 0 for not.
+fn Loose.step(mut l: Loose) -> f32 {
+    l.was = l.mid
+    l.turn_was = l.turn
+    l.looks_was = l.looks
+    if !l.flies { return 0.0 }
+    l.since += 1
+    let (_, r, high, bounce) = junk_of(l.kind)
+    l.vel.y -= 13.0 * kit.STEP
+    l.mid = l.mid.plus(l.vel.times(kit.STEP))
+    let quick = l.spin.length()
+    if quick > 0.01 { l.turn = l.turn.then(kit.turn_about(l.spin.times(1.0 / quick), quick * kit.STEP)).tidy() }
+    let up = l.turn.apply(kit.UP)
+    let reach = up.y.abs() * high * 0.5 + (1.0 - up.y * up.y).max(0.0).sqrt() * r
+    let floor = height(l.mid.x, l.mid.z) + reach
+    let hit: f32 = 0.0
+    if l.mid.y < floor {
+        l.mid.y = floor
+        if l.vel.y < -1.2 { hit = -l.vel.y }
+        l.vel = kit.vec3(l.vel.x * 0.80, if l.vel.y < -1.2 { l.vel.y * -bounce } else { 0.0 }, l.vel.z * 0.80)
+        l.spin = l.spin.times(0.80)
+        // flat on its side, or on its feet when it nearly stands
+        if l.vel.length() < 1.6 {
+            let goal = if up.y > 0.85 { kit.UP } else { kit.vec3(up.x, 0.0, up.z).unit_or(kit.AHEAD) }
+            l.turn = l.turn.then((kit.Turn {}).mix(kit.turn_from_to(up, goal), 0.16)).tidy()
+            if l.vel.length() < 0.25 && up.dot(goal) > 0.999 { l.flies = false ; l.vel = kit.Vec3 {} }
+        }
+    }
+    let edge = DRIVE_LAND
+    l.mid.x = l.mid.x.clamp(-edge, edge)
+    l.mid.z = l.mid.z.clamp(-edge, edge)
+    hit
+}
+pub fn Loose.foot(l: Loose, k: f32) -> (kit.Vec3, kit.Turn) {
+    let turn = l.turn_was.mix(l.turn, k)
+    let (_, _, high, _) = junk_of(l.kind)
+    (l.was.mix(l.mid, k).minus(turn.apply(kit.UP.times(high * 0.5))), turn)
+}
+
+/// All that stands about: kind, x, z, yaw, colour.
+fn all_loose() -> Vec<Loose> {
+    let out: Vec<Loose> = []
+    // the road works by the gate, and those in town
+    for k in 0..7u32 { out.push(loose(.Cone, 14.0 + k.to_f32() * 2.1, -27.6 - 0.35 * (k.to_f32() * 0.5).sin(), k.to_f32(), 0xFFFFFF)) }
+    for k in 0..5u32 { out.push(loose(.Cone, 88.6, 64.0 + k.to_f32() * 2.4, k.to_f32(), 0xFFFFFF)) }
+    for (x, z, yaw, color) in [(30.0f32, -22.6f32, 3.1f32, 0x4FA8D8u32), (98.0, 71.5, 1.5, 0x4FA8D8), (-34.0, 84.0, 3.1, 0x63B36A)] { out.push(loose(.Cabin, x, z, yaw, color)) }
+    // garden gnomes, a whole row of them beside the gate
+    for (x, z) in [(-5.2f32, -12.0f32), (-6.4, -12.3), (-7.6, -12.0), (-8.8, -12.3), (5.2, -12.0), (53.4, -91.0), (74.8, -101.0), (53.4, 31.0), (74.8, 40.0), (93.5, 41.0), (154.8, 31.0)] { out.push(loose(.Gnome, x, z, 0.0, 0xFFFFFF)) }
+    for (x, z, yaw) in [(6.0f32, -74.0f32, 0.4f32), (-29.0, 50.0, -0.6), (-46.0, -88.0, 0.2)] { out.push(loose(.Scarecrow, x, z, yaw + std.f32.PI, 0xFFFFFF)) }
+    for (x, z) in [(-82.0f32, -2.0f32), (-82.6, -1.4), (-81.6, -1.2), (-83.0, 3.4), (-66.0, -14.5), (-65.4, -14.0)] { out.push(loose(.Churn, x, z, x, 0xFFFFFF)) }
+    // the meadow with the cows, along the main road, and the one with the sheep
+    for k in 0..11u32 { let x = -54.0 + k.to_f32() * 2.42 ; out.push(loose(.Fence, x, -21.0 + (x + 42.0).abs() * 0.05, 0.0, 0xFFFFFF)) }
+    for k in 0..6u32 { out.push(loose(.Fence, 14.6, -20.6 + k.to_f32() * 2.42, std.f32.PI * 0.5, 0xFFFFFF)) }
+    // bins and letter boxes in the streets
+    for k in 0..16u32 {
+        let (bx, bz) = ((k % 3).to_f32() * 40.0 + 44.0, (k / 3).to_f32() * 44.0 - 118.0)
+        if bz > 57.0 { continue }
+        let color = [0x3E6B45u32, 0x4C5054, 0x2F5E94, 0xC98A2A][(k % 4).to_u64()]
+        out.push(loose(.Bin, bx + 5.2, bz + 12.0 + (k % 5).to_f32(), std.f32.PI * 0.5, color))
+        out.push(loose(.Bin, bx + 5.2, bz + 13.1 + (k % 5).to_f32(), std.f32.PI * 0.5, [0x4C5054u32, 0x2F5E94, 0x3E6B45][(k % 3).to_u64()]))
+        out.push(loose(.Postbox, bx + 34.8, bz + 29.0, std.f32.PI * -0.5, 0xFFFFFF))
+    }
+    out
+}
+
+// ---- cow pies
+
+const PIES: [(f32, f32); 9] = [(-47.0, -12.0), (-41.0, -15.5), (-36.5, -9.0), (-52.0, -16.0), (-44.0, -28.2), (-1.0, -24.0), (-70.0, -6.0), (-73.0, 6.0), (-33.0, -31.0)]
+
+// ---- mud
+
+@derive(Copy)
+struct Clod { at: kit.Vec3, was: kit.Vec3, vel: kit.Vec3, size: f32, color: kit.Color }
+@derive(Copy)
+struct Mark { at: kit.Vec3, size: f32, long: f32, yaw: f32, color: kit.Color }
+/// A splash on the glass: where, how large, since when, and which of four shapes. Hundredths of the picture.
+@derive(Copy)
+struct Smear { x: f32, y: f32, size: f32, since: u32, shape: u32, color: kit.Color }
+const CLODS: u64 = 340
+const MARKS: u64 = 110
+const SMEARS: u64 = 9
+
+/// Everything that gives way, and what flies.
+pub struct Wreck {
+    pub felled: Vec<Felled>
+    /// For each tree 0, or its place in `felled` and 1.
+    pub fallen: Vec<u32>
+    /// A tree that was only shaken, and when.
+    pub shaken: (u32, u32)
+    first_tree: u64
+    pub things: Vec<Loose>
+    /// When each pie was driven flat, 0 for not.
+    pub pies: Vec<u32>
+    clods: Vec<Clod>
+    marks: Vec<Mark>
+    next_mark: u64
+    smears: Vec<Smear>
+    clock: u32
+    /// What was knocked over by now.
+    pub count: u32
+    /// Where something frightening just happened, for those who stand near: how loud, 0 for nothing.
+    pub bang: (kit.Vec3, f32)
+    /// Cabins that lost their walls in this step.
+    pub opened: Option<kit.Vec3>
+    /// The colour of what last hit somebody.
+    hit_by: kit.Color
+    /// Parked cars that are flat now.
+    pub flat: Vec<bool>
+}
+pub fn wreck_new(walls: [Wall]) -> Wreck {
+    let first: u64 = 0
+    while first < walls.len() && (walls[first].at.x != WORLD_TREES[0].0 || walls[first].at.z != WORLD_TREES[0].1) { first += 1 }
+    Wreck { felled: [], fallen: [0u32 for _ in 0..WORLD_TREES.len()], shaken: (0, 0), first_tree: first, things: all_loose(), pies: [0u32 for _ in 0..PIES.len()], clods: [], marks: [], next_mark: 0, smears: [], clock: 0, count: 0, bang: (kit.Vec3 {}, 0.0), opened: .None, hit_by: PEAT, flat: [false for _ in 0..WORLD_CARS.len()] }
+}
+fn Wreck.since_shaken(w: Wreck) -> u32 { w.clock - w.shaken.1 }
+/// How hard one has to come for a tree of this size: metres a second for the tractor.
+fn tree_holds(size: f32) -> f32 { 1.1 + 1.3 * size }
+
+/// Before the vehicle's own step: a tree that it hits hard enough is no wall any more.
+pub fn Wreck.fells(mut w: Wreck, b: Bully, mut walls: Vec<Wall>, mut s: kit.Sound) -> f32 {
+    let keeps: f32 = 1.0
+    let quick = b.speed.abs()
+    if quick < 0.4 { return keeps }
+    for n in 0..WORLD_TREES.len() {
+        let t = WORLD_TREES[n]
+        if (t.0 - b.at.x).abs() > 12.0 || (t.1 - b.at.z).abs() > 12.0 || w.fallen[n] != 0 { continue }
+        let at = kit.vec3(t.0, height(t.0, t.1), t.1)
+        if !b.touches(at, 0.33 * t.3, quick * 0.05 + 0.04) { continue }
+        let q = b.sees(at)
+        if q.z * b.speed > 0.0 { continue }
+        let force = quick * b.heavy
+        if force > tree_holds(t.3) {
+            let off = (q.x / b.half).clamp(-1.0, 1.0)
+            let way = kit.yaw_of(b.moves()) - off * 0.75
+            w.felled.push(Felled { tree: n.to_u32(), way, lean: 0.03, was: 0.0, fast: 0.65 + 0.05 * quick, since: 0, down: 0 })
+            w.fallen[n] = w.felled.len().to_u32()
+            walls[w.first_tree + n].at.x = 9000.0
+            keeps = keeps.min(1.0 - 0.32 / b.heavy.max(0.4))
+            w.count += 1
+            w.bang = (at, 1.0)
+            s.play(.Own(TREE_CRACKS), kit.How { loud: 1.0, pitch: 1.12 - 0.2 * t.3, at: .Some(at), reach: 90.0 })
+        } else if w.clock > w.shaken.1 + 25 && force > 0.25 {
+            // too light: it shakes, and something falls out of it
+            w.shaken = (n.to_u32(), w.clock)
+            s.play(.Own(BOING), kit.How { loud: 0.9, pitch: if b.car == LITTLE { 1.25 } else { 0.9 } })
+            let dice = kit.dice(w.clock.to_u64(), "apples")
+            for _ in 0..5u32 {
+                if w.things.len() > 150 { break }
+                let a = loose(.Apple, at.x, at.z, 0.0, if dice.unit_f32() < 0.7 { 0xC8281E } else { 0x8FB03A })
+                a.mid = at.plus(kit.vec3(dice.range_f32(-1.6, 1.6), dice.range_f32(2.6, 4.0) * t.3, dice.range_f32(-1.6, 1.6)))
+                a.was = a.mid
+                a.thrown(kit.vec3(dice.range_f32(-1.0, 1.0), 0.5, dice.range_f32(-1.0, 1.0)), kit.vec3(3.0, 0.0, 2.0))
+                w.things.push(a)
+            }
+        }
+    }
+    keeps
+}
+
+/// A clod of mud on its way.
+pub fn Wreck.throws(mut w: Wreck, at: kit.Vec3, vel: kit.Vec3, size: f32, color: kit.Color) { if w.clods.len() < CLODS { w.clods.push(Clod { at, was: at, vel, size, color }) } }
+fn Wreck.marks_at(mut w: Wreck, m: Mark) {
+    if w.marks.len() < MARKS { w.marks.push(m) } else { w.marks[w.next_mark % MARKS] = m }
+    w.next_mark += 1
+}
+/// Something wet lands on the glass.
+pub fn Wreck.smears_glass(mut w: Wreck, mut dice: std.rand.Rng, size: f32, color: kit.Color) {
+    // rather at the sides, so that one still sees where one goes
+    let side: f32 = if dice.unit_f32() < 0.5 { -1.0 } else { 1.0 }
+    let it = Smear { x: side * dice.range_f32(14.0, 62.0), y: dice.range_f32(-24.0, 34.0), size, since: w.clock, shape: (dice.unit_f32() * 3.99).to_u32(), color }
+    if w.smears.len() < SMEARS { w.smears.push(it) } else {
+        let old: u64 = 0
+        for k in 0..w.smears.len() { if w.smears[k].since < w.smears[old].since { old = k } }
+        w.smears[old] = it
+    }
+}
+const PEAT: kit.Color = kit.Color { r: 74, g: 52, b: 33 }
+const LOAM: kit.Color = kit.Color { r: 104, g: 77, b: 50 }
+const DUNG: kit.Color = kit.Color { r: 92, g: 68, b: 34 }
+const DROP: kit.Color = kit.Color { r: 176, g: 206, b: 220 }
+
+/// What the wheels throw up behind them, and what the front ones push aside. Clods and drops, each with its own way.
+pub fn Wreck.sprays(mut w: Wreck, b: Bully, r: Ride, on: Ground, slip: f32, mut s: kit.Sound) {
+    let (many, color, wet): (f32, kit.Color, bool) = match on { .Mud => (1.0f32, PEAT, true), .Field => (0.34, LOAM, false), .Water => (0.9, DROP, true), _ => (0.0, LOAM, false) }
+    let quick = b.speed.abs()
+    if many <= 0.0 || quick + slip * 5.0 < 0.5 { return }
+    let dice = kit.dice(w.clock.to_u64(), "spray")
+    let turn = kit.turn_about(kit.UP, b.yaw)
+    let round = wheels(r)
+    let sign: f32 = if b.speed < -0.1 { -1.0 } else { 1.0 }
+    let throw = (quick * 0.85 + slip * 6.5).min(9.5)
+    for n in 0..round.len() {
+        let o = round[n]
+        if o.behind && n % 2 == 0 { continue }
+        if dice.unit_f32() > many * (0.10 + 0.11 * throw) * (if round.len() > 6 { 0.5f32 } else { 0.85 }) { continue }
+        // off the back of the tyre, along its round: up and behind, a few of them far out to the side
+        let a = dice.range_f32(0.25, 1.15)
+        let from = b.at.plus(turn.apply(kit.vec3(o.at.x + o.side * o.wide * dice.range_f32(-0.4, 0.5), o.radius * (1.0 - a.cos()) + 0.05, o.at.z + sign * o.radius * a.sin())))
+        let out = if dice.unit_f32() < 0.35 { dice.range_f32(1.4, 4.2) } else { dice.range_f32(-0.5, 0.9) }
+        let vel = turn.apply(kit.vec3(o.side * out * (0.4 + 0.12 * throw), throw * a.sin() * dice.range_f32(0.55, 1.05) + 0.8, sign * throw * a.cos() * dice.range_f32(0.25, 0.7))).plus(b.moves().times(0.35))
+        let size = if wet && on == .Water { dice.range_f32(0.02, 0.06) } else { dice.range_f32(0.03, 0.09) * (if dice.unit_f32() < 0.12 { 1.8f32 } else { 1.0 }) }
+        w.throws(from, vel, size, color)
+    }
+    // now and then one of them ends on the glass
+    if on != .Field && dice.unit_f32() < 0.004 * throw { let size = dice.range_f32(5.0, 12.0) * (if on == .Water { 0.6f32 } else { 1.0 }) ; w.smears_glass(mut dice, size, color) ; s.play(.Own(SPLAT + w.clock % 3), kit.How { loud: 0.55, pitch: 1.3 }) }
+}
+/// Into the mud with speed: a crown of it to both sides.
+pub fn Wreck.dives(mut w: Wreck, b: Bully, on: Ground, mut s: kit.Sound) {
+    let force = (b.speed.abs() / 7.0).min(1.3)
+    if force < 0.25 { return }
+    let color = if on == .Water { DROP } else { PEAT }
+    let dice = kit.dice(w.clock.to_u64(), "dive")
+    let turn = kit.turn_about(kit.UP, b.yaw)
+    for k in 0..(20.0 + 40.0 * force).to_u32() {
+        let side: f32 = if k % 2 == 0 { -1.0 } else { 1.0 }
+        let from = b.at.plus(turn.apply(kit.vec3(side * b.half * dice.range_f32(0.7, 1.0), 0.1, -b.ahead * dice.range_f32(0.2, 0.8))))
+        w.throws(from, turn.apply(kit.vec3(side * dice.range_f32(1.0, 5.0) * force, dice.range_f32(2.0, 6.0) * force, dice.range_f32(-2.0, 1.0))).plus(b.moves().times(0.4)), dice.range_f32(0.03, 0.12), color)
+    }
+    for _ in 0..(force * 3.4).to_u32() { let size = dice.range_f32(7.0, 15.0) * (if on == .Water { 0.6f32 } else { 1.0 }) ; w.smears_glass(mut dice, size, color) }
+    s.play(.Own(if on == .Water { SPLASH } else { SPLAT }), kit.How { loud: 0.5 + 0.4 * force, pitch: 0.8 })
+}
+
+/// One step of all that flies, falls and lies. Call it after the vehicle's.
+pub fn Wreck.step(mut w: Wreck, b: Bully, mut s: kit.Sound) {
+    w.clock += 1
+    w.opened = .None
+    let dice = kit.dice(w.clock.to_u64(), "wreck")
+    for k in 0..w.felled.len() {
+        if w.felled[k].step() {
+            let t = WORLD_TREES[w.felled[k].tree.to_u64()]
+            let way = kit.way_of(w.felled[k].way, 0.0)
+            // the ground answers
+            for n in 0..14u32 { let at = kit.vec3(t.0, 0.0, t.1).plus(way.times(dice.range_f32(1.5, 6.0) * t.3)) ; w.throws(kit.vec3(at.x, height(at.x, at.z) + 0.1, at.z), kit.vec3(dice.range_f32(-2.5, 2.5), dice.range_f32(1.5, 4.5), dice.range_f32(-2.5, 2.5)), dice.range_f32(0.02, 0.06), LOAM) }
+        }
+    }
+    let quick = b.speed.abs()
+    for k in 0..w.things.len() {
+        let l = w.things[k]
+        let (_, r, high, _) = junk_of(l.kind)
+        let near = (l.mid.x - b.at.x).abs() < 14.0 && (l.mid.z - b.at.z).abs() < 14.0
+        if near && l.kind == .Gnome && !l.moved {
+            // they follow one with their eyes, and nobody has ever seen them do it
+            let to = kit.turn_between(kit.yaw_of(l.turn.apply(kit.AHEAD)), kit.yaw_of(b.at.minus(l.mid)))
+            l.looks_was = l.looks
+            l.looks = glide(l.looks, to.clamp(-2.4, 2.4), 0.05)
+            w.things[k] = l
+        }
+        let hit = false
+        if near && l.mid.y - height(l.mid.x, l.mid.z) < 2.4 + high * 0.5 && !(l.flies && l.since < 12) {
+            if l.kind == .Fence && !l.moved {
+                let along = l.turn.apply(kit.RIGHT)
+                for u in [-1.0f32, -0.5, 0.0, 0.5, 1.0] { if b.touches(l.mid.plus(along.times(u * 1.1)), r, 0.0) { hit = true } }
+            } else { hit = b.touches(l.mid, r, 0.0) }
+        }
+        if hit {
+            let q = b.sees(l.mid)
+            if quick < 0.35 {
+                if b.pushes(l.mid, r) is .Some(out) && l.kind != .Fence { l.mid = l.mid.plus(out.times(0.5)) }
+            } else {
+                let light: f32 = match l.kind { .Cabin => 0.75, .Fence => 0.7, .Apple => 0.6, .Bin => 0.9, _ => 1.0 }
+                let side = kit.vec3((q.x / b.half).clamp(-1.0, 1.0) * (1.0 + 0.30 * quick) + dice.range_f32(-0.5, 0.5), 0.0, 0.0).turned(b.yaw)
+                let up = (1.6 + 0.55 * quick) * light * dice.range_f32(0.8, 1.2)
+                let first = !l.moved
+                l.thrown(b.moves().times(1.0 + 0.35 * light).plus(side).plus(kit.UP.times(if l.kind == .Apple { 1.0 } else { up })), kit.UP.cross(b.moves().unit_or(kit.AHEAD)).times(-(1.2 + 0.75 * quick) * light).plus(kit.vec3(0.0, dice.range_f32(-3.0, 3.0), 0.0)))
+                if l.kind == .Cabin { l.vel.y = 5.0 + 0.45 * quick ; l.spin = l.spin.times(0.5) }
+                let at: Option<kit.Vec3> = .Some(l.mid)
+                match l.kind {
+                    .Cone => s.play(.Own(BOING), kit.How { loud: 0.55, pitch: 1.3 + 0.4 * dice.unit_f32(), at, reach: 60.0 })
+                    .Gnome => s.play(.Own(WHEE), kit.How { loud: 0.7, pitch: 1.0 + 0.4 * dice.unit_f32(), at, reach: 60.0 })
+                    .Churn => s.play(.Own(CLANK + 1), kit.How { loud: 0.8, pitch: 1.5, at, reach: 60.0 })
+                    .Bin => s.play(.Own(CRASH), kit.How { loud: 0.45, pitch: 1.4, at, reach: 60.0 })
+                    .Apple => {}
+                    .Duck => s.play(.Own(QUACK), kit.How { loud: 0.6, pitch: 1.5 + 0.6 * dice.unit_f32(), at, reach: 60.0 })
+                    .Rock => s.play(.Own(CLANK), kit.How { loud: 0.4, pitch: 0.8, at, reach: 60.0 })
+                    .Pumpkin => s.play(.Own(SPLAT), kit.How { loud: 0.6, pitch: 1.1, at, reach: 60.0 })
+                    _ => s.play(.Own(PLANK), kit.How { loud: 0.8, pitch: if l.kind == .Cabin { 0.7 } else { 0.9 + 0.3 * dice.unit_f32() }, at, reach: 60.0 })
+                }
+                // a wheel goes over a pumpkin
+                if l.kind == .Pumpkin && quick > 2.5 && l.vel.length() > 0.0 {
+                    for _ in 0..16u32 { w.throws(l.mid, kit.vec3(dice.range_f32(-3.0, 3.0), dice.range_f32(1.5, 4.5), dice.range_f32(-3.0, 3.0)), dice.range_f32(0.04, 0.11), kit.rgb(0xF08A28)) }
+                    l.mid.y = -50.0
+                    l.was = l.mid
+                    l.flies = false
+                }
+                if first && !(l.kind == .Apple || l.kind == .Duck || l.kind == .Rock || l.kind == .Pumpkin || l.kind == .Bale) {
+                    w.count += 1
+                    w.bang = (l.mid, 0.6)
+                    if l.kind == .Cabin { w.opened = .Some(l.mid) }
+                }
+            }
+            w.things[k] = l
+        }
+        let came = w.things[k].step()
+        if came > 2.0 && w.things[k].since < 200 {
+            match l.kind { .Cone => s.play(.Own(BOING), kit.How { loud: 0.3, pitch: 1.7, at: .Some(l.mid), reach: 40.0 }), .Churn => s.play(.Own(CLANK), kit.How { loud: 0.4, pitch: 1.7, at: .Some(l.mid), reach: 50.0 }), .Apple => {}, .Rock => {}, .Pumpkin => {}, .Duck => s.play(.Own(QUACK), kit.How { loud: 0.25, pitch: 2.0, at: .Some(l.mid), reach: 40.0 }), _ => s.play(.Own(PLANK), kit.How { loud: 0.35, pitch: 0.8, at: .Some(l.mid), reach: 50.0 }) }
+        }
+    }
+    for k in 0..PIES.len() {
+        if w.pies[k] != 0 || quick < 0.3 { continue }
+        let at = kit.vec3(PIES[k].0, 0.0, PIES[k].1)
+        if !b.touches(at, 0.1, 0.0) { continue }
+        w.pies[k] = w.clock
+        at.y = height(at.x, at.z)
+        s.play(.Own(RASP + (k.to_u32() % 3)), kit.How { loud: 1.0 })
+        s.play(.Own(SPLAT + 1), kit.How { loud: 0.8, pitch: 0.75 })
+        for _ in 0..34u32 { w.throws(at.plus(kit.UP.times(0.1)), kit.vec3(dice.range_f32(-4.0, 4.0), dice.range_f32(2.0, 6.5), dice.range_f32(-4.0, 4.0)).plus(b.moves().times(0.3)), dice.range_f32(0.03, 0.10), DUNG) }
+        w.smears_glass(mut dice, 15.0, DUNG)
+        w.smears_glass(mut dice, 9.0, DUNG)
+    }
+    // the clods: a stone's way through the air, and flat where they land
+    let k: u64 = 0
+    while k < w.clods.len() {
+        let c = w.clods[k]
+        c.was = c.at
+        // soap bubbles hang in the air, and burst
+        if c.color.g == 255 { c.vel = c.vel.times(0.975).minus(kit.UP.times(1.1 * kit.STEP)) ; if (k + w.clock.to_u64()) % 197 == 0 { c.at.y = -99.0 } } else { c.vel = c.vel.times(0.992).minus(kit.UP.times(9.8 * kit.STEP)) }
+        c.at = c.at.plus(c.vel.times(kit.STEP))
+        let floor = height(c.at.x, c.at.z)
+        w.clods[k] = c
+        if c.at.y > floor { k += 1 ; continue }
+        if c.size > 0.045 && c.color.b < 100 { w.marks_at(Mark { at: kit.vec3(c.at.x, floor + 0.012, c.at.z), size: c.size * 2.4, long: 1.0 + c.vel.level().length() * 0.13, yaw: kit.yaw_of(c.vel), color: c.color }) }
+        w.clods[k] = w.clods[w.clods.len() - 1]
+        let _ = w.clods.pop() ?? c
+    }
+}
+/// Whether water comes down there now.
+pub fn Wreck.wets(w: Wreck, at: kit.Vec3, wide: f32, high: f32) -> bool {
+    for c in w.clods { let (dx, dz) = (c.at.x - at.x, c.at.z - at.z) ; if c.color.b > 200 && dx * dx + dz * dz < wide * wide && c.at.y < at.y + high { return true } }
+    false
+}
+/// How many clods fly through somebody who stands there, and they stay on them.
+pub fn Wreck.hits(mut w: Wreck, at: kit.Vec3, wide: f32, high: f32) -> u32 {
+    let many: u32 = 0
+    for k in 0..w.clods.len() {
+        let c = w.clods[k]
+        let (dx, dz) = (c.at.x - at.x, c.at.z - at.z)
+        if dx * dx + dz * dz < wide * wide && c.at.y > at.y && c.at.y < at.y + high && c.size > 0.0 { many += 1 ; w.clods[k].size = 0.0 ; w.hit_by = c.color }
+    }
+    many
+}
+
+const SMEAR_SHAPES: [str; 4] = ["M48 12 C58 4 72 12 70 24 C84 20 96 32 86 44 C98 54 88 72 74 68 C76 84 60 94 50 82 C40 96 20 88 26 72 C10 74 2 56 16 48 C4 36 18 20 32 28 C32 18 40 12 48 12 Z",
+    "M50 18 C66 10 80 22 76 36 C92 38 94 58 78 60 C82 76 64 86 54 74 L52 96 L47 96 L46 74 C34 86 16 74 24 60 C8 56 12 36 28 38 C24 22 38 14 50 18 Z",
+    "M42 22 C54 8 74 18 70 34 C88 32 92 52 76 56 C78 70 66 78 58 70 L60 92 L55 98 L51 72 C42 82 24 78 28 64 C12 62 10 44 26 42 C22 28 32 20 42 22 Z M84 70 A6 6 0 1 1 83.9 70 Z",
+    "M50 26 C60 14 78 24 72 38 C86 42 84 60 70 58 C70 72 54 78 48 66 C38 76 22 68 30 56 C16 52 20 36 34 40 C32 28 42 22 50 26 Z M20 20 A7 7 0 1 1 19.9 20 Z M82 78 A5 5 0 1 1 81.9 78 Z"]
+
+pub fn Wreck.draw(w: Wreck, mut p: kit.Picture) {
+    let k = p.between
+    for l in w.things {
+        let (at, turn) = l.foot(k)
+        if !world_seen(p.camera, at, 1.6, if l.kind == .Apple { 40.0 } else { 130.0 }) { continue }
+        if l.kind == .Apple { p.add(kit.Thing { shape: .Ball, at: l.was.mix(l.mid, k), size: kit.vec3(0.13, 0.12, 0.13), turn, color: l.color, rough: 0.35 }) ; continue }
+        if l.kind == .Rock || l.kind == .Pumpkin { piece_draw(mut p, if l.kind == .Rock { .Stones } else { .Pumpkins }, l.was.mix(l.mid, k), turn, 1.0, (l.color.g.to_f32() / 255.0)) ; continue }
+        if l.kind == .Bale { p.add(kit.Thing { shape: .Model(F_BALE), at: l.was.mix(l.mid, k), turn }) ; continue }
+        let (file, _, _, _) = junk_of(l.kind)
+        p.add(kit.Thing { shape: .Model(file), at, turn, color: l.color })
+        if l.kind == .Gnome { p.add(kit.Thing { shape: .Model(F_GNOME_HEAD), at: at.plus(turn.apply(kit.vec3(0.0, 0.33, 0.0))), turn: kit.turn_about(kit.UP, glide(l.looks_was, l.looks, k)).then(turn) }) }
+    }
+    for n in 0..PIES.len() {
+        let at = kit.vec3(PIES[n].0, height(PIES[n].0, PIES[n].1), PIES[n].1)
+        if !world_seen(p.camera, at, 0.5, 60.0) { continue }
+        p.add(kit.Thing { shape: .Model(F_PIE), at, turn: kit.turn_about(kit.UP, n.to_f32()), size: if w.pies[n] != 0 { kit.vec3(1.9, 0.12, 1.9) } else { kit.vec3(1.5, 1.3, 1.5) }, rough: 0.4 })
+    }
+    for m in w.marks { if world_seen(p.camera, m.at, 0.3, 45.0) { p.add(kit.Thing { shape: .Ball, at: m.at, turn: kit.turn_about(kit.UP, m.yaw), size: kit.vec3(m.size, 0.03, m.size * m.long), color: m.color, rough: 0.35, casts: false }) } }
+    for c in w.clods {
+        if c.size <= 0.0 { continue }
+        let at = c.was.mix(c.at, k)
+        if !world_seen(p.camera, at, 0.3, 70.0) { continue }
+        // drawn out along its way, as wet things are
+        let quick = c.vel.length()
+        let thin = 1.0 / (1.0 + quick * 0.05)
+        p.add(kit.Thing { shape: .Ball, at, turn: kit.turn_from_to(kit.UP, c.vel.times(1.0 / quick.max(0.01))), size: kit.vec3(c.size * 2.0 * thin, c.size * 2.0 * (1.0 + quick * 0.09), c.size * 2.0 * thin), color: c.color, rough: if c.color.b > 200 { 0.08 } else { 0.40 }, casts: c.size > 0.06 })
+    }
+}
+/// Over everything else: what stuck to the glass, and runs down.
+pub fn Wreck.draw_glass(w: Wreck, mut p: kit.Picture) {
+    for m in w.smears {
+        let age = (w.clock - m.since).to_f32() * kit.STEP
+        if age > 4.0 { continue }
+        let lands = (age * 9.0).min(1.0)
+        let slides = (age - 0.4).max(0.0)
+        let size = m.size * (0.45 + 0.55 * lands)
+        p.words.icon(.Middle, m.x, m.y - slides * slides * 1.6, size, m.color.faded(((4.0 - age) / 1.4).clamp(0.0, 1.0) * 0.94), SMEAR_SHAPES[m.shape.to_u64()])
+        p.words.icon(.Middle, m.x - size * 0.10, m.y - slides * slides * 1.6 + size * 0.12, size * 0.30, WHITE.faded(((4.0 - age) / 1.4).clamp(0.0, 1.0) * 0.14), "M50 20 A30 30 0 1 1 49.9 20 Z")
+    }
+}

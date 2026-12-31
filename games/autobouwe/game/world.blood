@@ -295,6 +295,8 @@ const WORLD_FAR_LAND: u32 = 180
 const WORLD_ONE: u32 = 181
 const WORLD_TWO: u32 = 182
 const WORLD_NOTE: u32 = 183
+const WORLD_STONE: u32 = 184
+const WORLD_HEAP: u32 = 185
 
 struct WorldSet { all: Vec<kit.Mesh>, at: u64 }
 fn world_piece(x: f32, z: f32) -> u64 { ((z + 180.0) / 90.0).floor().clamp(0.0, 3.0).to_u64() * 4 + ((x + 180.0) / 90.0).floor().clamp(0.0, 3.0).to_u64() }
@@ -1385,6 +1387,14 @@ pub fn world_meshes() -> Vec<kit.Mesh> {
     all.push(world_coin(gold, silver))
     all.push(world_coin(silver, gold))
     all.push(world_note())
+    // a stone, and a heap of something loose: both one metre across, the heap with its foot at 0
+    let white = kit.vec3(1.0, 1.0, 1.0)
+    let stone = kit.Mesh.new()
+    world_lump(mut stone, kit.vec3(0.0, 0.0, 0.0), kit.vec3(1.0, 1.0, 1.0), 7, 0.16, white.times(0.7), white)
+    all.push(stone)
+    let heap = kit.Mesh.new()
+    world_lump(mut heap, kit.vec3(0.0, 0.0, 0.0), kit.vec3(1.0, 1.0, 1.0), 18, 0.07, white.times(0.75), white)
+    all.push(heap)
     all
 }
 
@@ -1415,7 +1425,7 @@ fn world_seen(c: kit.Camera, at: kit.Vec3, wide: f32, most: f32) -> bool {
 }
 /// The whole world as it is seen from `p.camera`, which has to be set before. `first`: the number of `world_meshes()[0]` among the game's
 /// own shapes. What is far away or behind the camera is left out.
-pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32) {
+pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32, w: Wreck) {
     let c = p.camera
     for piece in 0..16u64 {
         let at = kit.vec3((piece % 4).to_f32() * 90.0 - 135.0, 3.0, (piece / 4).to_f32() * 90.0 - 135.0)
@@ -1440,18 +1450,25 @@ pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32) {
         let kind = match t.2 { 0 => 0u32, 3 => 0, 1 => 1, _ => 2 }
         let shape = first + WORLD_TREE + kind * 6
         let turn = kit.turn_about(kit.UP, n.to_f32() * 2.4)
+        // one that was hit leans about its foot, or lies there
+        if w.fallen[n] > 0 {
+            let f = w.felled[w.fallen[n].to_u64() - 1]
+            let lean = glide(f.was, f.lean, p.between)
+            turn = turn.then(kit.turn_from_to(kit.UP, kit.UP.times(lean.cos()).plus(kit.way_of(f.way, 0.0).times(lean.sin()))))
+            at.y += 0.12 * lean
+        } else if w.shaken.1 > 0 && w.shaken.0 == n.to_u32() { turn = turn.then(kit.turn_about(kit.RIGHT, springs(w.since_shaken()) * 0.05)) }
         let size = kit.vec3(size, size * (0.92 + 0.16 * world_chance(t.0, t.1)), size)
         let tone = kit.rgb(0xFFFFFF).mix(kit.rgb(0xD8D0A0), world_chance(t.1, t.0))
         let far = (dx * dx + dz * dz).sqrt()
-        let leaves = kit.Thing { shape: .Own(shape + 1), at, turn, size, color: tone, stuff: .Leaves, thin: true, casts: false, rough: 0.75 }
+        let leaves = kit.Thing { shape: .Own(shape + 1), at, turn, size, opens: far < 26.0, color: tone, stuff: .Leaves, thin: true, casts: false, rough: 0.75 }
         if far < 34.0 {
-            p.add(kit.Thing { shape: .Own(shape), at, turn, size, stuff: .Wood, rough: 0.9 })
-            p.add(kit.Thing { shape: .Own(shape + 2), at, turn, size, color: if kind == 2 { kit.rgb(0x35502F) } else if kind == 1 { kit.rgb(0x5B7A38) } else { kit.rgb(0x466A2E) }, stuff: .Leaves, rough: 0.9 })
+            p.add(kit.Thing { shape: .Own(shape), at, turn, size, opens: far < 26.0, stuff: .Wood, rough: 0.9 })
+            p.add(kit.Thing { shape: .Own(shape + 2), at, turn, size, opens: far < 26.0, color: if kind == 2 { kit.rgb(0x35502F) } else if kind == 1 { kit.rgb(0x5B7A38) } else { kit.rgb(0x466A2E) }, stuff: .Leaves, rough: 0.9 })
             p.add(leaves)
         } else if far < 85.0 && kind != 2 {
-            p.add(kit.Thing { shape: .Own(shape + 4), at, turn, size, color: tone, stuff: .Leaves, rough: 0.85 })
+            p.add(kit.Thing { shape: .Own(shape + 4), at, turn, size, opens: far < 26.0, color: tone, stuff: .Leaves, rough: 0.85 })
             p.add(kit.Thing { shape: .Own(shape + 3), ..leaves })
-        } else { p.add(kit.Thing { shape: .Own(shape + 5), at, turn, size, color: tone, stuff: .Leaves, rough: 0.85, casts: far < 110.0 }) }
+        } else { p.add(kit.Thing { shape: .Own(shape + 5), at, turn, size, opens: far < 26.0, color: tone, stuff: .Leaves, rough: 0.85, casts: far < 110.0 }) }
     }
     // trees on the bank behind the edge
     for k in 0..148u32 {
@@ -1467,9 +1484,10 @@ pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32) {
         let near = (at.x - c.at.x) * (at.x - c.at.x) + (at.z - c.at.z) * (at.z - c.at.z) < 60.0 * 60.0
         if near && kind < 2 { p.add(kit.Thing { shape: .Own(shape + 4), ..tree }) ; p.add(kit.Thing { shape: .Own(shape + 3), thin: true, ..tree }) } else { p.add(tree) }
     }
-    for (x, z, yaw, color) in WORLD_CARS {
+    for n in 0..WORLD_CARS.len() {
+        let (x, z, yaw, color) = WORLD_CARS[n]
         let at = kit.vec3(x, height(x, z) * 0.5, z)
-        if world_seen(c, at, 3.0, 260.0) { p.add(kit.Thing { shape: .Own(first + WORLD_CAR), at, turn: kit.turn_about(kit.UP, yaw), color: kit.rgb(color), rough: 0.22 }) }
+        if world_seen(c, at, 3.0, 260.0) { p.add(kit.Thing { shape: .Own(first + WORLD_CAR), at, turn: kit.turn_about(kit.UP, yaw), size: if w.flat[n] { kit.vec3(1.22, 0.26, 1.10) } else { kit.vec3(1.0, 1.0, 1.0) }, color: kit.rgb(color), rough: 0.22 }) }
     }
     // long grass near the camera
     let (gx, gz) = ((c.at.x / 4.0).floor(), (c.at.z / 4.0).floor())

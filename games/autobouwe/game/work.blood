@@ -1,0 +1,577 @@
+/// What one can really do outside, one button for each vehicle: fetch and tip a load, plough, spray manure, mow, scoop, dig, put out a
+/// fire, leap. Where it is wanted it earns euros. Everywhere else it can be done as well, and then it goes wrong.
+namespace game
+
+@derive(Copy, Eq)
+pub enum Cargo { Nothing, Sand, Stones, Pumpkins, Ducks, Grain, Bales }
+fn cargo_of(k: u32) -> Cargo { match k { 1 => .Sand, 2 => .Stones, 3 => .Pumpkins, 4 => .Ducks, 5 => .Grain, 6 => .Bales, _ => .Nothing } }
+fn Cargo.number(c: Cargo) -> u32 { match c { .Nothing => 0, .Sand => 1, .Stones => 2, .Pumpkins => 3, .Ducks => 4, .Grain => 5, .Bales => 6 } }
+fn cargo_name(c: Cargo) -> str { match c { .Sand => "zand", .Stones => "stenen", .Pumpkins => "pompoenen", .Ducks => "badeendjes", .Grain => "graan", .Bales => "balen", _ => "" } }
+fn cargo_color(c: Cargo) -> kit.Color { match c { .Sand => kit.rgb(0xD9BE84), .Stones => kit.rgb(0x9A968C), .Pumpkins => kit.rgb(0xE8761E), .Ducks => kit.rgb(0xFFD52E), .Grain => kit.rgb(0xE2B64A), _ => kit.rgb(0xD9BC6E) } }
+
+/// Where there is always more of it: x, z, what, how wide it lies.
+const STORES: [(f32, f32, u32, f32); 9] = [(4.0, -43.5, 1, 3.2), (17.0, -43.5, 2, 3.0), (-33.0, -54.0, 3, 2.6), (133.0, 5.0, 4, 2.4), (141.0, 80.0, 1, 6.0), (121.0, 90.0, 2, 4.0), (-46.0, 94.0, 6, 0.0), (9.0, 42.0, 6, 0.0), (16.0, 76.0, 6, 0.0)]
+/// Where it is wanted: x, z, what, euros, and what the place is called.
+const WANTED: [(f32, f32, u32, u32); 9] = [(104.0, 5.0, 1, 6), (24.0, -23.0, 2, 4), (62.0, -43.0, 3, 6), (-105.0, -44.0, 4, 6), (-77.0, 11.0, 5, 5), (-75.0, -10.0, 6, 5), (118.0, 66.0, 2, 6), (-21.0, -20.0, 1, 3), (-77.0, -14.0, 3, 5)]
+fn wanted_name(n: u64) -> str { match n { 0 => "de zandbak", 1 => "de weg", 2 => "de markt", 3 => "de beek", 4 => "de silo", 5 => "de boer", 6 => "de bouw", 7 => "de weide", _ => "de boerderij" } }
+const NEAR_WANTED: f32 = 7.5
+/// Things that burn, until somebody comes with water.
+const FIRES: [(f32, f32); 4] = [(-40.0, -47.0), (58.0, -92.0), (-26.0, 28.0), (92.0, 24.0)]
+
+@derive(Copy)
+pub struct Heap { pub at: kit.Vec3, pub what: Cargo, pub much: f32, yaw: f32 }
+@derive(Copy)
+struct Strip { at: kit.Vec3, yaw: f32, wide: f32, color: kit.Color, high: f32 }
+@derive(Copy)
+struct Hole { at: kit.Vec3, since: u32, find: u32 }
+@derive(Copy, Eq)
+pub enum Does_ { Idle, Loads, Tips }
+/// What the button does now.
+@derive(Copy, Eq)
+pub enum Job { Hoot, Load, Tip, Plough, Spray, Mow, Pour, Dig, Leap, Water, Till }
+
+pub struct Work {
+    pub cargo: Cargo, pub much: f32
+    does: Does_, since: u32, from: kit.Vec3
+    pub on: bool
+    pub heaps: Vec<Heap>
+    strips: Vec<Strip>, next_strip: u64, last_strip: kit.Vec3
+    holes: Vec<Hole>
+    /// Each two metres of land, whether the work there is done.
+    done: Vec<bool>, fresh: u32
+    pub fires: [f32; 4]
+    clock: u32
+    line: str, line_at: u32, good: bool
+    /// How high it leaps, and how fast.
+    pub hop: f32, hop_was: f32, up: f32
+    pub earned: u32, pub oops: u32
+    /// Spilled where one meant to: which place, for the swimming ducks.
+    pub alarm: (kit.Vec3, u32)
+    chime: u32
+    /// How far the eye has gone round to see the work: how far round, and whether it is far.
+    round: f32, round_was: f32
+}
+pub fn work_new(r: Ride) -> Work {
+    let load = cargo_of(r.has(.Load))
+    let heaps: Vec<Heap> = []
+    for s in STORES { if s.3 > 0.0 && s.3 < 4.0 { heaps.push(Heap { at: kit.vec3(s.0, height(s.0, s.1), s.1), what: cargo_of(s.2), much: 1.6, yaw: s.0 }) } }
+    Work { cargo: load, much: if load == .Nothing { 0.0 } else { 1.0 }, does: .Idle, since: 0, from: kit.Vec3 {}, on: false, heaps, strips: [], next_strip: 0, last_strip: kit.Vec3 {}, holes: [], done: [false for _ in 0..28900], fresh: 0, fires: [1.0, 1.0, 1.0, 1.0], clock: 0, line: "", line_at: 0, good: true, hop: 0.0, hop_was: 0.0, up: 0.0, earned: 0, oops: 0, alarm: (kit.Vec3 {}, 0), chime: 0, round: 0.0, round_was: 0.0 }
+}
+const OWN_HEAPS: u64 = 4
+fn Work.tells(mut k: Work, line: str, good: bool) { k.line = line.clone() ; k.line_at = k.clock ; k.good = good ; if !good { k.oops += 1 } }
+
+/// Whether it can carry something, and what: 1 loose things, 2 bales, 0 nothing.
+fn carries(r: Ride) -> u32 {
+    match r.car { 0 => match r.has(.Rear) { 1 => 1, 4 => 2, 0 => if r.has(.Front) == 1 { 1 } else if r.has(.Front) == 2 { 2 } else { 0 }, _ => 0 }, 1 => 1, 3 => 1, 5 => if r.has(.Front) == 1 && r.has(.Rear) == 0 { 1 } else { 0 }, 6 => if r.has(.Rear) == 1 { 1 } else { 0 }, _ => 0 }
+}
+/// Where the load lies in it and how large it is, and where it comes out. As the vehicle has it.
+fn holds_at(r: Ride) -> (kit.Vec3, f32, kit.Vec3) {
+    let tail = kit.turn_about(kit.UP, r.trail)
+    let hook = kit.vec3(0.0, 0.0, 0.8)
+    match r.car {
+        1 => (kit.vec3(0.0, 1.75, -0.7), 1.0, kit.vec3(0.0, 1.0, 2.7)),
+        3 => (kit.vec3(0.0, 0.62, -3.65), 0.50, kit.vec3(0.0, 1.0, -4.7)),
+        5 => (kit.vec3(0.0, 0.45, -2.75), 0.22, kit.vec3(0.0, 0.6, -3.5)),
+        6 => { let pin = kit.vec3(0.0, 0.0, 0.20) ; (pin.plus(tail.apply(kit.vec3(0.0, 0.72, 1.80))), 0.30, pin.plus(tail.apply(kit.vec3(0.0, 0.7, 2.75)))) }
+        _ => if r.has(.Rear) == 0 { (kit.vec3(0.0, 0.75, -4.9), 0.42, kit.vec3(0.0, 1.0, -5.8)) } else { (hook.plus(tail.apply(kit.vec3(0.0, 1.62, 3.2))), 0.85, hook.plus(tail.apply(kit.vec3(0.0, 1.0, 5.9)))) },
+    }
+}
+/// What the button would do here.
+pub fn Work.job(k: Work, r: Ride) -> Job {
+    match r.car {
+        2 => if k.much > 0.15 && !k.on { .Pour } else { .Mow }
+        4 => .Dig
+        7 => .Water
+        8 => .Leap
+        _ => {
+            if carries(r) > 0 && k.cargo != .Nothing { return .Tip }
+            if carries(r) > 0 { return .Load }
+            match r.car { 0 => match r.has(.Rear) { 2 => .Spray, 3 => .Plough, _ => .Hoot }, 5 => match r.has(.Rear) { 1 => .Till, 2 => .Mow, _ => .Hoot }, 6 => .Leap, _ => .Hoot }
+        }
+    }
+}
+fn job_says(j: Job, on: bool) -> (str, str) {
+    match j { .Load => ("Lading", "Laden"), .Tip => ("Lading", "Storten"), .Plough => ("Ploeg", if on { "Stop" } else { "Ploegen" }), .Spray => ("Mest", if on { "Stop" } else { "Spuiten" }), .Mow => ("Maaier", if on { "Stop" } else { "Maaien" }), .Pour => ("Graan", "Lossen"),
+        .Dig => ("Bak", "Graven"), .Leap => ("Hup", "Springen"), .Water => ("Water", if on { "Stop" } else { "Blussen" }), .Till => ("Frees", if on { "Stop" } else { "Frezen" }), _ => ("Toeter", "Toeteren") }
+}
+
+/// The eye goes round to the side of the work, for what hangs behind or digs before is not seen from behind.
+pub fn Work.camera(k: Work, c: kit.Camera, r: Ride, o: Place, between: f32) -> kit.Camera {
+    let u = glide(k.round_was, k.round, between)
+    if u < 0.004 { return c }
+    let (front, back) = (ahead_of(r), behind_of(r))
+    let to = o.point(kit.vec3(0.0, 1.2, match r.car { 1 => 1.0, 3 => -front * 0.6, 4 => -front * 0.7, _ => (back - front) * 0.5 + (if back > 3.0 { 1.6f32 } else { 0.0 }) }))
+    let off = c.at.minus(to)
+    let far = off.level().length().max((front + back) * 0.9 + 4.0)
+    let from = to.plus(off.level().unit().turned(-1.15 * u).times(far)).plus(kit.UP.times(off.y + 0.6 * u))
+    from.y = from.y.max(height(from.x, from.z) + 1.4)
+    kit.camera(from, c.at.plus(c.ahead.times(off.length())).mix(to, u.min(1.0)), 52.0)
+}
+/// The nearest place that has what it can carry, or wants what it has.
+fn Work.goal(k: Work, w: Wreck, r: Ride, at: kit.Vec3) -> Option<(kit.Vec3, str)> {
+    let best: f32 = 1.0e9
+    let out: Option<(kit.Vec3, str)> = .None
+    if r.car == 7 {
+        for n in 0..4u64 { if k.fires[n] > 0.0 { let p = kit.vec3(FIRES[n].0, 0.0, FIRES[n].1) ; let d = p.minus(at).level().length() ; if d < best { best = d ; out = .Some((p, "Brand")) } } }
+        return out
+    }
+    if r.car == MONSTER {
+        for n in 0..WORLD_CARS.len() { if !w.flat[n] { let p = kit.vec3(WORLD_CARS[n].0, 0.0, WORLD_CARS[n].1) ; let d = p.minus(at).level().length() ; if d < best { best = d ; out = .Some((p, "auto pletten")) } } }
+        return out
+    }
+    if k.cargo != .Nothing && k.much > 0.0 && (carries(r) > 0 || r.car == COMBINE) {
+        if r.car == COMBINE && k.much < 0.5 { return .None }
+        for n in 0..WANTED.len() { let w = WANTED[n] ; if cargo_of(w.2) != k.cargo { continue } ; let p = kit.vec3(w.0, 0.0, w.1) ; let d = p.minus(at).level().length() ; if d < best { best = d ; out = .Some((p, "naar ${wanted_name(n)}")) } }
+        return out
+    }
+    let can = carries(r)
+    if can > 0 { for s in STORES { if (s.2 == 6) != (can == 2) { continue } ; let p = kit.vec3(s.0, 0.0, s.1) ; let d = p.minus(at).level().length() ; if d < best { best = d ; out = .Some((p, "${cargo_name(cargo_of(s.2))} halen")) } } }
+    out
+}
+fn Work.wanted_here(k: Work, at: kit.Vec3) -> Option<u64> {
+    for n in 0..WANTED.len() { if cargo_of(WANTED[n].2) == k.cargo && kit.vec3(WANTED[n].0, 0.0, WANTED[n].1).minus(at).level().length() < NEAR_WANTED { return .Some(n) } }
+    .None
+}
+/// What lies within reach to be loaded: which kind, and from where. Heaps that somebody tipped can be taken away again.
+fn Work.store_here(k: Work, b: Bully, r: Ride) -> Option<(Cargo, kit.Vec3, Option<u64>)> {
+    let can = carries(r)
+    if can == 1 { for n in 0..k.heaps.len() { let h = k.heaps[n] ; if b.touches(h.at, 4.5, 0.0) { return .Some((h.what, h.at, if n < OWN_HEAPS { .None } else { .Some(n) })) } } }
+    for s in STORES { if (s.2 == 6) != (can == 2) || (s.3 > 0.0 && s.3 < 4.0) { continue } ; let p = kit.vec3(s.0, height(s.0, s.1), s.1) ; if b.touches(p, s.3 + 6.0, 0.0) { return .Some((cargo_of(s.2), p, .None)) } }
+    if can == 2 { for s in WORLD_BALES { let p = kit.vec3(s.0, height(s.0, s.1), s.1) ; if b.touches(p, 5.0, 0.0) { return .Some((Cargo.Bales, p, .None)) } } }
+    .None
+}
+
+fn piece_of(c: Cargo) -> Option<Junk> { match c { .Stones => .Some(Junk.Rock), .Pumpkins => .Some(Junk.Pumpkin), .Ducks => .Some(Junk.Duck), .Bales => .Some(Junk.Bale), _ => .None } }
+/// A piece of the load flies out.
+fn drops(mut w: Wreck, c: Cargo, at: kit.Vec3, vel: kit.Vec3, mut dice: std.rand.Rng) {
+    if piece_of(c) is .Some(kind) {
+        if w.things.len() > 240 { return }
+        let l = loose(kind, at.x, at.z, dice.range_f32(0.0, 6.0), 0xFFFFFF)
+        l.mid = at
+        l.was = at
+        l.color = if kind == .Rock { kit.rgb(0x8E8A80).mix(kit.rgb(0xB8B2A4), dice.unit_f32()) } else if kind == .Pumpkin { kit.rgb(0xE8761E).mix(kit.rgb(0xD95A12), dice.unit_f32()) } else if kind == .Duck { kit.rgb(0xFFD52E) } else { WHITEST }
+        l.thrown(vel, kit.vec3(dice.range_f32(-5.0, 5.0), dice.range_f32(-2.0, 2.0), dice.range_f32(-5.0, 5.0)))
+        w.things.push(l)
+    } else { for _ in 0..4u32 { w.throws(at.plus(kit.vec3(dice.range_f32(-0.7, 0.7), dice.range_f32(-0.1, 0.1), dice.range_f32(-0.4, 0.4))), vel.plus(kit.vec3(dice.range_f32(-0.6, 0.6), 0.0, dice.range_f32(-0.6, 0.6))), dice.range_f32(0.04, 0.10), cargo_color(c)) } }
+}
+fn Work.heaps_up(mut k: Work, at: kit.Vec3, what: Cargo, much: f32) {
+    if what == .Pumpkins || what == .Ducks || what == .Bales || what == .Nothing { return }
+    for n in OWN_HEAPS..k.heaps.len() { if k.heaps[n].what == what && k.heaps[n].at.minus(at).level().length() < 2.2 { k.heaps[n].much = (k.heaps[n].much + much).min(1.8) ; return } }
+    if k.heaps.len() >= OWN_HEAPS + 10 { let _ = k.heaps.remove(OWN_HEAPS) ?? k.heaps[0] }
+    k.heaps.push(Heap { at: kit.vec3(at.x, height(at.x, at.z), at.z), what, much: much.max(0.16), yaw: at.x + at.z })
+}
+fn Work.strips_at(mut k: Work, s: Strip) { if k.strips.len() < 420 { k.strips.push(s) } else { k.strips[k.next_strip % 420] = s } ; k.next_strip += 1 }
+/// Counts the land that was worked for the first time, on a line across.
+fn Work.covers(mut k: Work, at: kit.Vec3) -> bool {
+    let (i, j) = (((at.x + 170.0) * 0.5).floor().clamp(0.0, 169.0).to_u64(), ((at.z + 170.0) * 0.5).floor().clamp(0.0, 169.0).to_u64())
+    if k.done[j * 170 + i] { return false }
+    k.done[j * 170 + i] = true
+    true
+}
+
+/// One step of the work. `press`: the button went down. Says how many euros it brought, and how much of its speed the vehicle keeps.
+pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut v: Village, mut t: Traffic, mut walls: Vec<Wall>, grip: f32, steer: f32, bump: f32, mut s: kit.Sound) -> (u32, f32) {
+    k.clock += 1
+    k.since += 1
+    k.round_was = k.round
+    k.round = glide(k.round, if k.does != .Idle { 1.0 } else if k.on && b.car != COMBINE { 0.55 } else { 0.0 }, 0.045)
+    let dice = kit.dice(k.clock.to_u64(), "work")
+    let euros: u32 = 0
+    let keeps: f32 = 1.0
+    let o = Place { at: b.at, turn: kit.turn_about(kit.UP, b.yaw) }
+    let quick = b.speed.abs()
+    let on_ = ground(b.at.x, b.at.z)
+    let job = k.job(r)
+    let (hold, size, exit) = holds_at(r)
+
+    if press { match job {
+        .Load => if k.does == .Idle {
+            if k.store_here(b, r) is .Some(it) {
+                k.does = .Loads ; k.since = 0 ; k.cargo = it.0 ; k.much = 0.0 ; k.from = it.1
+                if it.2 is .Some(n) { k.heaps[n].much -= 0.8 * size.max(0.4) ; if k.heaps[n].much < 0.25 { let _ = k.heaps.remove(n) ?? k.heaps[0] } }
+            } else { k.tells("Hier ligt niets. Volg de pijl!", true) ; s.play(.Own(WRONG_ANSWER), kit.How { loud: 0.4 }) }
+        }
+        .Tip => if k.does == .Idle { k.does = .Tips ; k.since = 0 ; s.play(.Own(HISS), kit.How { loud: 0.5 }) }
+        .Pour => if k.does == .Idle { k.does = .Tips ; k.since = 0 }
+        .Dig => if k.does == .Idle { k.does = .Tips ; k.since = 0 }
+        .Leap => if k.hop <= 0.0 { k.up = if b.car == LITTLE { 4.6 } else { 7.4 } ; k.hop = 0.01 ; s.play(.Own(BOING), kit.How { loud: 0.9, pitch: if b.car == LITTLE { 1.4 } else { 0.7 } }) ; if b.car == LITTLE { s.play(.Own(WHEE), kit.How { loud: 0.6 }) } }
+        .Hoot => {}
+        _ => { k.on = !k.on ; k.last_strip = b.at ; s.play(.Own(if k.on { CLANK } else { HISS }), kit.How { loud: 0.6 }) }
+    } }
+
+    // ---- loading: it flies in by itself
+    if k.does == .Loads {
+        if k.since % 5 == 0 {
+            let to = o.point(hold)
+            let from = k.from.plus(kit.UP.times(0.9))
+            let vel = to.minus(from).times(1.0 / 0.9).plus(kit.UP.times(4.4))
+            for _ in 0..3u32 { w.throws(from.plus(kit.vec3(dice.range_f32(-0.8, 0.8), 0.0, dice.range_f32(-0.8, 0.8))), vel, dice.range_f32(0.07, 0.16), cargo_color(k.cargo)) }
+            s.play(.Own(match k.cargo { .Stones => CLANK, .Ducks => QUACK, .Sand => PLOP, _ => PLANK }), kit.How { loud: 0.4, pitch: 1.0 + 0.5 * dice.unit_f32() })
+        }
+        k.much = (k.since.to_f32() / 80.0).min(1.0)
+        if k.since >= 80 { k.does = .Idle ; k.tells("Vol met ${cargo_name(k.cargo)}!", true) ; s.play(.Own(PRESS), kit.How { loud: 0.8 }) }
+        else if b.at.minus(k.from).level().length() > 16.0 { k.does = .Idle }
+    }
+
+    // ---- tipping and pouring
+    let pours = b.car == COMBINE
+    if k.does == .Tips && b.car != DIGGER {
+        let wait = if b.car == TRUCK || pours { 45u32 } else { 10 }
+        let long = if b.car == TRUCK { 130u32 } else { 80 }
+        let out = if pours { o.point(kit.vec3(-4.6, 2.6, -1.0)) } else { o.point(exit) }
+        let back = o.turn.apply(if pours { kit.vec3(0.0, -1.0, 0.0) } else { kit.vec3(0.0, -0.4, if exit.z > 0.0 { 1.7 } else { -1.5 }) })
+        if k.since > wait && k.much > 0.0 {
+            k.much = (k.much - 1.0 / long.to_f32()).max(0.0)
+            let step: u32 = match piece_of(k.cargo) { .Some(_) => if k.cargo == .Bales { 28 } else if k.cargo == .Stones { 8 } else { 7 }, .None => 2 }
+            if k.since % step == 0 { drops(mut w, k.cargo, out.plus(o.turn.apply(kit.vec3(dice.range_f32(-0.9, 0.9) * size, 0.0, 0.0))), back.plus(b.moves()).plus(kit.UP.times(dice.range_f32(0.0, 1.0))), mut dice) }
+            if k.since % 3 == 0 { k.heaps_up(out.plus(back.times(0.5)), k.cargo, 0.040 * size.max(0.35) * (if pours { 1.2f32 } else { 1.0 })) }
+            if k.since % 7 == 0 { s.play(.Own(match k.cargo { .Stones => CLANK + k.since % 3, .Ducks => QUACK, .Pumpkins => PLOP, .Bales => PLANK, _ => PLOP }), kit.How { loud: 0.55, pitch: if k.cargo == .Ducks { 1.5 + 0.5 * dice.unit_f32() } else { 0.6 + 0.4 * dice.unit_f32() }, at: .Some(out), reach: 60.0 }) }
+            // whoever stands behind it gets it over them
+            for n in 0..v.folk.len() {
+                let f = v.folk[n]
+                if f.at.minus(out).level().length() < 2.0 * size.max(0.6) && f.does != .Leaps {
+                    v.folk[n].mud = 1.0
+                    v.folk[n].dirt = cargo_color(k.cargo)
+                    v.folk[n].leaps(f.at.minus(b.at).level(), 2.6, 3.4)
+                    if !f.who.is_beast() { v.folk[n].says(21, 130) ; f.voice(OOPS, mut s, 1.0) } else { f.cries(mut s, 1.0) }
+                    v.laughs += 1
+                }
+            }
+            if k.much <= 0.0 {
+                if k.wanted_here(out) is .Some(n) {
+                    euros = WANTED[n].3
+                    k.tells(match k.cargo { .Ducks => "De eendjes zwemmen weg! Dank je wel!", _ => "Dank je wel! Precies goed voor ${wanted_name(n)}." }, true)
+                    if k.cargo == .Sand || k.cargo == .Stones { let _ = k.heaps }
+                } else {
+                    let road = ground(out.x, out.z) is .Road
+                    k.tells(match k.cargo { .Ducks => "Oeps! Overal badeendjes!", .Pumpkins => "Oeps! Daar rollen de pompoenen!", .Grain => "Oeps! De kippen vinden het lekker.", .Bales => "Oeps! Dat is geen boerderij.", _ => if road { "Oeps! Nu ligt de weg vol ${cargo_name(k.cargo)}!" } else { "Oeps! Hier hoort geen ${if k.cargo == .Sand { "zand" } else { "steen" }}." } }, false)
+                    s.play(.Own(OOPS2), kit.How { loud: 0.7 })
+                    w.bang = (out, 0.8)
+                }
+                if k.cargo == .Grain { v.food = .Some(out) }
+                k.cargo = .Nothing
+            }
+        }
+        if k.much <= 0.0 && k.since > wait + long + 25 || k.since > 400 { k.does = .Idle }
+    }
+
+    // ---- digging
+    if k.does == .Tips && b.car == DIGGER {
+        let at = o.point(kit.vec3(0.05, 0.0, -4.7))
+        at.y = height(at.x, at.z)
+        s.hold(.Own(PUMP), kit.How { loud: 0.6, fade_out: 0.2 })
+        if k.since > 20 && k.since < 80 && k.since % 4 == 0 { for _ in 0..3u32 { w.throws(at.plus(kit.UP.times(0.1)), kit.vec3(dice.range_f32(-2.5, 2.5), dice.range_f32(2.0, 5.0), dice.range_f32(-2.5, 2.5)), dice.range_f32(0.04, 0.12), PEAT) } ; s.play(.Own(PLOP), kit.How { loud: 0.6, pitch: 0.7 }) }
+        if k.since == 80 {
+            let turn = (k.holes.len().to_u32() + k.clock / 97) % 5
+            let hard = on_ is .Road || ground(at.x, at.z) is .Road
+            let find: u32 = if hard { 4 } else { [0u32, 1, 2, 4, 3][turn.to_u64()] }
+            if k.holes.len() >= 14 { let _ = k.holes.remove(0) ?? k.holes[0] }
+            k.holes.push(Hole { at, since: k.clock, find })
+            k.heaps_up(at.plus(o.turn.apply(kit.vec3(2.0, 0.0, 0.3))), .Sand, 0.42)
+            match find {
+                0 => { euros = 3 ; k.tells("Een schatkist! Drie euro erbij.", true) }
+                1 => { k.tells("Een oude schoen. Bah, die stinkt!", true) ; s.play(.Own(RASP2), kit.How { loud: 0.7 }) }
+                2 => { euros = 2 ; k.tells("Een bot van een dinosaurus!", true) ; s.play(.Own(SHINES), kit.How { loud: 0.6 }) }
+                3 => { k.tells("Alleen maar een regenworm. Hoi, worm!", true) ; s.play(.Own(WHEE), kit.How { loud: 0.5 }) }
+                _ => { k.tells("Oeps! Dat was de waterleiding!", false) ; s.play(.Own(SPLASH), kit.How { loud: 1.0 }) ; w.bang = (at, 0.8) }
+            }
+        }
+        if k.since > 95 { k.does = .Idle }
+    }
+    for n in 0..k.holes.len() {
+        let h = k.holes[n]
+        let age = k.clock - h.since
+        // the fountain washes whoever comes by
+        if h.find == 4 && age < 600 {
+            if age % 2 == 0 { for _ in 0..3u32 { w.throws(h.at.plus(kit.UP.times(0.2)), kit.vec3(dice.range_f32(-1.7, 1.7), dice.range_f32(6.0, 9.5), dice.range_f32(-1.7, 1.7)), dice.range_f32(0.03, 0.08), DROP) } }
+            s.hold(.Own(JET), kit.How { loud: 0.6, pitch: 0.8, at: .Some(h.at), reach: 60.0, fade_out: 0.4 })
+        }
+        // and a wheel in the hole is a jolt
+        if age > 60 && quick > 1.0 && b.touches(h.at, -0.5, 0.0) && k.clock % 26 == 0 && b.car != DIGGER { s.play(.Own(BOING), kit.How { loud: 0.7, pitch: 0.6 }) ; k.up = 1.8 ; k.hop = k.hop.max(0.01) ; keeps = 0.7 }
+    }
+
+    // ---- what works as one drives
+    if k.on && k.does == .Idle {
+        let moved = b.at.minus(k.last_strip).level().length() > 0.8
+        let behind = b.behind
+        let field = on_ is .Field
+        let grass = on_ is .Grass
+        let (at, half, right, color, high): (kit.Vec3, f32, bool, kit.Color, f32) = match job {
+            .Plough => (o.point(kit.vec3(0.6, 0.0, 3.4)), 1.0f32, field, kit.rgb(0x3E2A1A), 0.13f32)
+            .Till => (o.point(kit.vec3(0.0, 0.0, 1.6)), 0.75, field, kit.rgb(0x4E3622), 0.10)
+            .Mow => if b.car == COMBINE { (o.point(kit.vec3(0.0, 0.0, 2.6)), 2.4, field, kit.rgb(0xE3C982), 0.10) } else { (o.point(kit.vec3(0.0, 0.0, 1.6)), 0.7, grass, kit.rgb(0x9CC05A), 0.03) }
+            _ => (o.point(kit.vec3(0.0, 0.0, behind + 3.0)), 2.6, field, kit.rgb(0x4A3820), 0.05)
+        }
+        if job == .Spray {
+            // a wide fan of it, and the wind takes some along
+            let from = o.point(holds_at(r).2).plus(kit.UP.times(0.2))
+            for _ in 0..4u32 { let a = dice.range_f32(-2.1, 2.1) ; w.throws(from, kit.vec3(a.sin(), 0.0, a.cos()).turned(b.yaw).times(dice.range_f32(4.0, 8.5)).plus(kit.UP.times(dice.range_f32(1.8, 4.2))).plus(b.moves().times(0.4)), dice.range_f32(0.035, 0.09), DUNG) }
+            s.hold(.Own(JET), kit.How { loud: 0.5, pitch: 0.7, fade_out: 0.2 })
+            if dice.unit_f32() < 0.006 { let wide = dice.range_f32(6.0, 11.0) ; w.smears_glass(mut dice, wide, DUNG) }
+            if k.clock % 210 == 60 { s.play(.Own(RASP + (k.clock / 210) % 3), kit.How { loud: 0.7 }) }
+        } else if job == .Water {
+            let from = o.point(kit.vec3(-0.45, 3.45, -3.9))
+            let what = r.has(.Jet)
+            for _ in 0..(if what == 2 { 2u32 } else { 4 }) {
+                let size = dice.range_f32(0.05, 0.10) * (match what { 1 => 1.9f32, 2 => dice.range_f32(1.0, 3.0), _ => 1.0 })
+                let color = match what { 1 => kit.rgb(0xFAFCFF), 2 => (match (dice.unit_f32() * 3.0).to_u32() { 0 => kit.rgb(0xF4FFFF), 1 => kit.rgb(0xD8FFFA), _ => kit.rgb(0xFFFFF4) }), _ => DROP }
+                let way = if what == 2 { kit.vec3(dice.range_f32(-5.0, 5.0), dice.range_f32(-1.5, 5.0), dice.range_f32(-24.0, -6.0)) } else { kit.vec3(dice.range_f32(-0.7, 0.7), dice.range_f32(3.0, 4.4), dice.range_f32(-14.5, -12.5)) }
+                w.throws(from, o.turn.apply(way).plus(b.moves()), size, color)
+            }
+            s.hold(.Own(JET), kit.How { loud: 0.7, fade_out: 0.2 })
+        } else {
+            s.hold(.Own(BRUSHES), kit.How { loud: 0.45, pitch: if b.car == COMBINE { 0.6 } else { 0.9 }, fade_in: 0.2, fade_out: 0.2 })
+        }
+        if job != .Water && moved && quick > 0.3 {
+            k.last_strip = b.at
+            if right || (job != .Spray && grass) || (job == .Mow && (field || grass)) {
+                let flat = kit.vec3(at.x, height(at.x, at.z), at.z)
+                if job != .Spray { k.strips_at(Strip { at: flat, yaw: b.yaw, wide: half, color, high }) }
+                for n in 0..3u32 { if k.covers(at.plus(o.turn.apply(kit.vec3((n.to_f32() - 1.0) * half * 0.8, 0.0, 0.0)))) && right { k.fresh += 1 ; if b.car == COMBINE { k.cargo = .Grain ; k.much = (k.much + 0.016).min(1.0) } } }
+                let (many, tint): (u32, kit.Color) = match job { .Mow => (4u32, if b.car == COMBINE { kit.rgb(0xE3C982) } else { kit.rgb(0x7FAE3E) }), _ => (3, PEAT) }
+                for _ in 0..many { w.throws(at.plus(kit.vec3(dice.range_f32(-0.6, 0.6), 0.2, dice.range_f32(-0.6, 0.6))), o.turn.apply(kit.vec3(dice.range_f32(-1.6, 1.6), dice.range_f32(1.0, 3.0), dice.range_f32(0.4, 2.2))), dice.range_f32(0.03, 0.07), tint) }
+                if k.fresh >= 14 { k.fresh -= 14 ; euros = 1 ; }
+                if k.much >= 1.0 && b.car == COMBINE { k.on = false ; k.tells("De tank zit vol graan. Rijd naar de silo!", true) ; s.play(.Own(SHINES), kit.How { loud: 0.7 }) }
+                if !right && k.clock > k.line_at + 420 { k.tells(match job { .Plough => "Oeps! Dat was het gras.", .Till => "Oeps! Je freest het gazon.", _ => "Hier groeit geen graan." }, false) ; w.bang = (at, 0.8) }
+                if job == .Plough || job == .Till { keeps = 0.93 }
+            } else if on_ is .Road && job != .Spray {
+                // iron on tar
+                s.play(.Own(CLANK + k.clock % 3), kit.How { loud: 0.8, pitch: 1.2 })
+                for _ in 0..6u32 { w.throws(at.plus(kit.UP.times(0.05)), kit.vec3(dice.range_f32(-2.0, 2.0), dice.range_f32(1.0, 3.0), dice.range_f32(-2.0, 2.0)), 0.02, SUN) }
+                if k.clock > k.line_at + 420 { k.tells("Au, mijn oren! Zet hem uit op de weg.", false) ; w.bang = (at, 0.9) }
+            } else if job == .Spray && !(on_ is .Grass) && k.clock > k.line_at + 420 { k.tells("Bah! Mest hoort op de akker.", false) ; w.bang = (at, 0.9) }
+        }
+        // a mower and a sheep: that gives a short coat
+        if job == .Mow { for n in 0..v.folk.len() { let f = v.folk[n] ; if f.who == .Sheep && !f.shorn && b.touches(f.at, 1.7, 0.4) {
+            v.folk[n].shorn = true
+            v.laughs += 1
+            for _ in 0..24u32 { w.throws(f.at.plus(kit.UP.times(0.6)), kit.vec3(dice.range_f32(-2.5, 2.5), dice.range_f32(1.0, 4.0), dice.range_f32(-2.5, 2.5)), dice.range_f32(0.06, 0.14), kit.rgb(0xF4F0E4)) }
+            k.tells("Oeps! Dat schaap is geschoren.", false)
+            s.play(.Own(BAA), kit.How { loud: 1.0, pitch: 1.2 })
+        } } }
+    }
+
+    // ---- too fast with a load: it falls off
+    if k.cargo != .Nothing && k.does == .Idle && b.car != COMBINE && k.much > 0.0 {
+        let leans = steer.abs() * quick * quick
+        let shakes = bump > 1.2 || leans > 17.0 || (quick > 5.0 && (on_ is .Field || on_ is .Grass) && dice.unit_f32() < 0.010) || k.hop > 0.3
+        if shakes && k.clock % 9 == 0 {
+            k.much -= 0.09
+            drops(mut w, k.cargo, o.point(hold).plus(kit.UP.times(0.5)), b.moves().times(0.7).plus(kit.vec3(if steer > 0.0 { 2.6 } else { -2.6 }, 2.0, 0.6).turned(b.yaw)), mut dice)
+            s.play(.Own(if k.cargo == .Ducks { QUACK } else { PLANK }), kit.How { loud: 0.7, pitch: 1.3 })
+            if k.clock > k.line_at + 240 { k.tells("Pas op! Je verliest ${cargo_name(k.cargo)}!", false) }
+            if k.much <= 0.02 { k.cargo = .Nothing ; k.much = 0.0 ; k.tells("Oeps! Alles is eraf gevallen.", false) }
+        }
+    }
+
+    // ---- heaps: one drives through them, and they give way
+    for n in OWN_HEAPS..k.heaps.len() {
+        if quick > 0.5 && k.does == .Idle && b.touches(k.heaps[n].at, k.heaps[n].much * 0.7, 0.0) && k.heaps[n].much > 0.3 && b.car != SHOVEL {
+            k.heaps[n].much -= 0.02 * quick.min(4.0)
+            keeps = keeps.min(0.95)
+            if k.clock % 4 == 0 { drops(mut w, if k.heaps[n].what == .Stones && k.clock % 24 != 0 { .Sand } else { k.heaps[n].what }, k.heaps[n].at.plus(kit.UP.times(0.5)), b.moves().times(0.8).plus(kit.vec3(dice.range_f32(-2.0, 2.0), 2.5, dice.range_f32(-2.0, 2.0))), mut dice) ; s.play(.Own(PLOP), kit.How { loud: 0.4, pitch: 0.7 }) }
+        }
+    }
+    let n = OWN_HEAPS
+    while n < k.heaps.len() { if k.heaps[n].much < 0.12 { let _ = k.heaps.remove(n) ?? k.heaps[0] } else { n += 1 } }
+
+    // ---- fires
+    for n in 0..4u64 {
+        if k.fires[n] <= 0.0 { continue }
+        let at = kit.vec3(FIRES[n].0, height(FIRES[n].0, FIRES[n].1), FIRES[n].1)
+        if at.minus(b.at).length() > 60.0 { continue }
+        let wet = if w.wets(at, 1.8, 2.6) { 0.010f32 } else { 0.0 }
+        k.fires[n] = if wet > 0.0 { k.fires[n] - wet } else { (k.fires[n] + 0.0006).min(1.0) }
+        if k.fires[n] <= 0.0 { k.fires[n] = 0.0 ; euros = 5 ; k.tells("Het vuur is uit! Goed gedaan.", true) ; s.play(.Own(HISS), kit.How { loud: 1.0, pitch: 0.7 }) }
+    }
+
+    // when all are out, somebody forgets a pan on the stove
+    if b.car == FIRE && k.clock % 2700 == 0 && k.fires[0] + k.fires[1] + k.fires[2] + k.fires[3] <= 0.0 { k.fires[(k.clock / 2700 % 4).to_u64()] = 1.0 ; k.tells("Er is weer brand! Rijden!", true) }
+    // ---- leaping, and what lies under it then
+    k.hop_was = k.hop
+    if k.hop > 0.0 || k.up > 0.0 {
+        k.up -= 13.0 * kit.STEP
+        k.hop += k.up * kit.STEP
+        if k.hop <= 0.0 {
+            let hard = -k.up
+            k.hop = 0.0
+            k.up = 0.0
+            if hard > 2.5 {
+                w.bang = (b.at, if b.car == LITTLE { 0.5 } else { 1.1 })
+                s.play(.Own(if b.car == LITTLE { PLOP } else { CRASH }), kit.How { loud: if b.car == LITTLE { 0.7 } else { 0.6 }, pitch: if b.car == LITTLE { 1.3 } else { 0.6 } })
+                for _ in 0..16u32 { let a = dice.range_f32(0.0, 6.28) ; w.throws(b.at.plus(kit.vec3(a.sin() * b.half, 0.1, a.cos() * b.half)), kit.vec3(a.sin() * 2.5, dice.range_f32(0.8, 2.2), a.cos() * 2.5), dice.range_f32(0.02, 0.05), LOAM) }
+            }
+        }
+    }
+    // the monster truck drives over what stands parked
+    for n in 0..WORLD_CARS.len() {
+        let c = WORLD_CARS[n]
+        let at = kit.vec3(c.0, height(c.0, c.1), c.1)
+        if w.flat[n] || at.minus(b.at).level().length() > 9.0 { continue }
+        if b.car == MONSTER && quick > 1.0 && b.touches(at, 2.9, 0.3) {
+            w.flat[n] = true
+            for m in 0..walls.len() { if walls[m].at.x == c.0 && walls[m].at.z == c.1 { walls[m].at.x = 9000.0 } }
+            k.up = 3.4
+            k.hop = k.hop.max(0.01)
+            k.tells("Plat als een pannenkoek!", false)
+            v.laughs += 1
+            s.play(.Own(CRASH), kit.How { loud: 1.0 })
+            k.alarm = (at, k.clock + 200)
+            w.bang = (at, 1.0)
+        } else if bump > 0.8 && b.touches(at, 2.4, 0.3) && k.clock > k.alarm.1 { k.alarm = (at, k.clock + 260) ; k.tells("Oeps! Het alarm gaat af!", false) }
+    }
+    if k.clock < k.alarm.1 && k.clock % 22 == 0 { s.play(.Own(TOOT), kit.How { loud: 0.6, pitch: if (k.clock / 22) % 2 == 0 { 1.5 } else { 1.2 }, at: .Some(k.alarm.0), reach: 70.0 }) }
+
+    k.earned += euros
+    if euros > 0 && k.clock > k.chime { k.chime = k.clock + 5 ; s.play(.Own(COIN_RINGS), kit.How { loud: 0.8 }) }
+    let _ = (grip, t.clock)
+    (euros, keeps)
+}
+
+// ---- how it looks
+
+fn lumps_draw(mut p: kit.Picture, at: kit.Vec3, turn: kit.Turn, what: Cargo, much: f32, wide: f32, long: f32, high: f32) {
+    if much <= 0.0 || what == .Nothing { return }
+    let up = (0.25 + 0.75 * much) * high
+    if what == .Bales {
+        let many = (much * 6.0).ceil().to_u32()
+        for n in 0..std.num.min(many, 6) { p.add(kit.Thing { shape: .Model(F_BALE), at: at.plus(turn.apply(kit.vec3(if n % 2 == 0 { -0.62 } else { 0.62 }, 0.30, ((n / 2).to_f32() - 1.0) * 1.45).times(long / 4.2))), turn, size: kit.vec3(0.95, 0.95, 0.95).times(long / 4.2) }) }
+        return
+    }
+    if what == .Sand || what == .Grain || what == .Stones {
+        p.add(kit.Thing { shape: .Own(WORLD_HEAP), at, turn, size: kit.vec3(wide, up * 2.0, long), color: if what == .Stones { kit.rgb(0x77736A) } else { cargo_color(what) }, stuff: if what == .Stones { .Earth } else { .Plain }, rough: 0.95 })
+        if what != .Stones { return }
+    } else { p.add(kit.Thing { shape: .Own(WORLD_HEAP), at, turn, size: kit.vec3(wide * 0.8, up * 1.7, long * 0.8), color: cargo_color(what).mix(INK, 0.35), rough: 0.9 }) }
+    let dice = kit.dice(what.number().to_u64() + 5, "lumps")
+    let many = (match what { .Stones => 26.0f32, .Ducks => 34.0, _ => 20.0 }) * (0.3 + 0.7 * much) * (wide / 2.4).clamp(0.6, 2.4)
+    for n in 0..many.to_u32() {
+        let (a, d) = (dice.range_f32(0.0, 6.283), { let u = dice.unit_f32() ; 0.5 * u + 0.5 * u.sqrt() })
+        let y = up * (1.0 - d * d) * 0.95 + (if what == .Stones { 0.0f32 } else { 0.10 })
+        let spot = at.plus(turn.apply(kit.vec3(a.sin() * d * wide * 0.46, y, a.cos() * d * long * 0.46)))
+        let own = turn.then(kit.turn_about(kit.UP, a * 3.0))
+        let k = (wide / 2.4).clamp(0.4, 1.3) * dice.range_f32(0.8, 1.25)
+        piece_draw(mut p, what, spot, own, k, dice.unit_f32())
+        let _ = n
+    }
+}
+pub fn piece_draw(mut p: kit.Picture, what: Cargo, at: kit.Vec3, turn: kit.Turn, k: f32, tone: f32) {
+    match what {
+        .Stones => p.add(kit.Thing { shape: .Own(WORLD_STONE), at, turn, size: kit.vec3(0.44, 0.34, 0.40).times(k), color: kit.rgb(0x8E8A80).mix(kit.rgb(0xBDB6A6), tone), stuff: .Stone, rough: 0.9 })
+        .Pumpkins => {
+            let c = kit.rgb(0xF08020).mix(kit.rgb(0xD95A12), tone)
+            for n in 0..4u32 { p.add(kit.Thing { shape: .Ball, at, turn: kit.turn_about(kit.UP, n.to_f32() * 0.785).then(turn), size: kit.vec3(0.52, 0.38, 0.30).times(k), color: c, rough: 0.45 }) }
+            p.add(kit.Thing { shape: .Cylinder, at: at.plus(turn.apply(kit.vec3(0.02, 0.21, 0.0).times(k))), turn, size: kit.vec3(0.06, 0.12, 0.06).times(k), color: kit.rgb(0x4C6B2A) })
+        }
+        .Ducks => p.add(kit.Thing { shape: .Model(F_DUCK_BODY), at: at.minus(kit.UP.times(0.12 * k)), turn, size: kit.vec3(0.95, 0.95, 0.80).times(k), color: kit.rgb(0xFFD52E), rough: 0.2 })
+        _ => {}
+    }
+}
+/// A sign at a place where something is wanted.
+fn sign_draw(mut p: kit.Picture, at: kit.Vec3, what: Cargo, hot: bool) {
+    p.add(kit.Thing { shape: .Cylinder, at: at.plus(kit.UP.times(1.0)), size: kit.vec3(0.09, 2.0, 0.09), color: kit.rgb(0xE8E4DA) })
+    let turn = kit.turn_about(kit.UP, kit.yaw_of(p.camera.at.minus(at).level()))
+    p.add(kit.Thing { shape: .Box, at: at.plus(kit.UP.times(2.25)), size: kit.vec3(1.25, 1.05, 0.07), turn, color: if hot { SUN } else { kit.rgb(0x2F6FA8) }, rough: 0.5 })
+    let front = at.plus(kit.UP.times(2.05)).plus(turn.apply(kit.vec3(0.0, 0.0, -0.10)))
+    lumps_draw(mut p, front, turn, what, 1.0, 0.85, 0.22, 0.42)
+}
+
+pub fn Work.draw(k: Work, mut p: kit.Picture, r: Ride, o: Place) {
+    let c = p.camera
+    for h in k.heaps {
+        if !world_seen(c, h.at, 4.0, 180.0) { continue }
+        let wide = 1.6 + 2.4 * h.much
+        lumps_draw(mut p, h.at.plus(kit.UP.times(0.02)), kit.turn_about(kit.UP, h.yaw), h.what, h.much.min(1.0), wide, wide * 0.92, 0.55 + 0.75 * h.much)
+    }
+    for n in 0..WANTED.len() {
+        let w = WANTED[n]
+        let at = kit.vec3(w.0, height(w.0, w.1), w.1)
+        if !world_seen(c, at, 4.0, 140.0) { continue }
+        let mine = k.cargo == cargo_of(w.2) && k.much > 0.0
+        sign_draw(mut p, at.plus(kit.vec3(4.2, 0.0, 0.0)), cargo_of(w.2), mine)
+        if mine {
+            // a ring on the ground: here
+            for m in 0..18u32 { let a = m.to_f32() * 0.349 + p.time * 0.4 ; let q = at.plus(kit.vec3(a.sin() * 3.6, 0.0, a.cos() * 3.6)) ; p.add(kit.Thing { shape: .Box, at: kit.vec3(q.x, height(q.x, q.z) + 0.06, q.z), turn: kit.turn_about(kit.UP, a), size: kit.vec3(0.7, 0.05, 0.22), color: SUN, glow: 0.6, casts: false }) }
+        }
+    }
+    for s in k.strips { if world_seen(c, s.at, 3.0, 90.0) {
+        let turn = kit.turn_about(kit.UP, s.yaw).then(kit.turn_from_to(kit.UP, world_up(s.at.x, s.at.z)))
+        if s.high > 0.11 { for m in 0..3u32 { p.add(kit.Thing { shape: .Cylinder, at: s.at.plus(turn.apply(kit.vec3((m.to_f32() - 1.0) * 0.62, 0.03, 0.0))), turn: kit.turn_about(kit.RIGHT, std.f32.PI * 0.5).then(turn), size: kit.vec3(0.42, 1.15, 0.36), color: s.color, stuff: .Earth, rough: 0.9, casts: false }) } }
+        else { p.add(kit.Thing { shape: .Box, at: s.at.plus(kit.UP.times(s.high * 0.5)), turn, size: kit.vec3(s.wide * 2.0, s.high, 1.1), color: s.color, stuff: if s.high > 0.05 { .Earth } else { .Leaves }, rough: 0.95, casts: false }) }
+    } }
+    for h in k.holes {
+        if !world_seen(c, h.at, 3.0, 120.0) { continue }
+        let turn = kit.turn_from_to(kit.UP, world_up(h.at.x, h.at.z))
+        p.add(kit.Thing { shape: .Cylinder, at: h.at.plus(kit.UP.times(0.03)), turn, size: kit.vec3(1.9, 0.05, 1.7), color: kit.rgb(0x120C08), rough: 1.0, casts: false })
+        for m in 0..11u32 { let a = m.to_f32() * 0.571 ; p.add(kit.Thing { shape: .Own(WORLD_STONE), at: h.at.plus(kit.vec3(a.sin() * 1.0, 0.04, a.cos() * 0.9)), turn: kit.turn_about(kit.UP, a * 5.0), size: kit.vec3(0.62, 0.32, 0.5), color: PEAT, stuff: .Sand, rough: 0.9 }) }
+        let age = (k.clock - h.since).to_f32() * kit.STEP
+        if age < 3.6 && h.find < 4 {
+            let at = h.at.plus(kit.UP.times(0.4 + 1.5 * (age * 2.2).min(1.0)))
+            let spin = kit.turn_about(kit.AHEAD, 0.4).then(kit.turn_about(kit.UP, age * 2.4))
+            match h.find {
+                0 => { p.add(kit.Thing { shape: .Box, at, turn: spin, size: kit.vec3(0.85, 0.50, 0.55), color: kit.rgb(0x7A4A22), stuff: .Wood }) ; for x in [-0.3f32, 0.0, 0.3] { p.add(kit.Thing { shape: .Box, at: at.plus(spin.apply(kit.vec3(x, 0.0, 0.0))), turn: spin, size: kit.vec3(0.07, 0.53, 0.58), color: kit.rgb(0xE8B84A), metal: 1.0, rough: 0.3 }) } }
+                1 => { p.add(kit.Thing { shape: .Box, at, turn: spin, size: kit.vec3(0.24, 0.62, 0.28), color: kit.rgb(0x5B3A22), rough: 0.6 }) ; p.add(kit.Thing { shape: .Ball, at: at.plus(spin.apply(kit.vec3(0.0, -0.22, -0.24))), turn: spin, size: kit.vec3(0.28, 0.26, 0.60), color: kit.rgb(0x5B3A22), rough: 0.6 }) ; p.add(kit.Thing { shape: .Box, at: at.plus(spin.apply(kit.vec3(0.0, -0.33, -0.14))), turn: spin, size: kit.vec3(0.27, 0.06, 0.66), color: kit.rgb(0x1E1A18) }) }
+                2 => { p.add(kit.Thing { shape: .Cylinder, at, turn: spin, size: kit.vec3(0.17, 1.0, 0.17), color: kit.rgb(0xF0E8D2) }) ; for (x, y) in [(0.10f32, 0.52f32), (-0.10, 0.52), (0.10, -0.52), (-0.10, -0.52)] { p.add(kit.Thing { shape: .Ball, at: at.plus(spin.apply(kit.vec3(x, y, 0.0))), size: kit.vec3(0.27, 0.27, 0.24), turn: spin, color: kit.rgb(0xF0E8D2) }) } }
+                _ => { for m in 0..9u32 { let y = m.to_f32() * 0.085 ; p.add(kit.Thing { shape: .Ball, at: h.at.plus(kit.vec3(0.10 * (age * 7.0 + y * 6.0).sin(), y + 0.1, 0.0)), size: kit.vec3(0.13, 0.13, 0.13), color: kit.rgb(0xE08A86), rough: 0.25 }) } }
+            }
+        }
+        if h.find == 4 && age < 10.0 { p.stream(h.since.to_u64() + 700, "fountain", h.at.plus(kit.UP.times(0.2)), kit.Burst { look: .Smoke, count: 60, speed: 9.5, life: 1.7, size: 0.24, color: kit.rgb(0xDDEFF8), bright: 1.1, falls: 9.0, way: kit.UP, spread: 0.16 }) }
+    }
+    for n in 0..4u64 {
+        let at = kit.vec3(FIRES[n].0, height(FIRES[n].0, FIRES[n].1), FIRES[n].1)
+        if !world_seen(c, at, 4.0, 170.0) { continue }
+        for m in 0..5u32 { let a = m.to_f32() * 1.257 ; p.add(kit.Thing { shape: .Cylinder, at: at.plus(kit.vec3(a.sin() * 0.35, 0.35, a.cos() * 0.35)), turn: kit.turn_about(kit.vec3(a.cos(), 0.0, -(a.sin())), -0.75), size: kit.vec3(0.18, 1.3, 0.18), color: kit.rgb(0x3A2A20), rough: 1.0 }) }
+        let f = k.fires[n]
+        if f > 0.0 {
+            p.stream(n + 800, "fire", at.plus(kit.UP.times(0.3)), kit.Burst { look: .Smoke, count: 26, speed: 1.8 + 1.4 * f, life: 0.8, size: 0.42 * (0.4 + 0.6 * f), color: kit.rgb(0xFF8A22), bright: 6.0, falls: -1.5, way: kit.UP, spread: 0.35 })
+            p.stream(n + 810, "smoke", at.plus(kit.UP.times(1.4)), kit.Burst { look: .Smoke, count: 18, speed: 2.0, life: 2.8, size: 0.75, color: kit.rgb(0x4A4846), bright: 0.7, falls: -0.8, way: kit.UP, spread: 0.25 })
+        } else { p.stream(n + 820, "steam", at.plus(kit.UP.times(0.3)), kit.Burst { look: .Smoke, count: 6, speed: 0.8, life: 1.6, size: 0.30, color: WHITE, bright: 0.8, falls: -0.6, way: kit.UP, spread: 0.3 }) }
+    }
+    // what it carries
+    if k.much > 0.0 && k.cargo != .Nothing && carries(r) > 0 {
+        let bed = r.car == TRUCK
+        let model = bed && (k.cargo == .Sand || k.cargo == .Stones)
+        if !model || k.much < 0.995 {
+            let (hold, size, _) = holds_at(r)
+            if bed {
+                let tip = kit.turn_about(kit.RIGHT, r.bed * 0.82)
+                let pin = kit.vec3(0.0, 1.22, 1.75)
+                lumps_draw(mut p, o.point(pin.plus(tip.apply(kit.vec3(0.0, 1.42, -0.7 + (1.0 - k.much) * 1.2).minus(pin)))), tip.then(o.turn), k.cargo, k.much, 2.35, 5.0 * (0.4 + 0.6 * k.much), 1.05)
+            } else {
+                let trail = if hold.z > 0.0 { kit.turn_about(kit.UP, r.trail).then(o.turn) } else { o.turn }
+                let long = if hold.z > 0.0 { 4.6f32 } else { 1.9 }
+                lumps_draw(mut p, o.point(hold.minus(kit.UP.times(0.30 * size))), trail, k.cargo, k.much, 2.2 * (if hold.z > 0.0 { size } else { size * 2.0 }), long * size, 0.75 * size)
+            }
+        }
+    }
+    if k.does == .Tips && r.car == COMBINE && k.much > 0.0 && k.since > 45 { p.stream(730, "grain", o.point(kit.vec3(-4.6, 2.7, -1.0)), kit.Burst { look: .Smoke, count: 40, speed: 1.0, life: 0.7, size: 0.16, color: kit.rgb(0xE2B64A), bright: 1.0, falls: 9.8, way: kit.UP.times(-1.0), spread: 0.10 }) }
+}
+
+const DO_X: f32 = 52.0
+const DO_Y: f32 = 5.0
+const DO_WIDE: f32 = 25.0
+const DO_HIGH: f32 = 17.0
+pub fn Work.words(k: Work, mut p: kit.Picture, w: Wreck, r: Ride, at: kit.Vec3) {
+    let j = k.job(r)
+    let (small, large) = job_says(j, k.on)
+    let hot = k.on || k.does != .Idle
+    p.words.box(.Bottom, DO_X, DO_Y, DO_WIDE, DO_HIGH, 4.0, if hot { SUN } else { kit.rgb(0xD9541E) })
+    let ink = if hot { INK } else { WHITE }
+    p.words.text(.Bottom, DO_X, DO_Y + 10.6, 3.6, ink.faded(0.85), small)
+    p.words.text(.Bottom, DO_X, DO_Y + 3.6, 5.6, ink, large)
+    if (k.cargo != .Nothing && k.much > 0.0) || r.car == COMBINE {
+        p.words.box(.Bottom, DO_X, DO_Y + DO_HIGH + 1.6, DO_WIDE, 2.6, 1.3, INK.faded(0.8))
+        if k.much > 0.05 { p.words.box(.Bottom, DO_X - DO_WIDE * 0.5 * (1.0 - k.much), DO_Y + DO_HIGH + 1.6, DO_WIDE * k.much, 2.6, 1.3, cargo_color(k.cargo)) }
+    }
+    if k.goal(w, r, at) is .Some(it) {
+        let to = it.0.minus(at).level()
+        let c = p.camera
+        let (a, b) = (to.dot(c.right()), to.dot(kit.vec3(c.ahead.x, 0.0, c.ahead.z).unit()))
+        let l = (a * a + b * b).sqrt().max(0.01)
+        let (x, y) = (a / l, -b / l)
+        p.words.box(.Top, 0.0, 18.0, if it.1.len() > 12 { 52.0f32 } else { 44.0 }, 9.0, 2.5, kit.rgb(0xD9541E).faded(0.90))
+        p.words.icon(.Top, if it.1.len() > 12 { -21.0f32 } else { -17.0 }, 19.2, 6.6, WHITE, "M${turned_at(x, y, 42.0, 0.0)} L${turned_at(x, y, -30.0, 30.0)} L${turned_at(x, y, -14.0, 0.0)} L${turned_at(x, y, -30.0, -30.0)} Z")
+        p.words.text(.Top, 3.8, 20.6, if it.1.len() > 12 { 3.3f32 } else { 4.0 }, WHITE, "${it.1}, ${to.length().to_u32()} m")
+    }
+    let age = k.clock - k.line_at
+    if k.line_at > 0 && age < 210 { p.words.text(.Middle, 0.0, -13.0, if k.line.len() > 34 { 4.6f32 } else { 5.4 }, (if k.good { WHITE } else { SUN }).faded(((210 - age).to_f32() / 40.0).min(1.0)), k.line) }
+}

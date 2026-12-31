@@ -1,0 +1,14 @@
+# the combine mows its strip, and the grain goes where the hens like it
+scene reap
+wait 0.5s
+tap do
+until load > 0.3 within 20s hold ahead
+see mows
+expect earned >= 1
+tap do
+wait 20
+tap do
+wait 2.5s
+see pours
+until cargo = 0 within 8s
+expect oops >= 1

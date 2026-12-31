@@ -1,0 +1,8 @@
+# the tank of the tractor sprays, and granny gets some of it
+scene spray
+wait 0.5s
+tap do
+wait 2.5s hold ahead
+see spray
+wait 1s hold ahead
+expect laughs >= 1

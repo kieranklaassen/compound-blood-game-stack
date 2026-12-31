@@ -1,0 +1,6 @@
+# the fire engine at the bonfire: water puts it out
+scene blaze
+wait 0.5s
+tap do
+wait 9s
+expect earned >= 5

@@ -250,3 +250,171 @@ effect kassa {
   coins = sum(mode(dust(26Hz, 186) * hit(now, 0.46s, 130ms), [2750Hz, 3900Hz, 5600Hz], [60ms, 45ms, 25ms])) * 0.3
   lever + bell + drawer + stop + coins
 }
+
+part throat(hz, first, second, third, air) {
+  folds = saw(hz) + air * noise(7)
+  bandpass(folds, first, 5) + 0.7 * bandpass(folds, second, 7) + 0.35 * bandpass(folds, third, 8)
+}
+part glide_to(now, from, to, starts, lasts) { from + (to - from) * clamp((now - starts) / lasts, 0, 1) }
+
+effect kraak {
+  now = 2.4s * ramp(2.4s)
+  snaps = dust(38Hz, 201) * (hit(now, 0s, 200ms) + 0.6 * hit(now, 0.35s, 300ms))
+  wood = sum(mode(snaps, [310Hz, 640Hz, 1180Hz, 2300Hz], [28ms, 20ms, 14ms, 8ms]) * [1, 0.9, 0.6, 0.4])
+  first = lowpass(noise(203), 1800Hz, 0.8) * hit(now, 0s, 22ms)
+  groan = bandpass(saw(glide_to(now, 92Hz, 48Hz, 0.1s, 0.9s) * (1 + 0.05 * sin(turn(7Hz)))), 420Hz, 3) * gate_at(now, 0.1s, 0.95s, 80ms)
+  rush = bandpass(pink(205), glide_to(now, 900Hz, 2600Hz, 0.3s, 0.7s), 0.7) * gate_at(now, 0.35s, 1.05s, 180ms)
+  thud = sin(turn(46Hz + 60Hz * exp(-(max(0s, now - 1.08s)) / 0.03s))) * hit(now, 1.08s, 130ms)
+  branches = sum(mode(dust(70Hz, 207) * hit(now, 1.08s, 260ms), [520Hz, 980Hz, 1900Hz], [16ms, 12ms, 8ms])) * 0.9
+  leaves = highpass(pink(208), 1500Hz, 0.7) * hit(now, 1.08s, 220ms)
+  saturate(2.2 * wood + 1.1 * first + 0.5 * groan + 1.1 * rush + 1.3 * thud + 1.4 * branches + 1.3 * leaves) * 0.7
+}
+
+effect plank {
+  now = 1s * ramp(1s)
+  blow = noise(211) * hit(now, 0s, 3ms)
+  board = sum(mode(blow, [240Hz, 530Hz, 910Hz, 1640Hz], [60ms, 45ms, 28ms, 14ms]) * [1, 0.8, 0.6, 0.4]) * 0.2
+  rest = sum(mode(dust(24Hz, 213) * hit(now, 0.09s, 200ms), [410Hz, 830Hz, 1500Hz], [34ms, 24ms, 12ms])) * 0.8
+  saturate(1.6 * board + rest) * 0.8
+}
+
+effect boing {
+  now = 1.2s * ramp(1.2s)
+  wobble = 0.5 + 0.5 * sin(turn(11Hz * (1 + 0.5 * clamp(now / 0.7s, 0, 1))))
+  hz = 150Hz + 210Hz * wobble * exp(-now / 0.35s)
+  spring = sin(turn(hz)) + 0.5 * sin(turn(hz * 2.76)) * exp(-now / 0.2s)
+  bandpass(spring, 700Hz, 0.6) * exp(-now / 0.3s) * lag(1, 2ms) + 0.4 * spring * exp(-now / 0.25s)
+}
+
+effect fluit {
+  now = 1s * ramp(1s)
+  hz = if now < 0.35s then glide_to(now, 620Hz, 1500Hz, 0s, 0.35s) else glide_to(now, 1500Hz, 480Hz, 0.35s, 0.45s)
+  air = bandpass(noise(221), 1800Hz, 1.2) * 0.12
+  (sin(turn(hz * (1 + 0.012 * sin(turn(8Hz))))) * 0.5 + air) * gate_at(now, 0.01s, 0.8s, 15ms)
+}
+
+effect koe {
+  take = 1
+  now = 2s * ramp(2s)
+  hz = (104Hz + 14Hz * take) * (0.86 + 0.22 * clamp(now / 0.35s, 0, 1) - 0.24 * clamp((now - 1.0s) / 0.5s, 0, 1)) * (1 + 0.014 * sin(turn(5.2Hz)))
+  first = 270Hz + 330Hz * clamp((now - 0.18s) / 0.35s, 0, 1) - 180Hz * clamp((now - 1.0s) / 0.5s, 0, 1)
+  second = 750Hz + 320Hz * clamp((now - 0.18s) / 0.35s, 0, 1)
+  saturate(1.3 * throat(hz, first, second, 2350Hz, 0.12)) * gate_at(now, 0.02s, 1.4s, 90ms)
+}
+
+effect schaap {
+  now = 1.2s * ramp(1.2s)
+  shiver = 0.62 + 0.38 * sin(turn(9.5Hz))
+  hz = 330Hz * (1 - 0.12 * clamp(now / 0.8s, 0, 1)) * (1 + 0.03 * sin(turn(9.5Hz)))
+  saturate(1.4 * throat(hz, 720Hz, 1750Hz, 2900Hz, 0.25)) * shiver * gate_at(now, 0.02s, 0.78s, 40ms)
+}
+
+effect kip {
+  now = 1s * ramp(1s)
+  one = hit(now, 0.02s, 34ms) + 0.8 * hit(now, 0.19s, 34ms) + 0.9 * hit(now, 0.34s, 30ms)
+  long = gate_at(now, 0.50s, 0.78s, 25ms)
+  hz = 480Hz + 260Hz * one + 330Hz * long * clamp((now - 0.5s) / 0.12s, 0, 1)
+  saturate(1.5 * throat(hz, 1150Hz, 2300Hz, 3700Hz, 0.35)) * lag(one + long, 4ms)
+}
+
+effect kakel {
+  now = 1s * ramp(1s)
+  flap = turn(15Hz)
+  hz = 760Hz + 480Hz * hit(now, 0.03s, 90ms) + 330Hz * hit(now, 0.32s, 90ms) + 220Hz * hit(now, 0.52s, 70ms)
+  cry = gate_at(now, 0.03s, 0.26s, 12ms) + gate_at(now, 0.32s, 0.46s, 12ms) + 0.8 * gate_at(now, 0.52s, 0.62s, 12ms)
+  wings = bandpass(pink(231), 700Hz, 0.8) * exp(-7 * flap) * gate_at(now, 0.05s, 0.8s, 50ms)
+  saturate(1.4 * throat(hz, 1300Hz, 2600Hz, 4100Hz, 0.5)) * cry + 1.6 * wings
+}
+
+effect hond {
+  now = 1s * ramp(1s)
+  one = hit(now, 0.01s, 60ms)
+  two = hit(now, 0.27s, 60ms)
+  both = lag(one + two, 5ms)
+  saturate(2 * throat(210Hz + 190Hz * both, 520Hz + 420Hz * both, 1500Hz, 2700Hz, 0.7)) * both
+}
+
+effect eend {
+  now = 1s * ramp(1s)
+  beat = clamp((now - 0.02s) / 0.21s, 0, 3)
+  each = beat - floor(beat)
+  open = (if now > 0.02s and now < 0.62s then exp(-3.2 * each) else 0)
+  saturate(1.8 * throat(255Hz * (1 + 0.15 * exp(-6 * each)), 1050Hz, 1900Hz, 2900Hz, 0.2)) * lag(open, 5ms)
+}
+
+effect scheet {
+  take = 1
+  now = 1.4s * ramp(1.4s)
+  lasts = 0.35s + 0.22s * take
+  flutter = 26Hz + 18Hz * take + 34Hz * clamp(now / lasts, 0, 1) + 9Hz * sin(turn(5Hz + 2Hz * take))
+  lips = pow(max(0, sin(turn(flutter))), 3)
+  tone = saw(flutter * 3) * lips
+  wet = bandpass(noise(241 + take), 480Hz, 1.4) * lips
+  saturate(small_speaker(1.2 * bandpass(tone, 190Hz, 1.1) + 1.8 * wet + 0.6 * bandpass(tone, 420Hz, 1.6), 380Hz, 780Hz, 0.8)) * gate_at(now, 0.01s, lasts, 14ms)
+}
+
+effect roep {
+  take = 1
+  now = 1s * ramp(1s)
+  base = pick(take - 1, [165Hz, 290Hz, 215Hz])
+  hz = base * (0.9 + 0.55 * clamp(now / 0.10s, 0, 1) - 0.35 * clamp((now - 0.16s) / 0.25s, 0, 1)) * (1 + 0.01 * sin(turn(6Hz)))
+  mouth = clamp((now - 0.02s) / 0.12s, 0, 1)
+  saturate(1.7 * throat(hz, 430Hz + 200Hz * mouth, 1500Hz + 380Hz * mouth, 2700Hz, 0.18)) * gate_at(now, 0.01s, 0.36s, 28ms)
+}
+
+effect oei {
+  take = 1
+  now = 1s * ramp(1s)
+  base = pick(take - 1, [180Hz, 310Hz, 235Hz])
+  hz = base * (1.75 - 0.9 * clamp((now - 0.04s) / 0.4s, 0, 1)) * (1 + 0.015 * sin(turn(7Hz)))
+  turns_ = clamp((now - 0.16s) / 0.2s, 0, 1)
+  saturate(1.7 * throat(hz, 380Hz, 780Hz + 1350Hz * turns_, 2600Hz, 0.15)) * gate_at(now, 0.01s, 0.52s, 35ms)
+}
+
+effect lach {
+  take = 1
+  now = 1.4s * ramp(1.4s)
+  beat = clamp((now - 0.02s) / 0.165s, 0, 6)
+  each = beat - floor(beat)
+  base = pick(take - 1, [175Hz, 300Hz, 225Hz])
+  hz = base * (1.45 - 0.09 * floor(beat)) * (1 - 0.18 * each)
+  puff = if now > 0.02s and now < 1.0s then exp(-4 * each) else 0
+  ha = saturate(1.7 * throat(hz, 720Hz, 1250Hz, 2600Hz, 0.35)) * puff
+  breath = bandpass(noise(251), 1400Hz, 0.9) * (if now > 0.02s and now < 1.0s then exp(-9 * abs(each - 0.9)) else 0) * 0.35
+  lag(ha, 1ms) + breath
+}
+
+effect wc {
+  now = 2.2s * ramp(2.2s)
+  pull = sum(mode(noise(261) * hit(now, 0s, 2ms), [520Hz, 1240Hz], [40ms, 20ms])) * 0.2
+  rush = bandpass(noise(262), glide_to(now, 1500Hz, 420Hz, 0.3s, 1.2s), 0.8) * gate_at(now, 0.1s, 1.5s, 120ms)
+  gurgle = sin(turn(170Hz + 90Hz * sin(turn(8.5Hz)) + 60Hz * sin(turn(3.1Hz)))) * gate_at(now, 0.7s, 1.8s, 120ms) * 0.45
+  saturate(pull + 1.2 * rush + gurgle) * 0.8
+}
+
+effect plons {
+  now = 1s * ramp(1s)
+  slap = lowpass(noise(271), 3400Hz, 0.7) * hit(now, 0s, 45ms)
+  spray = highpass(pink(272), 1800Hz, 0.7) * hit(now, 0.04s, 180ms)
+  drops = sum(mode(dust(46Hz, 274) * hit(now, 0.16s, 230ms), [900Hz, 1500Hz, 2400Hz], [20ms, 14ms, 9ms])) * 0.7
+  saturate(slap + 1.3 * spray + drops) * 0.8
+}
+
+effect sirene {
+  hz = 435Hz + 150Hz * lag(if turn(1Hz) < 0.5 then 0 else 1, 8ms)
+  tone = saw(hz) + 0.6 * pulse(turn(hz), 40%, 3%)
+  0.5 * (bandpass(tone, 900Hz, 0.8) + 0.6 * bandpass(tone, 2100Hz, 1.4))
+}
+
+effect ijsco {
+  now = 6.4s * ramp(6.4s)
+  part_ = floor(now / 0.2s)
+  each = now / 0.2s - part_
+  first = pick(part_, [0, -99, 4, -99, 7, -99, 4, -99, 9, 7, 5, 4, 2, -99, -99, -99])
+  second = pick(max(part_ - 16, 0), [2, -99, 5, -99, 9, -99, 5, -99, 11, 9, 7, 5, 4, -99, 0, -99])
+  step = if part_ < 16 then first else second
+  hz = 1047Hz * pow(2, max(step, 0) / 12)
+  open = if step > -50 then exp(-3.2 * each) * clamp(each * 40, 0, 1) else 0
+  bell = sin(turn(hz)) + 0.45 * sin(turn(hz * 2.01)) + 0.25 * sin(turn(hz * 3.03)) * open
+  0.4 * bell * open
+}

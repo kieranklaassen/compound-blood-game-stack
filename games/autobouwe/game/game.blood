@@ -7,6 +7,7 @@ const LEFT: u32 = 1
 const RIGHT: u32 = 2
 const AHEAD: u32 = 3
 const BACK: u32 = 4
+const DO: u32 = 5
 /// The buttons above.
 const GO: u64 = 0
 const HOSE: u64 = 1
@@ -56,6 +57,12 @@ pub struct Play {
     drive: Drive
     friend: Friend
     walls: Vec<Wall>
+    /// What gives way, who lives here, and who else drives.
+    wreck: Wreck
+    village: Village
+    traffic: Traffic
+    work: Work
+    was_on: Ground
     coins: Vec<Coin>
     /// For each coin when it was taken, 0 for not.
     taken: Vec<u32>
@@ -64,11 +71,11 @@ pub struct Play {
     found_at: u32
     shop: Shop
     /// What is really on each vehicle: what is shown and not paid for goes off again.
-    fitted: [[u32; 6]; 7]
+    fitted: [[u32; 6]; 9]
     /// When the finger came down, for a tap that hoots.
     down: u32
     clock: u32
-    rides: [Ride; 7]
+    rides: [Ride; 9]
     car: u32
     /// When this one came, and from which side.
     came: u32
@@ -116,6 +123,8 @@ pub struct Play {
 fn button_x(k: u64, many: u64) -> f32 { (k.to_f32() - (many - 1).to_f32() * 0.5) * APART }
 fn upper_x(k: u64) -> f32 { (k.to_f32() - 1.0) * APART }
 fn yard() -> Place { Place { at: kit.vec3(0.0, 0.0, 0.0), turn: kit.Turn {} } }
+/// The siren goes on for a while after the horn.
+fn Play.siren(g: Play) -> bool { g.car == FIRE && g.horn > 0 && g.clock - g.horn < 300 }
 fn Play.ride(g: Play) -> Ride { g.rides[g.car.to_u64()] }
 
 fn eye(yaw: f32, tilt: f32, away: f32, middle: f32) -> kit.Camera {
@@ -175,6 +184,8 @@ fn body_of(r: Ride) -> Body {
         3 => Body { half_wide, ahead, behind, base: 2.9, quick: 9.0, rear: 1.45 },
         4 => Body { half_wide, ahead, behind, base: 2.4, quick: 5.5, rear: 1.2 },
         5 => Body { half_wide, ahead, behind, base: 1.67, quick: 8.0 },
+        7 => Body { half_wide, ahead, behind, base: 4.55, quick: 14.0 },
+        8 => Body { half_wide, ahead, behind, base: 3.1, quick: 15.0, rear: 1.55 },
         _ => Body { half_wide, ahead, behind: 0.6, base: 0.95, quick: 7.0, tail },
     }
 }
@@ -215,7 +226,7 @@ fn before_noun(word: str) -> str {
 fn name_of(it: Item) -> str {
     let kind = kinds(it.car)[it.part.to_u64()]
     let what = names(it.car, kind)[it.choice.to_u64()].clone()
-    match kind { .Paint => "${before_noun(what)} lak", .Rims => "${before_noun(what)} velgen", .Tyres => match what { "weg" => "wegbanden", "akker" => "akkerbanden", "modder" => "modderbanden", _ => "dubbele banden" }, .Tracks => "${before_noun(what)} rupsbanden", .Boom => "${before_noun(what)} giek", _ => what }
+    match kind { .Paint => "${before_noun(what)} lak", .Rims => "${before_noun(what)} velgen", .Tyres => match what { "weg" => "wegbanden", "akker" => "akkerbanden", "modder" => "modderbanden", _ => "dubbele banden" }, .Tracks => "${before_noun(what)} rupsbanden", .Boom => "${before_noun(what)} giek", .Jet => match what { "schuim" => "schuimspuit", _ => "bellenblazer" }, .Nose => match what { "haai" => "haaienneus", "stier" => "stierenneus", _ => "clownsneus" }, _ => what }
 }
 /// Out of the gate, with all coins back in their places.
 fn Play.go_out(mut g: Play) {
@@ -228,6 +239,13 @@ fn Play.go_out(mut g: Play) {
     g.home_at = .None
     g.drive = drive_from(kit.vec3(0.0, 0.0, 0.0), 0.0)
     g.friend = friend_beside(g.drive, body_of(g.ride()))
+    // every tree stands again, and everybody is clean
+    g.walls = walls()
+    g.wreck = wreck_new(g.walls)
+    g.village = village_new()
+    g.traffic = traffic_new()
+    g.work = work_new(g.ride())
+    g.was_on = .Yard
     g.coins = coins()
     g.taken = [0u32 for _ in 0..g.coins.len()]
 }
@@ -293,6 +311,9 @@ fn night(mut p: kit.Picture, dark: f32) { if dark > 0.0 { p.words.box(.Middle, 0
 /// What there is only outside: the coins, Little E with its rope, and what the wheels throw up.
 fn Play.draw_outside(g: Play, mut p: kit.Picture, r: Ride, o: Place) {
     let k = p.between
+    g.village.draw(mut p)
+    g.traffic.draw(mut p, g.grime)
+    g.work.draw(mut p, r, o)
     for n in 0..g.coins.len() {
         if g.taken[n] == 0 && g.coins[n].at.minus(p.camera.at).length() < 110.0 { coin_draw(mut p, 0, g.coins[n], p.time) }
         else if g.taken[n] > 0 && g.clock - g.taken[n] < 50 {
@@ -327,6 +348,7 @@ fn Play.draw_outside(g: Play, mut p: kit.Picture, r: Ride, o: Place) {
 /// A corner of the arrow, turned the way (x, y).
 fn turned_at(x: f32, y: f32, u: f32, v: f32) -> str { "${50.0 + (x * u - y * v)} ${50.0 + (y * u + x * v)}" }
 fn Play.words_outside(g: Play, mut p: kit.Picture) {
+    g.wreck.draw_glass(mut p)
     shop_purse(g.shop, mut p)
     note_button(mut p, g.music)
     button(mut p, .Top, upper_x(0), INK, WHITE, "Terug naar de", "werkplaats")
@@ -346,10 +368,11 @@ fn Play.words_outside(g: Play, mut p: kit.Picture) {
     }
     let age = g.clock - g.found_at
     if g.found_at > 0 && age < 80 { p.words.text(.Middle, 0.0, -20.0 - age.to_f32() * 0.12, 8.0, SUN.faded((2.0 - age.to_f32() / 40.0).min(1.0)), "+ € ${g.found}") }
-    if g.clock - g.turned < 420 { p.words.text(.Bottom, 0.0, 6.0, 4.2, WHITE, "Stuur met je vinger of met de pijltjes. Zoek de munten!") }
-    if g.unpaid && g.clock - g.turned < 420 && g.drive.stuck_for <= 0.7 { p.words.text(.Bottom, 0.0, 12.0, 4.2, SUN, "Nog niet gekocht? Dan blijft het in de werkplaats.") }
-    if g.drive.stuck_for > 0.7 { p.words.text(.Bottom, 0.0, 12.0, 5.0, WHITE, "Je zit vast in de modder! Little E komt helpen.") }
+    if g.clock - g.turned < 420 { p.words.text(.Bottom, -14.0, 6.0, 3.9, WHITE, if g.clock - g.turned < 240 { "Stuur met je vinger of met de pijltjes. Zoek de munten!" } else { "Met de oranje knop ga je aan het werk." }) }
+    if g.unpaid && g.clock - g.turned < 420 && g.drive.stuck_for <= 0.7 { p.words.text(.Bottom, -14.0, 12.0, 3.9, SUN, "Nog niet gekocht? Dan blijft het in de werkplaats.") }
+    if g.drive.stuck_for > 0.7 { p.words.text(.Bottom, -14.0, 12.0, 4.4, WHITE, "Je zit vast in de modder! Little E komt helpen.") }
     drive_stick(g.drive, mut p)
+    g.work.words(mut p, g.wreck, g.ride(), g.drive.at)
 }
 
 /// One step outside: driving, dirt, coins, and the way home.
@@ -357,6 +380,7 @@ fn Play.outside(mut g: Play, i: kit.Input, mut s: kit.Sound) {
     let c = g.car.to_u64()
     let r = g.ride()
     let body = body_of(r)
+    let hoots = false
     if g.home_at is .Some(since) {
         if g.clock - since >= NIGHT { g.come_home() ; return }
     }
@@ -365,11 +389,15 @@ fn Play.outside(mut g: Play, i: kit.Input, mut s: kit.Sound) {
     let on_note = i.pressed(CLICK) && kit.over_at(i.now, .Top, NOTE_X, UP, NOTE, NOTE)
     if on_note { g.music = !g.music ; s.play(.Own(PRESS), kit.How {}) }
     let (gas, wheel) = wants(mut g.drive, i, CLICK, [AHEAD, BACK, LEFT, RIGHT])
-    if on_button || on_note || g.home_at.is_some() { g.drive.let_go() ; gas = 0.0 ; wheel = 0.0 }
+    let on_work = i.pressed(CLICK) && kit.over_at(i.now, .Bottom, DO_X, DO_Y, DO_WIDE, DO_HIGH)
+    let works = (on_work || i.pressed(DO)) && g.home_at.is_none()
+    if on_button || on_note || on_work || g.home_at.is_some() { g.drive.let_go() ; gas = 0.0 ; wheel = 0.0 }
     // a tap hoots
-    if i.pressed(CLICK) { g.down = g.clock ; g.point = (i.now.point_x, i.now.point_y) ; g.on_button = on_button || on_note }
+    if i.pressed(CLICK) { g.down = g.clock ; g.point = (i.now.point_x, i.now.point_y) ; g.on_button = on_button || on_note || on_work }
+    if works && g.work.job(r) == .Hoot { g.horn = g.clock ; hoots = true ; sound_toot(mut s, g.car) }
     if i.let_go(CLICK) && !g.on_button && g.clock - g.down < 14 && (i.now.point_x - g.point.0).abs() + (i.now.point_y - g.point.1).abs() < 0.04 {
         g.horn = g.clock
+        hoots = true
         sound_toot(mut s, g.car)
     }
     let grip = g.drive.grip(body, r.tyre())
@@ -377,6 +405,7 @@ fn Play.outside(mut g: Play, i: kit.Input, mut s: kit.Sound) {
     if r.car == LITTLE { grip = grip.max(0.45) }
     let yaw = g.drive.yaw
     let speed = g.drive.speed
+    g.drive.speed *= g.wreck.fells(bully_of(g.drive, body, g.car), mut g.walls, mut s)
     g.drive.step(body, gas, wheel, grip, g.walls)
     if r.car != LITTLE {
         let said = g.friend.left
@@ -395,15 +424,28 @@ fn Play.outside(mut g: Play, i: kit.Input, mut s: kit.Sound) {
         g.rides[c].trail = (r.trail - turn - speed * kit.STEP / long * r.trail.sin()).clamp(-1.1, 1.1)
     }
     let on = ground(g.drive.at.x, g.drive.at.z)
+    let bully = bully_of(g.drive, body, g.car)
+    if on != g.was_on && (on == .Mud || on == .Water) { g.wreck.dives(bully, on, mut s) }
+    g.was_on = on
+    g.wreck.sprays(bully, r, on, g.drive.slip, mut s)
+    let (euros, keeps) = g.work.step(works, bully, r, mut g.wreck, mut g.village, mut g.traffic, mut g.walls, grip, g.drive.steer, g.drive.bump, mut s)
+    g.drive.speed *= keeps
+    if euros > 0 { g.shop.earn(euros) ; g.found = euros ; g.found_at = g.clock }
+    // the lorry shows what it carries as long as it is full
+    if r.car == TRUCK { g.rides[c].chosen[3] = if g.work.much >= 0.995 { g.work.cargo.number() } else { 0 } }
+    g.wreck.step(bully, mut s)
+    g.drive.speed *= g.traffic.step(bully, body, g.village, mut g.wreck, hoots, mut s)
+    g.village.step(bully, mut g.wreck, g.walls, hoots, if r.car == LITTLE { kit.vec3(9000.0, 0.0, 0.0) } else { g.friend.at }, mut s)
     let before = g.grime.tyres[c][0]
     g.gets_dirty(r, on)
     if before < 0.3 && g.grime.tyres[c][0] >= 0.3 { s.play(.Own(SPLAT + g.clock % 3), kit.How {}) }
     // the starter first, and then it runs
     let runs = ((g.clock - g.turned).to_f32() / 60.0 - 0.6).clamp(0.0, 1.0)
     sound_motor(mut s, g.car, g.drive.speed.abs() / body.quick + 0.5 * g.drive.slip, gas.abs() * (0.55 + 0.45 * g.drive.slip), 0.62 * runs)
+    if g.siren() { s.hold(.Own(SIREN), kit.How { loud: 0.55, fade_in: 0.1, fade_out: 0.4 }) }
     sound_ground(mut s, g.car, on, g.drive.speed, g.drive.slip)
     // big ones beep when they go back
-    if g.car >= TRUCK && g.car <= DIGGER && gas < -0.1 && g.drive.speed < -0.2 && g.clock % 50 == 0 { s.play(.Own(BEEP), kit.How { loud: 0.35 }) }
+    if ((g.car >= TRUCK && g.car <= DIGGER) || g.car == FIRE) && gas < -0.1 && g.drive.speed < -0.2 && g.clock % 50 == 0 { s.play(.Own(BEEP), kit.How { loud: 0.35 }) }
     // the coins: near the vehicle's middle line
     let way = kit.turn_about(kit.UP, g.drive.yaw).apply(kit.AHEAD)
     for k in 0..g.coins.len() {
@@ -432,6 +474,7 @@ impl kit.Game for Play {
             .action("right", ["KeyD", "ArrowRight"])
             .action("ahead", ["KeyW", "ArrowUp"])
             .action("back", ["KeyS", "ArrowDown"])
+            .action("do", ["Space", "KeyE"])
             .saves("autobouwe", 1)
             .mouse(.Point).even().touch()
             .add_models(FILES)
@@ -443,13 +486,14 @@ impl kit.Game for Play {
     fn start(_seed: u64, _detail: u32) -> Self {
         let drive = drive_from(kit.vec3(0.0, 0.0, 0.0), 0.0)
         let none: [u32; 6] = [0, 0, 0, 0, 0, 0]
-        let g = Play { mode: .Workshop, turned: 0, home_at: .None, left: false, drive, friend: friend_from(kit.vec3(3.0, 0.0, 6.0), 0.0), walls: walls(), coins: coins(), taken: [],
-            found: 0, found_at: 0, shop: shop_new(), fitted: [none, none, none, none, none, none, none], down: 0,
-            clock: 1000, rides: [fresh(0), fresh(1), fresh(2), fresh(3), fresh(4), fresh(5), fresh(6)], car: 0, came: 0, side: 1.0, changed: [0, 0, 0, 0, 0, 0], yaw: 0.72, tilt: 0.20, away: 1.0, yaw_was: 0.72, tilt_was: 0.20, away_was: 1.0,
+        let g = Play { mode: .Workshop, turned: 0, home_at: .None, left: false, drive, friend: friend_from(kit.vec3(3.0, 0.0, 6.0), 0.0), walls: walls(), wreck: wreck_new(walls()), village: village_new(), traffic: traffic_new(), work: work_new(fresh(0)), was_on: .Yard, coins: coins(), taken: [],
+            found: 0, found_at: 0, shop: shop_new(), fitted: [none, none, none, none, none, none, none, none, none], down: 0,
+            clock: 1000, rides: [fresh(0), fresh(1), fresh(2), fresh(3), fresh(4), fresh(5), fresh(6), fresh(7), fresh(8)], car: 0, came: 0, side: 1.0, changed: [0, 0, 0, 0, 0, 0], yaw: 0.72, tilt: 0.20, away: 1.0, yaw_was: 0.72, tilt_was: 0.20, away_was: 1.0,
             fit: 11.0, fit_was: 11.0, middle: -1.5, middle_was: -1.5,
             spin: 0.0, point: (0.0, 0.0), moved: 0.0, on_button: false, quiet: 0, unpaid: false, touched: false, horn: 0,
             grime: grime_new(), hose: false, jet: .None, portal: .None, at_portal: HOME, at_portal_was: HOME, shone: 0, was_dirty: true, music: true }
-        for k in 0..7u64 { g.grime.all(g.rides[k], if k == LITTLE.to_u64() { 0.12 } else { 1.0 }) }
+        for k in [0u64, 5] { g.rides[k].chosen[4] = 2 ; g.fitted[k][4] = 2 }
+        for k in 0..CARS.to_u64() { g.grime.all(g.rides[k], if k == LITTLE.to_u64() { 0.12 } else { 1.0 }) }
         g
     }
 
@@ -465,8 +509,8 @@ impl kit.Game for Play {
         let r = g.ride()
         // the tipper goes up with its button, the pipe turns out; both are in while one drives
         let still = g.portal.is_none() && g.mode == .Workshop
-        g.rides[c].bed = glide(r.bed, if r.has(.Bed) == 1 && still { 1.0 } else { 0.0 }, 0.03)
-        g.rides[c].pipe = glide(r.pipe, if r.has(.Pipe) == 1 && still { 1.0 } else { 0.0 }, 0.04)
+        g.rides[c].bed = glide(r.bed, if (r.has(.Bed) == 1 && still) || (g.mode == .Outside && r.car == TRUCK && g.work.does == .Tips) { 1.0 } else { 0.0 }, 0.03)
+        g.rides[c].pipe = glide(r.pipe, if (r.has(.Pipe) == 1 && still) || (g.mode == .Outside && r.car == COMBINE && g.work.does == .Tips) { 1.0 } else { 0.0 }, 0.04)
         g.hears(r, i, mut s)
         if g.mode == .Outside { g.outside(i, mut s) ; return }
         if g.shop.is_open() {
@@ -598,7 +642,7 @@ impl kit.Game for Play {
         s.text("shop", g.shop.save())
         s.count("car", g.car.to_i64())
         s.count("music", if g.music { 1 } else { 0 })
-        for k in 0..7u64 {
+        for k in 0..CARS.to_u64() {
             let on = g.stays(k.to_u32())
             s.counts("fitted$k", [on[n].to_i64() for n in 0..6u64])
             s.number("dirt$k", (g.grime.much(Ride { car: k.to_u32(), chosen: on }) * 20.0).round() / 20.0)
@@ -606,9 +650,9 @@ impl kit.Game for Play {
     }
     fn load(mut g: Self, s: kit.Saved) -> bool {
         g.shop = shop_load(s.text("shop", 2000) ?? "")
-        g.car = (s.count("car", 0, 6) ?? 0).to_u32()
+        g.car = (s.count("car", 0, 8) ?? 0).to_u32()
         g.music = (s.count("music", 0, 1) ?? 1) == 1
-        for k in 0..7u64 {
+        for k in 0..CARS.to_u64() {
             let car = k.to_u32()
             let all = kinds(car)
             if s.counts("fitted$k", 6, 0, 7) is .Some(row) && row.len() == 6 {
@@ -627,10 +671,10 @@ impl kit.Game for Play {
 
     fn draw(g: Self, mut p: kit.Picture) {
         let k = p.between
-let out = g.mode == .Outside
+        let out = g.mode == .Outside
         let r = g.ride()
         let body = body_of(r)
-        p.camera = if out { g.drive.camera(body, k) } else { eye(glide(g.yaw_was, g.yaw, k), glide(g.tilt_was, g.tilt, k), glide(g.away_was * g.fit_was, g.away * g.fit, k), glide(g.middle_was, g.middle, k)) }
+        p.camera = if out { g.work.camera(g.drive.camera(body, k), r, Place { at: g.drive.place(k), turn: g.drive.turn(k) }, k) } else { eye(glide(g.yaw_was, g.yaw, k), glide(g.tilt_was, g.tilt, k), glide(g.away_was * g.fit_was, g.away * g.fit, k), glide(g.middle_was, g.middle, k)) }
         p.time = g.clock.to_f32() * kit.STEP
         world_light(mut p)
         p.sun = kit.vec3(0.60, 0.60, -0.12)
@@ -638,7 +682,8 @@ let out = g.mode == .Outside
         let wet = if out { 0.36 * ((40.0 - g.drive.at.length()) / 15.0).clamp(0.0, 1.0) } else { 0.36f32 }
         if wet > 0.0 { p.wet = .Some(kit.Wet { level: 0.0, much: wet }) }
 
-        world_draw(mut p, 0, p.time)
+        world_draw(mut p, 0, p.time, g.wreck)
+        g.wreck.draw(mut p)
         // the vehicle: it rolls in, dips when something is put on it, and when it hoots
         let shake: f32 = 0.0
         for n in 0..6u64 { shake += springs(g.clock - g.changed[n]) * (if n == 0 { 0.0f32 } else { 0.035 }) }
@@ -647,9 +692,11 @@ let out = g.mode == .Outside
         let age = ((g.clock - g.came).to_f32() / ROLL.to_f32()).min(1.0)
         let in_from = if out { 0.0f32 } else { (1.0 - age) * (1.0 - age) * 13.0 }
         let sway = shake * (if r.car == LITTLE { 0.5f32 } else { 1.0 })
-        let o = if out { Place { at: g.drive.place(k).plus(kit.vec3(0.0, sway, 0.0)), turn: nod.then(g.drive.turn(k)) } } else { Place { at: kit.vec3(0.0, sway, in_from), turn: nod } }
-        ride_draw(mut p, r, o, g.grime, Look { lit: r.has(.Lights) == 1 || (g.horn > 0 && g.clock - g.horn < 24), rolled: if out { g.drive.rolled } else { -in_from }, steer: if out { g.drive.steer } else { 0.0 },
+        let o = if out { Place { at: g.drive.place(k).plus(kit.vec3(0.0, sway + glide(g.work.hop_was, g.work.hop, k), 0.0)), turn: nod.then(g.drive.turn(k)) } } else { Place { at: kit.vec3(0.0, sway, in_from), turn: nod } }
+        ride_draw(mut p, r, o, g.grime, Look { lit: r.has(.Lights) == 1 || (g.horn > 0 && g.clock - g.horn < 24), alarm: g.siren(), rolled: if out { g.drive.rolled } else { -in_from }, steer: if out { g.drive.steer } else { 0.0 },
             grown: 1.0 + springs(g.clock - g.changed[2]) * 0.06, sees: p.camera.at, clock: p.time })
+        // a tree between the eye and the vehicle opens up
+        if out { p.see = .Some(kit.See { at: o.point(kit.vec3(0.0, 1.3, 0.0)), wide: 8.0 }) }
         if out { g.draw_outside(mut p, r, o) }
 
         // the wash
@@ -748,10 +795,10 @@ let out = g.mode == .Outside
 
     fn state(_g: Self) -> kit.State { .Playing }
     fn auto(_g: Self) -> Option<kit.Moves> { .None }
-    /// For looking at one vehicle: car0 to car6 as they come, clean0 to clean6 with other things on them.
-    fn scenes() -> Vec<str> { ["car0", "car1", "car2", "car3", "car4", "car5", "car6", "clean0", "clean1", "clean2", "clean3", "clean4", "clean5", "clean6", "mud", "town", "nature"] }
+    /// For looking at one vehicle: car0 to car8 as they come, clean0 to clean8 with other things on them.
+    fn scenes() -> Vec<str> { ["car0", "car1", "car2", "car3", "car4", "car5", "car6", "car7", "car8", "clean0", "clean1", "clean2", "clean3", "clean4", "clean5", "clean6", "clean7", "clean8", "mud", "tip", "spray", "reap", "dig", "leap", "scoop", "mow", "herd", "street", "blaze", "stunt", "fell", "cabin"] }
     fn scene(mut g: Self, name: str) {
-        for k in 0..7u32 {
+        for k in 0..CARS {
             if name == "car$k" { g.car = k }
             if name == "clean$k" {
                 g.car = k
@@ -763,11 +810,23 @@ let out = g.mode == .Outside
         g.came = 0
         g.touched = true
         // outside: the lorry on its road tyres before a pool of mud, and two places to look at
-        if name == "mud" || name == "town" || name == "nature" {
-            g.car = if name == "mud" { TRUCK } else if name == "town" { SHOVEL } else { TRACTOR }
+        if name == "mud" {
+            g.car = TRUCK
             g.grime.all(g.ride(), 0.1)
             g.go_out()
-            g.drive = match name { "mud" => drive_from(kit.vec3(-20.0, 0.0, -24.0), 0.0), "town" => drive_from(kit.vec3(44.0, 0.0, -20.0), 0.0), _ => drive_from(kit.vec3(-58.0, 0.0, -60.0), 0.6) }
+            g.drive = drive_from(kit.vec3(-20.0, 0.0, -24.0), 0.0)
+            g.friend = friend_beside(g.drive, body_of(g.ride()))
+            g.left = true
+        }
+        // at work: each vehicle where it has something to do
+        let places: [(str, u32, u32, f32, f32, f32); 13] = [("fell", TRACTOR, 0, -21.8, 6.0, 0.0), ("cabin", TRUCK, 4, 30.0, -40.0, 3.14), ("blaze", FIRE, 0, -25.0, -47.0, 1.57), ("stunt", MONSTER, 0, 47.4, 6.0, 0.0), ("tip", TRUCK, 3, 24.0, -27.0, 0.0), ("spray", TRACTOR, 0, -6.0, -36.0, 1.57), ("reap", COMBINE, 0, -29.0, 74.0, 0.0), ("dig", DIGGER, 0, 0.0, -29.0, 0.0), ("leap", LITTLE, 0, 18.5, -23.6, 0.0), ("scoop", SHOVEL, 0, 4.0, -36.0, 0.0), ("mow", COMPACT, 0, 21.0, -6.0, 0.0), ("herd", TRUCK, 4, -30.0, -12.0, 1.57), ("street", TRUCK, 3, 46.0, -20.0, 0.0)]
+        for q in places {
+            if q.0 != name { continue }
+            g.car = q.1
+            if q.1 == TRUCK { g.rides[1].chosen[3] = if name == "tip" { 2 } else { q.2 } }
+            g.grime.all(g.ride(), 0.1)
+            g.go_out()
+            g.drive = drive_from(kit.vec3(q.3, 0.0, q.4), q.5)
             g.friend = friend_beside(g.drive, body_of(g.ride()))
             g.left = true
         }
@@ -786,6 +845,12 @@ let out = g.mode == .Outside
         n.number("yaw", g.yaw)
         n.number("portal", g.at_portal)
         n.flag("music", g.music)
+        n.count("wrecked", g.wreck.count.to_i64())
+        n.count("cargo", g.work.cargo.number().to_i64())
+        n.number("load", g.work.much)
+        n.count("earned", g.work.earned.to_i64())
+        n.count("oops", g.work.oops.to_i64())
+        n.count("laughs", g.village.laughs.to_i64())
         n.count("hoots", if g.horn > 0 { 1 } else { 0 })
     }
 }

@@ -7,7 +7,7 @@ hold tap 6 point 0.62 -0.82
 wait 20 point 0.62 -0.82
 wait 1s
 expect chosen3 = 1
-expect chosen4 = 1
+expect chosen4 = 3
 expect dirt > 0.3
 see trailer
 hold tap 6 point 0.0 0.82

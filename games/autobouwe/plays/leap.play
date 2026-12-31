@@ -1,0 +1,8 @@
+# Little E leaps
+scene leap
+wait 0.5s
+tap do
+wait 20
+see leaps
+wait 1s
+expect laughs >= 1

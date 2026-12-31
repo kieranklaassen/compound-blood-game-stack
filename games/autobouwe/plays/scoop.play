@@ -1,0 +1,14 @@
+# the shovel takes sand and lets it fall on the road
+scene scoop
+wait 0.5s
+tap do
+wait 1s
+see scoops
+wait 1s
+expect cargo = 1
+wait 90 hold back
+tap do
+wait 2.4s
+expect cargo = 0
+see dropped
+expect oops = 1

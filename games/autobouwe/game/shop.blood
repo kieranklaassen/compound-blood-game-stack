@@ -2,11 +2,11 @@
 /// Nobody can lose here: a wrong answer costs nothing, there is no clock, and the panel can always be closed.
 namespace game
 
-/// One thing to buy: car 0 to 6, part 0 to 5 (paint, rims, tyres, then tools and trailers), choice 0 to 7.
+/// One thing to buy: car 0 to 8, part 0 to 5 (paint, rims, tyres, then tools and trailers), choice 0 to 7.
 @derive(Copy, Eq, Show)
 pub struct Item { pub car: u32, pub part: u32, pub choice: u32 }
 
-const SHOP_CARS: u32 = 7
+const SHOP_CARS: u32 = 9
 const SHOP_PARTS: u32 = 6
 const SHOP_CHOICES: u32 = 8
 /// No more than this goes into the purse.
@@ -97,8 +97,10 @@ fn shop_sum(money: u32, i: Item, bought: u32) -> ShopSum {
     ShopSum { plus, change, a, b, right, paid: if plus { right } else { b }, answers }
 }
 
+/// Two tools are there from the beginning: the tank of the tractor and the mower of the CK, so that each has something to do.
+fn shop_gift(i: Item) -> bool { i.part == 4 && i.choice == 2 && (i.car == 0 || i.car == 5) }
 pub fn Shop.owns(s: Shop, i: Item) -> bool {
-    shop_real(i) && (i.choice == 0 || (s.owned[shop_slot(i)] >> i.choice) & 1 == 1)
+    shop_real(i) && (i.choice == 0 || shop_gift(i) || (s.owned[shop_slot(i)] >> i.choice) & 1 == 1)
 }
 fn Shop.gives(mut s: Shop, i: Item) { if shop_real(i) { s.owned[shop_slot(i)] = s.owned[shop_slot(i)] | (1u32 << i.choice) } }
 
@@ -317,7 +319,7 @@ pub fn Shop.draw(s: Shop, mut p: kit.Picture, clock: u32) {
 pub fn Shop.save(s: Shop) -> str {
     let out = "autobouwe1 ${s.money} ${s.bought}"
     for car in 0..SHOP_CARS { for part in 0..SHOP_PARTS { for choice in 1..SHOP_CHOICES {
-        if s.owns(Item { car, part, choice }) { out.push(" $car$part$choice") }
+        if s.owns(Item { car, part, choice }) && !shop_gift(Item { car, part, choice }) { out.push(" $car$part$choice") }
     } } }
     out
 }

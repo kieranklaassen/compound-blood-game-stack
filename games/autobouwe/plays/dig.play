@@ -1,0 +1,9 @@
+# a hole in the road hits the water main
+scene dig
+wait 0.5s
+tap do
+wait 1s
+see digs
+wait 1s
+expect oops = 1
+see fountain

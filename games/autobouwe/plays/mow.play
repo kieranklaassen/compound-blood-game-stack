@@ -1,0 +1,7 @@
+# the CK mows the grass and a sheep
+scene mow
+wait 0.5s
+tap do
+wait 2.6s hold ahead
+see mows
+expect oops >= 1

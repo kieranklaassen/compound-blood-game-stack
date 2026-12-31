@@ -39,6 +39,7 @@ SETS = {
     'ck_mower': (['ck_mower_paint', 'ck_mower_iron'], [], .8, 1.0),
     'little': (['little_paint', 'little_iron'], [(.42, 0, .42, .42), (.38, .95, .24, .24)], .5, .95),
     'flat': (['flat_paint', 'flat_iron'], [(.95, -5.0, .53, .53), (.95, -6.06, .53, .53)], 1.2, .95),
+    'monster': (['monster_paint', 'monster_iron'], [(1.1, 1.55, .86, .86), (1.1, -1.55, .86, .86)], 1.0, 1.0),
 }
 MOST = 28      # patches a vehicle
 TOPS, STEP = 30, .5   # heights from z = -7, so many metres apart

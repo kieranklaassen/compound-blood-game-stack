@@ -1,4 +1,4 @@
-/// The seven vehicles: what each is made of, what can be put on it, where its wheels are, and how it is drawn.
+/// The nine vehicles: what each is made of, what can be put on it, where its wheels are, and how it is drawn.
 /// Metres; the origin is on the ground, the front looks to -z.
 namespace game
 
@@ -9,21 +9,23 @@ pub const SHOVEL: u32 = 3
 pub const DIGGER: u32 = 4
 pub const COMPACT: u32 = 5
 pub const LITTLE: u32 = 6
-pub const CARS: u32 = 7
+pub const FIRE: u32 = 7
+pub const MONSTER: u32 = 8
+pub const CARS: u32 = 9
 /// So many buttons at most.
 pub const PARTS: u64 = 6
 
 pub fn car_name(car: u32) -> str {
-    match car { 0 => "Trekker", 1 => "Kiepwagen", 2 => "Maaidorser", 3 => "Shovel", 4 => "Graafmachine", 5 => "CK2640 H", _ => "Little E" }
+    match car { 0 => "Trekker", 1 => "Kiepwagen", 2 => "Maaidorser", 3 => "Shovel", 4 => "Graafmachine", 5 => "CK2640 H", 7 => "Brandweerwagen", 8 => "Monstertruck", _ => "Little E" }
 }
 /// What a harder word means.
 pub fn car_says(car: u32) -> str {
-    match car { 0 => "sterk op de akker", 1 => "brengt zand en stenen weg", 2 => "maait graan en maïs", 3 => "schept en tilt", 4 => "graaft diepe kuilen", 5 => "klein maar handig", _ => "het kleinste trekkertje" }
+    match car { 0 => "sterk op de akker", 1 => "brengt zand en stenen weg", 2 => "maait graan en maïs", 3 => "schept en tilt", 4 => "graaft diepe kuilen", 5 => "klein maar handig", 7 => "blust elke brand", 8 => "springt over alles heen", _ => "het kleinste trekkertje" }
 }
 
 /// What a button changes.
 @derive(Copy, Eq)
-pub enum Kind { Paint, Rims, Tyres, Front, Rear, Lights, Load, Bed, Pipe, Boom, Tracks, Roof, Eyes, Hat }
+pub enum Kind { Paint, Rims, Tyres, Front, Rear, Lights, Load, Bed, Pipe, Boom, Tracks, Roof, Eyes, Hat, Jet, Nose }
 pub fn kinds(car: u32) -> Vec<Kind> {
     match car {
         0 => [.Paint, .Rims, .Tyres, .Front, .Rear, .Lights],
@@ -32,13 +34,15 @@ pub fn kinds(car: u32) -> Vec<Kind> {
         3 => [.Paint, .Rims, .Tyres, .Front, .Lights],
         4 => [.Paint, .Boom, .Tracks, .Front, .Lights],
         5 => [.Paint, .Rims, .Tyres, .Front, .Rear, .Roof],
+        7 => [.Paint, .Rims, .Tyres, .Jet, .Lights],
+        8 => [.Paint, .Rims, .Tyres, .Nose, .Lights],
         _ => [.Paint, .Rims, .Tyres, .Hat, .Rear, .Eyes],
     }
 }
 /// These are switches and faces: they cost nothing.
 pub fn is_free(kind: Kind) -> bool { match kind { .Lights => true, .Bed => true, .Pipe => true, .Eyes => true, .Load => true, _ => false } }
 pub fn title(kind: Kind) -> str {
-    match kind { .Paint => "Lak", .Rims => "Velgen", .Tyres => "Banden", .Front => "Voor", .Rear => "Achter", .Lights => "Lampen", .Load => "Lading", .Bed => "Laadbak", .Pipe => "Pijp", .Boom => "Giek", .Tracks => "Rupsbanden", .Roof => "Dak", .Eyes => "Ogen", .Hat => "Hoed" }
+    match kind { .Paint => "Lak", .Rims => "Velgen", .Tyres => "Banden", .Front => "Voor", .Rear => "Achter", .Lights => "Lampen", .Load => "Lading", .Bed => "Laadbak", .Pipe => "Pijp", .Boom => "Giek", .Tracks => "Rupsbanden", .Roof => "Dak", .Eyes => "Ogen", .Hat => "Hoed", .Jet => "Spuit", .Nose => "Neus" }
 }
 /// The names of what can be chosen; the first is there from the beginning.
 pub fn names(car: u32, kind: Kind) -> Vec<str> {
@@ -50,7 +54,7 @@ pub fn names(car: u32, kind: Kind) -> Vec<str> {
             out
         }
         .Rims => ["wit", "geel", "rood", "zilver"],
-        .Tyres => if car == TRACTOR { ["akker", "weg", "modder", "dubbel"] } else if car == TRUCK { ["weg", "akker", "modder"] } else { ["akker", "weg", "modder"] },
+        .Tyres => if car == TRACTOR { ["akker", "weg", "modder", "dubbel"] } else if car == TRUCK || car == FIRE { ["weg", "akker", "modder"] } else { ["akker", "weg", "modder"] },
         .Front => match car {
             0 => ["niets", "voorlader", "balenprikker", "sneeuwschuif"],
             2 => ["graanbord", "maïsplukker"],
@@ -60,17 +64,19 @@ pub fn names(car: u32, kind: Kind) -> Vec<str> {
         },
         .Rear => match car { 0 => ["niets", "kipkar", "giertank", "ploeg", "balenwagen"], 5 => ["niets", "grondfrees", "maaier"], _ => ["niets", "kipkar"] },
         .Lights => ["uit", "aan"],
-        .Load => ["leeg", "zand", "stenen"],
+        .Load => ["leeg", "zand", "stenen", "pompoenen", "eendjes"],
         .Bed => ["omlaag", "omhoog"],
         .Pipe => ["in", "uit"],
         .Boom => ["als de lak", "zwart", "geel", "wit"],
         .Tracks => ["rubber", "staal"],
         .Roof => ["beugel", "zonnedak"],
+        .Jet => ["water", "schuim", "bellen"],
+        .Nose => ["niets", "haai", "stier", "clown"],
         .Eyes => ["blij", "slaperig", "boos"],
         .Hat => ["niets", "strik", "pet", "feesthoed"],
     }
 }
-fn factory(car: u32) -> u32 { match car { 1 => 2, 2 => 1, 3 => 3, 4 => 4, 5 => 4, _ => 0 } }
+fn factory(car: u32) -> u32 { match car { 1 => 2, 2 => 1, 3 => 3, 4 => 4, 5 => 4, 8 => 5, _ => 0 } }
 fn paint(car: u32, k: u32) -> kit.Color {
     match (factory(car) + k) % 7 { 0 => kit.rgb(0xC4201A), 1 => kit.rgb(0x2C7A32), 2 => kit.rgb(0x1E57A8), 3 => kit.rgb(0xF0B41C), 4 => kit.rgb(0xE8661A), 5 => kit.rgb(0x33373C), _ => kit.rgb(0xE77FA6) }
 }
@@ -96,9 +102,9 @@ pub fn slot(car: u32, kind: Kind) -> u64 {
         .Paint => 0,
         .Rims => if car == DIGGER { 9 } else { 1 },
         .Tyres => if car == DIGGER { 9 } else { 2 },
-        .Front => if car == TRUCK || car == LITTLE { 9 } else { 3 },
+        .Front => if car == TRUCK || car >= LITTLE { 9 } else { 3 },
         .Rear => if car == TRACTOR || car == COMPACT || car == LITTLE { 4 } else { 9 },
-        .Lights => if car <= COMBINE { 5 } else if car <= DIGGER { 4 } else { 9 },
+        .Lights => if car <= COMBINE { 5 } else if car <= DIGGER || car > LITTLE { 4 } else { 9 },
         .Load => if car == TRUCK { 3 } else { 9 },
         .Bed => if car == TRUCK { 4 } else { 9 },
         .Pipe => if car == COMBINE { 4 } else { 9 },
@@ -106,6 +112,8 @@ pub fn slot(car: u32, kind: Kind) -> u64 {
         .Tracks => if car == DIGGER { 2 } else { 9 },
         .Roof => if car == COMPACT { 5 } else { 9 },
         .Hat => if car == LITTLE { 3 } else { 9 },
+        .Jet => if car == FIRE { 3 } else { 9 },
+        .Nose => if car == MONSTER { 3 } else { 9 },
         .Eyes => if car == LITTLE { 5 } else { 9 },
     }
 }
@@ -114,7 +122,7 @@ pub fn Ride.has(r: Ride, kind: Kind) -> u32 { let k = slot(r.car, kind) ; if k <
 /// The tyre by its use: 0 field, 1 road, 2 mud, 3 double.
 pub fn Ride.tyre(r: Ride) -> u32 {
     let k = r.has(.Tyres)
-    match r.car { 1 => match k { 0 => 1, 1 => 0, _ => 2 }, 4 => if r.has(.Tracks) == 1 { 2 } else { 0 }, _ => k }
+    match r.car { 1 | 7 => match k { 0 => 1, 1 => 0, _ => 2 }, 4 => if r.has(.Tracks) == 1 { 2 } else { 0 }, _ => k }
 }
 /// Something that hangs behind on a hook. The plough is held stiffly.
 pub fn Ride.long(r: Ride) -> bool { r.has(.Rear) != 0 && r.car != COMPACT && !(r.car == TRACTOR && r.has(.Rear) == 3) }
@@ -199,6 +207,25 @@ pub fn groups(r: Ride) -> Vec<Group> {
                 _ => {}
             }
         }
+        7 => {
+            // the same cab, frame and body as the lorry, so the same places for mud, kept further on
+            let extra = PATCHES + SKIN[TIPPER_SKIN].many - SKIN[TRUCK_SKIN].first
+            let front = group(.Some(TRUCK_SKIN), [pc(F_FIRE_PAINT, 1), pc(F_FIRE_IRON, 0), NO, NO])
+            front.extra = extra
+            out.push(front)
+            let body = group(.Some(TRUCK_BED_SKIN), [NO, NO, NO, NO])
+            body.extra = extra
+            out.push(body)
+        }
+        8 => {
+            out.push(group(.Some(MONSTER_SKIN), [pc(F_MONSTER_PAINT, 1), pc(F_MONSTER_IRON, 0), NO, NO]))
+            let nose = match r.has(.Nose) { 1 => F_NOSE_SHARK, 2 => F_NOSE_BULL, 3 => F_NOSE_CLOWN, _ => 9999u32 }
+            if nose != 9999 {
+                let g = group(.None, [pc(nose, 6), NO, NO, NO])
+                g.at = kit.vec3(0.0, 1.66, -2.76)
+                out.push(g)
+            }
+        }
         _ => {
             out.push(group(.Some(LITTLE_SKIN), [pc(F_LITTLE_PAINT, 1), pc(F_LITTLE_IRON, 0), NO, NO]))
             let hat = match r.has(.Hat) { 1 => F_BOW_IRON, 2 => F_CAP_IRON, 3 => F_PARTY_IRON, _ => 9999u32 }
@@ -235,11 +262,12 @@ pub fn wheels(r: Ride) -> Vec<Wheel> {
     // from the middle, along, radius, width, does it steer
     let rows: Vec<(f32, f32, f32, f32, bool)> = match r.car {
         0 => if r.tyre() == 3 { [(1.02, 0.0, 0.97, 0.62, false), (0.94, -2.78, 0.73, 0.50, true), (1.69, 0.0, 0.97, 0.62, false)] } else { [(1.02, 0.0, 0.97, 0.62, false), (0.94, -2.78, 0.73, 0.50, true)] },
-        1 => [(1.05, -4.55, 0.53, 0.34, true), (1.08, -0.68, 0.53, 0.33, false), (1.08, 0.68, 0.53, 0.33, false), (0.72, -0.68, 0.53, 0.33, false), (0.72, 0.68, 0.53, 0.33, false)],
+        1 | 7 => [(1.05, -4.55, 0.53, 0.34, true), (1.08, -0.68, 0.53, 0.33, false), (1.08, 0.68, 0.53, 0.33, false), (0.72, -0.68, 0.53, 0.33, false), (0.72, 0.68, 0.53, 0.33, false)],
         2 => [(1.25, -1.9, 0.92, 0.75, false), (1.1, 2.0, 0.56, 0.45, true)],
         3 => [(0.98, -1.45, 0.78, 0.58, true), (0.98, 1.45, 0.78, 0.58, false)],
         4 => [],
         5 => [(0.52, 0.0, 0.52, 0.38, false), (0.50, -1.67, 0.34, 0.22, true)],
+        8 => [(1.10, 1.55, 0.86, 0.70, false), (1.10, -1.55, 0.86, 0.70, true)],
         _ => [(0.42, 0.0, 0.42, 0.34, false), (0.38, -0.95, 0.24, 0.20, true)],
     }
     for row in rows { for side in [1.0f32, -1.0] {
@@ -259,13 +287,13 @@ pub fn wheels(r: Ride) -> Vec<Wheel> {
 }
 
 /// How dirty everything is: each patch 1 to 0 and the foam on it, the tyres of each vehicle, and the dust on its paint.
-pub struct Grime { pub mud: Vec<f32>, pub foam: Vec<f32>, pub tyres: [[f32; 12]; 7], pub dust: [f32; 7] }
+pub struct Grime { pub mud: Vec<f32>, pub foam: Vec<f32>, pub tyres: [[f32; 12]; 9], pub dust: [f32; 9] }
 pub fn grime_new() -> Grime {
     let mud: Vec<f32> = []
     let foam: Vec<f32> = []
-    for _ in 0..PATCHES + SKIN[TIPPER_SKIN].many { mud.push(0.0) ; foam.push(0.0) }
+    for _ in 0..PATCHES + SKIN[TIPPER_SKIN].many + SKIN[TRUCK_SKIN].many + SKIN[TRUCK_BED_SKIN].many { mud.push(0.0) ; foam.push(0.0) }
     let row: [f32; 12] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-    Grime { mud, foam, tyres: [row, row, row, row, row, row, row], dust: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] }
+    Grime { mud, foam, tyres: [row, row, row, row, row, row, row, row, row], dust: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] }
 }
 /// All of one vehicle at once: 1 as dirty as can be, 0 clean.
 pub fn Grime.all(mut d: Grime, r: Ride, much: f32) {
@@ -306,12 +334,14 @@ pub fn top_at(r: Ride, z: f32) -> f32 {
         let k = ((z - g.at.z) / g.size + 7.0) * 2.0
         if k >= 0.0 && k < 30.0 { best = best.max(SKIN[s].top[k.to_u64()] * g.size) }
     } }
+    // the ladder and the cannon on the roof
+    if r.car == FIRE && z < 2.5 && z > -4.2 { best = best.max(2.95) }
     best
 }
 /// Half its width, for the brushes at its sides, and what hangs off it: how far it comes ahead and behind.
-pub fn half_wide(r: Ride) -> f32 { match r.car { 0 => if r.tyre() == 3 { 2.0 } else { 1.34 }, 1 => 1.32, 2 => 1.64, 3 => 1.30, 4 => 1.50, 5 => 0.76, _ => if r.has(.Rear) == 1 { 0.66 } else { 0.62 } } }
-pub fn ahead_of(r: Ride) -> f32 { match r.car { 0 => match r.has(.Front) { 0 => 3.9, 3 => 5.0, _ => 5.4 }, 1 => 6.1, 2 => 5.3, 3 => 4.3, 4 => 4.9, 5 => if r.has(.Front) == 1 { 3.2 } else { 2.2 }, _ => 1.3 } }
-pub fn behind_of(r: Ride) -> f32 { match r.car { 0 => match r.has(.Rear) { 0 => 1.3, 1 => 6.3, 2 => 7.1, 3 => 5.0, _ => 7.4 }, 1 => 2.2, 2 => 3.8, 3 => 3.0, 4 => 2.4, 5 => match r.has(.Rear) { 0 => 1.0, 1 => 1.8, _ => 2.7 }, _ => if r.has(.Rear) == 1 { 2.9 } else { 0.6 } } }
+pub fn half_wide(r: Ride) -> f32 { match r.car { 0 => if r.tyre() == 3 { 2.0 } else { 1.34 }, 1 => 1.32, 2 => 1.64, 3 => 1.30, 4 => 1.50, 5 => 0.76, 7 => 1.32, 8 => 1.46, _ => if r.has(.Rear) == 1 { 0.66 } else { 0.62 } } }
+pub fn ahead_of(r: Ride) -> f32 { match r.car { 0 => match r.has(.Front) { 0 => 3.9, 3 => 5.0, _ => 5.4 }, 1 => 6.1, 2 => 5.3, 3 => 4.3, 4 => 4.9, 5 => if r.has(.Front) == 1 { 3.2 } else { 2.2 }, 7 => 6.1, 8 => if r.has(.Nose) == 0 { 2.9 } else { 3.1 }, _ => 1.3 } }
+pub fn behind_of(r: Ride) -> f32 { match r.car { 0 => match r.has(.Rear) { 0 => 1.3, 1 => 6.3, 2 => 7.1, 3 => 5.0, _ => 7.4 }, 1 => 2.2, 2 => 3.8, 3 => 3.0, 4 => 2.4, 5 => match r.has(.Rear) { 0 => 1.0, 1 => 1.8, _ => 2.7 }, 7 => 2.6, 8 => 2.6, _ => if r.has(.Rear) == 1 { 2.9 } else { 0.6 } } }
 
 /// Where a vehicle stands in the world, and how it is turned.
 @derive(Copy)
@@ -322,6 +352,8 @@ pub fn Place.point(o: Place, v: kit.Vec3) -> kit.Vec3 { o.at.plus(o.turn.apply(v
 @derive(Copy)
 pub struct Look {
     pub lit: bool = false
+    /// The blue lamps go round.
+    pub alarm: bool = false
     /// Too far away to see its mud.
     pub far: bool = false
     /// Its wheels: how far they have rolled in metres, how they steer, and how much they have grown for a moment.
@@ -352,7 +384,7 @@ pub fn ride_draw(mut p: kit.Picture, r: Ride, o: Place, d: Grime, look: Look) {
             let fresh = match it.tint { 1 => paint(r.car, r.has(.Paint)), 2 => kit.rgb(0xFFC43C),
                 3 => match r.has(.Boom) { 0 => paint(r.car, r.has(.Paint)), 1 => kit.rgb(0x33373C), 2 => kit.rgb(0xF0B41C), _ => kit.rgb(0xF2EFE6) }, _ => WHITEST }
             let color = match it.tint {
-                4 => WHITEST, 5 => WHITEST,
+                4 => WHITEST, 5 => WHITEST, 6 => WHITEST,
                 0 => WHITEST.mix(MUD_ON_IT, share * 0.3).mix(DUST, dust * 0.45),
                 _ => fresh.mix(MUD_ON_IT, share * 0.42).mix(DUST, dust * 0.72),
             }
@@ -377,8 +409,17 @@ pub fn ride_draw(mut p: kit.Picture, r: Ride, o: Place, d: Grime, look: Look) {
         } }
     }
     if look.lit {
-        let (x, y, z): (f32, f32, f32) = match r.car { 0 => (0.45f32, 1.5f32, -4.1f32), 1 => (0.85, 0.9, -6.3), 2 => (0.7, 2.6, -3.3), 3 => (0.5, 2.0, -2.4), 4 => (0.6, 2.6, -1.3), 5 => (0.25, 1.0, -2.3), _ => (0.2, 0.7, -1.4) }
+        let (x, y, z): (f32, f32, f32) = match r.car { 0 => (0.45f32, 1.5f32, -4.1f32), 1 => (0.85, 0.9, -6.3), 2 => (0.7, 2.6, -3.3), 3 => (0.5, 2.0, -2.4), 4 => (0.6, 2.6, -1.3), 5 => (0.25, 1.0, -2.3), 7 => (0.85, 0.9, -6.3), 8 => (0.4, 3.0, -1.4), _ => (0.2, 0.7, -1.4) }
         for side in [-1.0f32, 1.0] { p.lamp(o.point(kit.vec3(side * x, y, z)), kit.rgb(0xFFF0CC), 7.0, 2.0) }
+    }
+    if look.alarm && r.car == FIRE {
+        for side in [-1.0f32, 1.0] {
+            let on = (look.clock * 2.6 + side * 0.25).fract() < 0.5
+            if !on { continue }
+            let at = o.point(kit.vec3(side * 0.72, 3.29, -4.95))
+            p.add(kit.Thing { shape: .Ball, at, size: kit.vec3(0.50, 0.24, 0.32), turn: o.turn, color: kit.rgb(0x3A78FF), glow: 9.0, lights: false })
+            p.lamp(at.plus(kit.UP.times(0.8)), kit.rgb(0x3A78FF), 14.0, 5.0)
+        }
     }
     let rim = rims(r.has(.Rims))
     let round = wheels(r)
