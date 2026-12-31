@@ -150,7 +150,7 @@ fn button(mut p: kit.Picture, corner: kit.Corner, x: f32, back: kit.Color, ink: 
     p.words.box(corner, x, UP, WIDE, HIGH, 2.5, back.faded(0.86))
     let (a, b) = if corner == .Top { (UP + 1.9, UP + 6.4) } else { (UP + 7.4, UP + 2.2) }
     p.words.text(corner, x, a, if small.len() > 9 { 2.8f32 } else { 3.3 }, ink.faded(0.8), small)
-    p.words.text(corner, x, b, if large.len() > 9 { 3.1f32 } else { 4.3 }, ink, large)
+    p.words.text(corner, x, b, if large.len() > 9 { 3.1f32 } else if large.len() > 8 { 3.8 } else { 4.3 }, ink, large)
 }
 
 /// The vehicle for the driving: metres, and metres a second.
