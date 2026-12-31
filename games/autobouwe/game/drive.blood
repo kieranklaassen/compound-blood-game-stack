@@ -29,7 +29,9 @@ const FRIEND_WAITS: f32 = 1.5
 /// Metres. `ahead` and `behind` count from the vehicle's origin, `base` is between the axles, `quick` the top speed in m/s.
 /// `rear` is how far behind the origin the rear axle lies: 0 for the tractor, half the base for a machine with its origin in the middle.
 @derive(Copy)
-pub struct Body { pub half_wide: f32, pub ahead: f32, pub behind: f32, pub base: f32, pub quick: f32, pub rear: f32 = 0.0 }
+pub struct Body { pub half_wide: f32, pub ahead: f32, pub behind: f32, pub base: f32, pub quick: f32, pub rear: f32 = 0.0, pub tail: f32 = 0.0 }
+/// Where it ends, with what hangs on it: a trailer is longer than what bumps into walls.
+pub fn Body.end(b: Body) -> f32 { b.behind.max(b.tail) }
 
 /// The finger's stick, in hundredths from the middle of the picture, right and down, as `p.words.box(.Middle, ..)` counts.
 @derive(Copy)
@@ -268,7 +270,7 @@ pub fn Drive.step(mut d: Drive, body: Body, gas: f32, wheel: f32, grip: f32, wal
         let spins = if low { gas.abs() * d.mired } else { 0.0 }
         d.slip = drive_ease(d.slip, spins, 0.12)
         d.rolled += (d.speed + d.slip * 4.0 * (if gas < 0.0 { -1.0f32 } else { 1.0 })) * dt
-        if !low || d.speed.abs() > 1.0 { d.stuck_for = 0.0 } else if gas.abs() > 0.2 && d.speed.abs() < 0.5 { d.stuck_for += dt }
+        if !low || d.speed.abs() > 1.0 { d.stuck_for = 0.0 } else if (gas.abs() > 0.2 || d.stuck_for > 0.3) && d.speed.abs() < 0.5 { d.stuck_for += dt }
         // the rear axle goes straight on, the front one where its wheels look
         let back = drive_spot(d.at, d.yaw, 0.0, body.rear).plus(kit.way_of(d.yaw, 0.0).times(d.speed * dt))
         d.yaw += d.speed * d.steer.tan() / body.base * dt
@@ -465,7 +467,7 @@ pub fn friend_from(at: kit.Vec3, yaw: f32) -> Friend {
         was: FriendPose { at, yaw, pitch: 0.0, roll: 0.0 }, way: kit.AHEAD, far: 0.0, gone: 0.0, tail: false }
 }
 /// Beside the tail of the big one, where it likes to be.
-pub fn friend_beside(d: Drive, body: Body) -> Friend { friend_from(drive_spot(d.at, d.yaw, body.half_wide + 1.7, body.behind + 0.8), d.yaw) }
+pub fn friend_beside(d: Drive, body: Body) -> Friend { friend_from(drive_spot(d.at, d.yaw, body.half_wide + 1.7, body.end() + 0.8), d.yaw) }
 
 fn Friend.pose(f: Friend) -> FriendPose { FriendPose { at: f.at.plus(kit.UP.times(f.hop)), yaw: f.yaw, pitch: f.pitch, roll: f.roll } }
 fn Friend.says_now(mut f: Friend, line: u32) { f.line = line ; f.left = 100 }
@@ -494,7 +496,7 @@ pub fn Friend.step(mut f: Friend, mut d: Drive, body: Body) {
             }
         }
         .Comes => {
-            let end = if f.tail { body.behind } else { body.ahead }
+            let end = if f.tail { body.end() } else { body.ahead }
             let goal = f.hitch(d, body)
             if d.stuck_for == 0.0 { f.begins(.Follows) } else {
                 let left = (2.4 - f.since.to_f32() * dt).max(0.25)
@@ -531,12 +533,12 @@ fn Friend.follows(mut f: Friend, d: Drive, body: Body, mine: kit.Vec3) {
     // in the way: the big one comes towards it
     let near = 3.0 + d.speed.abs() * 1.2
     let ahead = d.speed > 0.2 && mine.z < 0.0 && mine.z > -body.ahead - near
-    let back = d.speed < -0.1 && mine.z > 0.0 && mine.z < body.behind + near
+    let back = d.speed < -0.1 && mine.z > 0.0 && mine.z < body.end() + near
     let to = if (ahead || back) && mine.x.abs() < lane - 0.2 {
         f.going = true
         kit.vec3(f.side * (lane + 0.6), 0.0, mine.z + (if ahead { -1.5f32 } else { 1.5 }))
-    } else if d.speed < -0.1 { kit.vec3(f.side * (lane + 0.9), 0.0, mine.z.min(body.behind)) }
-    else { f.round(mine, kit.vec3(f.side * lane, 0.0, body.behind + 0.8 - 0.3 * d.speed.max(0.0)), body) }
+    } else if d.speed < -0.1 { kit.vec3(f.side * (lane + 0.9), 0.0, mine.z.min(body.end())) }
+    else { f.round(mine, kit.vec3(f.side * lane, 0.0, body.end() + 0.8 - 0.3 * d.speed.max(0.0)), body) }
     let far = mine.minus(to).length()
     if far > 2.0 || d.speed.abs() > 1.0 { f.going = true } else if far < 0.5 { f.going = false }
     let goal = drive_spot(d.at, d.yaw, to.x, to.z)
@@ -550,7 +552,7 @@ fn Friend.follows(mut f: Friend, d: Drive, body: Body, mine: kit.Vec3) {
 /// From one end of the big one to the other it goes round, never through. All seen from the big one.
 fn Friend.round(f: Friend, mine: kit.Vec3, goal: kit.Vec3, body: Body) -> kit.Vec3 {
     let lane = f.side * (body.half_wide + 1.7)
-    let (front, tail) = (-body.ahead - 0.8, body.behind + 0.6)
+    let (front, tail) = (-body.ahead - 0.8, body.end() + 0.6)
     let past = (mine.z > front && goal.z <= front) || (mine.z < tail && goal.z >= tail)
     if !past { return goal }
     if mine.x.abs() < body.half_wide + 1.0 { return kit.vec3(lane, 0.0, mine.z) }
@@ -571,9 +573,11 @@ fn Friend.goes(mut f: Friend, goal: kit.Vec3, top: f32, turns: f32) {
 /// Never in the big one or in a wall.
 fn Friend.keeps_out(mut f: Friend, d: Drive, body: Body) {
     let small = Body { half_wide: 0.68, ahead: 1.4, behind: 0.6, base: 0.95, quick: 1.0 }
+    let whole = body
+    whole.behind = body.end()
     for _ in 0..2u32 {
         for k in 0..d.near_many { if drive_apart(drive_box(f.at, f.yaw, small), d.near[k]) is .Some((n, deep)) { f.at = f.at.plus(n.times(deep)) } }
-        if drive_apart(drive_box(f.at, f.yaw, small), drive_box(d.at, d.yaw, body)) is .Some((n, deep)) { f.at = f.at.plus(n.times(deep + 0.02)) }
+        if drive_apart(drive_box(f.at, f.yaw, small), drive_box(d.at, d.yaw, whole)) is .Some((n, deep)) { f.at = f.at.plus(n.times(deep + 0.02)) }
     }
 }
 fn Drive.eye_at(d: Drive, body: Body) -> kit.Vec3 { let (_, eye) = drive_eye(d.pose(), body, d.eye_free) ; eye }
@@ -605,10 +609,10 @@ fn Friend.finds_way(mut f: Friend, d: Drive, body: Body) {
         let yaw = if tail { kit.yaw_of(way.times(-1.0)) } else { d.yaw + off }
         let far: f32 = 3.0
         while far < 26.0 && !drive_firm(d.at.plus(way.times(far)), yaw, body) { far += 0.5 }
-        let costs = far + off.abs().min(1.0) * 3.0 + (if tail { 5.0f32 } else { 0.0 })
+        let costs = far + off.abs().min(1.0) * 3.0 + (if !tail { 0.0f32 } else if body.tail > body.behind { 10.0 } else { 5.0 })
         if far >= 26.0 || costs >= best { continue }
         // room for Little E and the rope too
-        let end = d.at.plus(way.times(far + (if tail { body.behind } else { body.ahead }) + 4.0))
+        let end = d.at.plus(way.times(far + (if tail { body.end() } else { body.ahead }) + 4.0))
         if end.x.abs() > DRIVE_LAND || end.z.abs() > DRIVE_LAND { continue }
         let free = true
         for k in 0..d.near_many { if drive_meets(kit.vec3(d.at.x, -1000.0, d.at.z), kit.vec3(end.x, -1000.0, end.z), d.near[k], body.half_wide + 0.3) < 1.0 { free = false } }
@@ -617,7 +621,7 @@ fn Friend.finds_way(mut f: Friend, d: Drive, body: Body) {
 }
 /// Where it stands with the rope tight.
 fn Friend.hitch(f: Friend, d: Drive, body: Body) -> kit.Vec3 {
-    drive_spot(d.at, d.yaw, 0.0, if f.tail { body.behind } else { -body.ahead }).plus(f.way.times(2.6))
+    drive_spot(d.at, d.yaw, 0.0, if f.tail { body.end() } else { -body.ahead }).plus(f.way.times(2.6))
 }
 fn Friend.pulls(mut f: Friend, mut d: Drive, body: Body) {
     let dt = kit.STEP
@@ -664,7 +668,7 @@ pub fn Friend.turn(f: Friend, between: f32) -> kit.Turn {
 pub fn Friend.rope(f: Friend, d: Drive, body: Body, between: f32) -> Option<(kit.Vec3, kit.Vec3)> {
     if f.does != .Pulls { return .None }
     let hook = f.place(between).plus(f.turn(between).apply(kit.vec3(0.0, 0.26, 0.40)))
-    let eye = d.place(between).plus(d.turn(between).apply(kit.vec3(0.0, 0.75, if f.tail { body.behind } else { -body.ahead })))
+    let eye = d.place(between).plus(d.turn(between).apply(kit.vec3(0.0, 0.75, if f.tail { body.end() } else { -body.ahead })))
     .Some((hook, eye))
 }
 pub fn Friend.says(f: Friend) -> Option<str> {

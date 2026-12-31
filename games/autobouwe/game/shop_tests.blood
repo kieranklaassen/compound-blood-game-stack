@@ -204,3 +204,20 @@ test "shop: rubbish gives a new shop" {
 test "shop: money too high is held, and items that aren't there are left out" {
     assert shop_load("autobouwe1 5000 3 021 999 0211 02 €  721 061 020 0a1").save() == "autobouwe1 999 3 021"
 }
+
+test "a kind sits where its button is" {
+    let wrong: u32 = 0
+    for car in 0..CARS { let all = kinds(car) ; for k in 0..all.len() { if slot(car, all[k]) != k { wrong += 1 } } }
+    assert wrong == 0
+}
+test "Little E's cart keeps its own dirt" {
+    let d = grime_new()
+    let little = fresh(LITTLE)
+    little.chosen[4] = 1
+    let big = fresh(TRACTOR)
+    big.chosen[4] = 1
+    d.all(big, 1.0)
+    assert d.much(little) == 0.0
+    d.all(little, 0.0)
+    assert d.much(big) == 1.0
+}

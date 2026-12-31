@@ -53,7 +53,7 @@ pub fn names(car: u32, kind: Kind) -> Vec<str> {
         .Tyres => if car == TRACTOR { ["akker", "weg", "modder", "dubbel"] } else if car == TRUCK { ["weg", "akker", "modder"] } else { ["akker", "weg", "modder"] },
         .Front => match car {
             0 => ["niets", "voorlader", "balenprikker", "sneeuwschuif"],
-            2 => ["graanbord", "maïsbord"],
+            2 => ["graanbord", "maïsplukker"],
             3 => ["bak", "palletvork", "boomgrijper"],
             4 => ["bak", "sloophamer", "grijper"],
             _ => ["niets", "voorlader"],
@@ -90,27 +90,43 @@ pub struct Ride {
     pub trail: f32 = 0.0
 }
 pub fn fresh(car: u32) -> Ride { Ride { car, chosen: [0, 0, 0, 0, 0, 0] } }
-/// Which number is chosen for a kind; 0 where the vehicle has no such button.
-pub fn Ride.has(r: Ride, kind: Kind) -> u32 {
-    let all = kinds(r.car)
-    for k in 0..all.len() { if all[k] == kind { return r.chosen[k] } }
-    0
+/// Which button of a vehicle changes a kind; 9 where it has none. The same order as `kinds`, without making a list.
+pub fn slot(car: u32, kind: Kind) -> u64 {
+    match kind {
+        .Paint => 0,
+        .Rims => if car == DIGGER { 9 } else { 1 },
+        .Tyres => if car == DIGGER { 9 } else { 2 },
+        .Front => if car == TRUCK || car == LITTLE { 9 } else { 3 },
+        .Rear => if car == TRACTOR || car == COMPACT || car == LITTLE { 4 } else { 9 },
+        .Lights => if car <= COMBINE { 5 } else if car <= DIGGER { 4 } else { 9 },
+        .Load => if car == TRUCK { 3 } else { 9 },
+        .Bed => if car == TRUCK { 4 } else { 9 },
+        .Pipe => if car == COMBINE { 4 } else { 9 },
+        .Boom => if car == DIGGER { 1 } else { 9 },
+        .Tracks => if car == DIGGER { 2 } else { 9 },
+        .Roof => if car == COMPACT { 5 } else { 9 },
+        .Hat => if car == LITTLE { 3 } else { 9 },
+        .Eyes => if car == LITTLE { 5 } else { 9 },
+    }
 }
+/// Which number is chosen for a kind; 0 where the vehicle has no such button.
+pub fn Ride.has(r: Ride, kind: Kind) -> u32 { let k = slot(r.car, kind) ; if k < 6 { r.chosen[k] } else { 0 } }
 /// The tyre by its use: 0 field, 1 road, 2 mud, 3 double.
 pub fn Ride.tyre(r: Ride) -> u32 {
     let k = r.has(.Tyres)
     match r.car { 1 => match k { 0 => 1, 1 => 0, _ => 2 }, 4 => if r.has(.Tracks) == 1 { 2 } else { 0 }, _ => k }
 }
-pub fn Ride.long(r: Ride) -> bool { r.has(.Rear) != 0 && r.car != COMPACT }
+/// Something that hangs behind on a hook. The plough is held stiffly.
+pub fn Ride.long(r: Ride) -> bool { r.has(.Rear) != 0 && r.car != COMPACT && !(r.car == TRACTOR && r.has(.Rear) == 3) }
 
 /// A model and what tints it: 0 as made, with lamps; 1 the paint; 2 signal yellow; 3 the second colour; 4 glass.
 @derive(Copy)
 struct Piece { file: u32, tint: u32 }
-/// What moves together: some models and their dirt.
+/// What moves together: some models and their dirt. `extra`: how much further on its own dirt is kept, where two share a shape.
 @derive(Copy)
-pub struct Group { skin: Option<u64>, pieces: [Piece; 4], at: kit.Vec3, turn: kit.Turn, size: f32, behind: bool }
+pub struct Group { skin: Option<u64>, pieces: [Piece; 4], at: kit.Vec3, turn: kit.Turn, size: f32, behind: bool, extra: u64 }
 const NO: Piece = Piece { file: 9999, tint: 0 }
-fn group(skin: Option<u64>, pieces: [Piece; 4]) -> Group { Group { skin, pieces, at: kit.vec3(0.0, 0.0, 0.0), turn: kit.Turn {}, size: 1.0, behind: false } }
+fn group(skin: Option<u64>, pieces: [Piece; 4]) -> Group { Group { skin, pieces, at: kit.vec3(0.0, 0.0, 0.0), turn: kit.Turn {}, size: 1.0, behind: false, extra: 0 } }
 fn pc(file: u32, tint: u32) -> Piece { Piece { file, tint } }
 /// Turned about an axis through `pin`.
 fn Group.about(move g: Group, pin: kit.Vec3, turn: kit.Turn) -> Group { g.turn = turn ; g.at = pin.minus(turn.apply(pin)) ; g }
@@ -198,6 +214,7 @@ pub fn groups(r: Ride) -> Vec<Group> {
                 let pin = kit.vec3(0.0, 0.0, 0.42)
                 g.turn = tail
                 g.size = 0.42
+                g.extra = PATCHES - SKIN[TIPPER_SKIN].first
                 g.at = pin.plus(tail.apply(kit.vec3(0.0, 0.0, -0.22)))
                 g.behind = true
                 out.push(g)
@@ -246,20 +263,20 @@ pub struct Grime { pub mud: Vec<f32>, pub foam: Vec<f32>, pub tyres: [[f32; 12];
 pub fn grime_new() -> Grime {
     let mud: Vec<f32> = []
     let foam: Vec<f32> = []
-    for _ in 0..PATCHES { mud.push(0.0) ; foam.push(0.0) }
+    for _ in 0..PATCHES + SKIN[TIPPER_SKIN].many { mud.push(0.0) ; foam.push(0.0) }
     let row: [f32; 12] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     Grime { mud, foam, tyres: [row, row, row, row, row, row, row], dust: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] }
 }
 /// All of one vehicle at once: 1 as dirty as can be, 0 clean.
 pub fn Grime.all(mut d: Grime, r: Ride, much: f32) {
-    for g in groups(r) { if g.skin is .Some(n) { for q in SKIN[n].first..SKIN[n].first + SKIN[n].many { d.mud[q] = much } } }
+    for g in groups(r) { if g.skin is .Some(n) { for q in SKIN[n].first..SKIN[n].first + SKIN[n].many { d.mud[q + g.extra] = much } } }
     for k in 0..12u64 { d.tyres[r.car.to_u64()][k] = much }
     d.dust[r.car.to_u64()] = much * 0.25
 }
 /// How dirty the vehicle is together, 0 to 1.
 pub fn Grime.much(d: Grime, r: Ride) -> f32 {
     let (sum, n): (f32, f32) = (0.0, 0.0)
-    for g in groups(r) { if g.skin is .Some(k) { for q in SKIN[k].first..SKIN[k].first + SKIN[k].many { sum += d.mud[q] ; n += 1.0 } } }
+    for g in groups(r) { if g.skin is .Some(k) { for q in SKIN[k].first..SKIN[k].first + SKIN[k].many { sum += d.mud[q + g.extra] ; n += 1.0 } } }
     for k in 0..wheels(r).len() { sum += d.tyres[r.car.to_u64()][k] ; n += 1.0 }
     (sum / n).max(d.dust[r.car.to_u64()] * 0.25)
 }
@@ -269,8 +286,8 @@ pub fn Grime.wash(mut d: Grime, r: Ride, at: kit.Vec3, reach: f32, much: f32) ->
     for g in groups(r) { if g.skin is .Some(s) { for q in SKIN[s].first..SKIN[s].first + SKIN[s].many {
         let far = g.point(PATCH[q].at).minus(at).length()
         if far < reach {
-            if d.mud[q] > 0.0 { d.foam[q] = (d.foam[q] + 0.06).min(1.0) ; hit = true }
-            d.mud[q] = (d.mud[q] - much * (1.0 - 0.6 * far / reach)).max(0.0)
+            if d.mud[q + g.extra] > 0.0 { d.foam[q + g.extra] = (d.foam[q + g.extra] + 0.06).min(1.0) ; hit = true }
+            d.mud[q + g.extra] = (d.mud[q + g.extra] - much * (1.0 - 0.6 * far / reach)).max(0.0)
         }
     } } }
     let car = r.car.to_u64()
@@ -305,6 +322,8 @@ pub fn Place.point(o: Place, v: kit.Vec3) -> kit.Vec3 { o.at.plus(o.turn.apply(v
 @derive(Copy)
 pub struct Look {
     pub lit: bool = false
+    /// Too far away to see its mud.
+    pub far: bool = false
     /// Its wheels: how far they have rolled in metres, how they steer, and how much they have grown for a moment.
     pub rolled: f32 = 0.0
     pub steer: f32 = 0.0
@@ -324,7 +343,7 @@ pub fn ride_draw(mut p: kit.Picture, r: Ride, o: Place, d: Grime, look: Look) {
     let dust = d.dust[car]
     for g in groups(r) {
         let share: f32 = 0.0
-        if g.skin is .Some(s) { for q in SKIN[s].first..SKIN[s].first + SKIN[s].many { share += d.mud[q] / SKIN[s].many.to_f32() } }
+        if g.skin is .Some(s) { for q in SKIN[s].first..SKIN[s].first + SKIN[s].many { share += d.mud[q + g.extra] / SKIN[s].many.to_f32() } }
         let at = o.point(g.at)
         let turn = g.turn.then(o.turn)
         let size = kit.vec3(g.size, g.size, g.size)
@@ -341,17 +360,18 @@ pub fn ride_draw(mut p: kit.Picture, r: Ride, o: Place, d: Grime, look: Look) {
             else { p.add(kit.Thing { shape: .Model(it.file), at, turn, size, color }) }
         }
         // the mud: each patch sinks into what it lies on as it is washed
+        if look.far { continue }
         if g.skin is .Some(s) { for q in SKIN[s].first..SKIN[s].first + SKIN[s].many {
-            let much = d.mud[q]
-            if much > 0.02 { p.add(kit.Thing { shape: .Model(F_DIRT + q.to_u32()), at: at.plus(turn.apply(PATCH[q].way.times((much - 1.0) * SINK * g.size))), turn, size, casts: false }) }
-            let f = d.foam[q]
+            let much = d.mud[q + g.extra]
+            if much > 0.04 { p.add(kit.Thing { shape: .Model(F_DIRT + q.to_u32()), at: at.plus(turn.apply(PATCH[q].way.times((much - 1.0) * SINK * g.size))), turn, size, casts: false }) }
+            let f = d.foam[q + g.extra]
             if f > 0.02 {
                 let dice = kit.dice(q + 1, "foam")
-                for _ in 0..12u32 {
+                for _ in 0..5u32 {
                     let off = kit.vec3(dice.range_f32(-0.42, 0.42), dice.range_f32(-0.42, 0.42), dice.range_f32(-0.42, 0.42))
                     let flat = off.minus(PATCH[q].way.times(off.dot(PATCH[q].way)))
                     let spot = o.point(g.point(PATCH[q].at.plus(flat).plus(PATCH[q].way.times(0.07))))
-                    p.sprite(kit.Sprite { look: .Smoke, at: spot, tail: spot, size: dice.range_f32(0.10, 0.34) * (0.5 + 0.5 * f) * (0.4 + 0.6 * g.size), color: kit.rgb(0xF6F4EE), bright: 1.0, fade: (f * 1.4).min(0.9), kind: dice.unit_f32() })
+                    p.sprite(kit.Sprite { look: .Smoke, at: spot, tail: spot, size: dice.range_f32(0.26, 0.50) * (0.5 + 0.5 * f) * (0.4 + 0.6 * g.size), color: kit.rgb(0xF6F4EE), bright: 1.0, fade: (f * 1.4).min(0.9), kind: dice.unit_f32() })
                 }
             }
         } }
