@@ -1,6 +1,7 @@
 """Makes the models lighter to send: python art/slim.py [name ...]. The page packs every file, and rounded numbers pack far better.
 
-Places to half a millimetre, normals to 1/64, pictures as JPEG of quality 72. A file is done once: it carries a mark."""
+Places to half a millimetre, normals to 1/64, pictures as JPEG of quality 72; that of roughness and metal at half the size of the
+colours, that of the lamps at a quarter. A file is done once: it carries a mark."""
 import io, json, pathlib, struct, sys
 import numpy as np
 from PIL import Image
@@ -13,7 +14,7 @@ def slim(path):
     b = path.read_bytes()
     n = struct.unpack('<I', b[12:16])[0]
     j, data = json.loads(b[20:20 + n]), b[28 + n:]
-    if j['asset'].get('extras', {}).get('slim'):
+    if j['asset'].get('extras', {}).get('slim') == 2:
         return
     parts = [bytearray(data[v.get('byteOffset', 0):v.get('byteOffset', 0) + v['byteLength']]) for v in j['bufferViews']]
     done = set()
@@ -36,12 +37,20 @@ def slim(path):
                 parts[acc['bufferView']][off:off + acc['count'] * wide * 4] = v.astype('<f4').tobytes()
                 if kind == 'POSITION':
                     acc['min'], acc['max'] = v.min(0).tolist(), v.max(0).tolist()
-    for im in j.get('images', []):
+    share = {}
+    for m in j.get('materials', []):
+        for kind, t in ((2, m.get('pbrMetallicRoughness', {}).get('metallicRoughnessTexture')), (4, m.get('emissiveTexture'))):
+            if t:
+                share[j['textures'][t['index']]['source']] = kind
+    for n, im in enumerate(j.get('images', [])):
         k = im['bufferView']
         if im.get('mimeType') != 'image/jpeg':
             continue
         out = io.BytesIO()
-        Image.open(io.BytesIO(bytes(parts[k]))).save(out, 'JPEG', quality=72, optimize=True, progressive=True)
+        picture = Image.open(io.BytesIO(bytes(parts[k])))
+        if n in share:
+            picture = picture.resize([max(128, x // share[n]) for x in picture.size], Image.LANCZOS)
+        picture.save(out, 'JPEG', quality=72, optimize=True, progressive=True)
         if len(out.getvalue()) < len(parts[k]):
             parts[k] = bytearray(out.getvalue())
     data = b''
@@ -49,7 +58,7 @@ def slim(path):
         v['byteOffset'], v['byteLength'] = len(data), len(p)
         data += bytes(p) + b'\0' * (-len(p) % 4)
     j['buffers'][0]['byteLength'] = len(data)
-    j['asset'].setdefault('extras', {})['slim'] = 1
+    j['asset'].setdefault('extras', {})['slim'] = 2
     t = json.dumps(j, separators=(',', ':')).encode()
     t += b' ' * (-len(t) % 4)
     path.write_bytes(struct.pack('<III', 0x46546C67, 2, 28 + len(t) + len(data)) + struct.pack('<II', len(t), 0x4E4F534A) + t + struct.pack('<II', len(data), 0x004E4942) + data)

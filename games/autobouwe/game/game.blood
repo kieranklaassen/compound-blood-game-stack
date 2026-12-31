@@ -178,14 +178,22 @@ fn Play.wants_to_buy(g: Play) -> Option<Item> {
     }
     best
 }
+/// What stays on a vehicle: all that is free or paid for, and for the rest what was there before.
+fn Play.stays(g: Play, car: u32) -> [u32; 6] {
+    let c = car.to_u64()
+    let out = g.fitted[c]
+    let all = kinds(car)
+    for k in 0..all.len() {
+        let choice = g.rides[c].chosen[k]
+        if is_free(all[k]) || g.shop.owns(Item { car, part: k.to_u32(), choice }) { out[k] = choice }
+    }
+    out
+}
 /// What isn't paid for goes off again.
 fn Play.put_back(mut g: Play) {
     let c = g.car.to_u64()
-    let all = kinds(g.car)
-    for k in 0..all.len() {
-        let choice = g.rides[c].chosen[k]
-        if !is_free(all[k]) && !g.shop.owns(Item { car: g.car, part: k.to_u32(), choice }) { g.rides[c].chosen[k] = g.fitted[c][k] } else { g.fitted[c][k] = choice }
-    }
+    g.fitted[c] = g.stays(g.car)
+    g.rides[c].chosen = g.fitted[c]
 }
 /// What the shop calls it: "Banden: modder".
 fn name_of(it: Item) -> str {
@@ -389,7 +397,7 @@ impl kit.Game for Play {
             fit: 11.0, fit_was: 11.0, middle: -1.5, middle_was: -1.5,
             spin: 0.0, point: (0.0, 0.0), moved: 0.0, on_button: false, touched: false, horn: 0,
             grime: grime_new(), hose: false, jet: .None, portal: .None, at_portal: HOME, at_portal_was: HOME, shone: 0, was_dirty: true }
-        for k in 0..7u64 { g.grime.all(g.rides[k], 1.0) }
+        for k in 0..7u64 { g.grime.all(g.rides[k], if k == LITTLE.to_u64() { 0.12 } else { 1.0 }) }
         g
     }
 
@@ -525,8 +533,9 @@ impl kit.Game for Play {
         s.text("shop", g.shop.save())
         s.count("car", g.car.to_i64())
         for k in 0..7u64 {
-            s.counts("fitted$k", [g.fitted[k][n].to_i64() for n in 0..6u64])
-            s.number("dirt$k", g.grime.much(Ride { car: k.to_u32(), chosen: g.fitted[k] }))
+            let on = g.stays(k.to_u32())
+            s.counts("fitted$k", [on[n].to_i64() for n in 0..6u64])
+            s.number("dirt$k", (g.grime.much(Ride { car: k.to_u32(), chosen: on }) * 20.0).round() / 20.0)
         }
     }
     fn load(mut g: Self, s: kit.Saved) -> bool {
@@ -535,7 +544,7 @@ impl kit.Game for Play {
         for k in 0..7u64 {
             let car = k.to_u32()
             let all = kinds(car)
-            if s.counts("fitted$k", 6, 0, 7) is .Some(row) {
+            if s.counts("fitted$k", 6, 0, 7) is .Some(row) && row.len() == 6 {
                 for n in 0..all.len() {
                     let choice = row[n].to_u32()
                     if choice.to_u64() < names(car, all[n]).len() && (is_free(all[n]) || g.shop.owns(Item { car, part: n.to_u32(), choice })) { g.fitted[k][n] = choice ; g.rides[k].chosen[n] = choice }
@@ -658,7 +667,7 @@ let out = g.mode == .Outside
     fn state(_g: Self) -> kit.State { .Playing }
     fn auto(_g: Self) -> Option<kit.Moves> { .None }
     /// For looking at one vehicle: car0 to car6 as they come, clean0 to clean6 with other things on them.
-    fn scenes() -> Vec<str> { ["car0", "car1", "car2", "car3", "car4", "car5", "car6", "clean0", "clean1", "clean2", "clean3", "clean4", "clean5", "clean6"] }
+    fn scenes() -> Vec<str> { ["car0", "car1", "car2", "car3", "car4", "car5", "car6", "clean0", "clean1", "clean2", "clean3", "clean4", "clean5", "clean6", "mud", "town", "nature"] }
     fn scene(mut g: Self, name: str) {
         for k in 0..7u32 {
             if name == "car$k" { g.car = k }
@@ -671,6 +680,15 @@ let out = g.mode == .Outside
         }
         g.came = 0
         g.touched = true
+        // outside: the lorry on its road tyres before a pool of mud, and two places to look at
+        if name == "mud" || name == "town" || name == "nature" {
+            g.car = if name == "mud" { TRUCK } else if name == "town" { SHOVEL } else { TRACTOR }
+            g.grime.all(g.ride(), 0.1)
+            g.go_out()
+            g.drive = match name { "mud" => drive_from(kit.vec3(-20.0, 0.0, -24.0), 0.0), "town" => drive_from(kit.vec3(44.0, 0.0, -20.0), 0.0), _ => drive_from(kit.vec3(-58.0, 0.0, -60.0), 0.6) }
+            g.friend = friend_beside(g.drive, body_of(g.ride()))
+            g.left = true
+        }
     }
     fn numbers(g: Self, mut n: kit.Numbers) {
         n.count("car", g.car.to_i64())
@@ -681,6 +699,7 @@ let out = g.mode == .Outside
         n.number("z", g.drive.at.z)
         n.number("speed", g.drive.speed)
         n.number("stuck", g.drive.stuck_for)
+        n.flag("pulling", g.friend.is_pulling())
         n.number("dirt", g.grime.much(g.ride()))
         n.number("yaw", g.yaw)
         n.number("portal", g.at_portal)

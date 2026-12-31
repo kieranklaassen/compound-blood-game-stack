@@ -8,13 +8,13 @@ wait 20 point 0.62 -0.82
 wait 1s
 expect chosen3 = 1
 expect chosen4 = 1
-expect dirt > 0.9
+expect dirt > 0.3
 see trailer
 hold tap 6 point 0.0 0.82
 wait 10 point 0.0 0.82
 hold tap 150 point -0.1 0.0
 see hose
-expect dirt < 0.995
+expect dirt < 0.385
 hold tap 6 point 0.0 0.82
 wait 10 point 0.0 0.82
 hold tap 6 point 0.41 0.82

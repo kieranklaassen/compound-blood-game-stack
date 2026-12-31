@@ -1,0 +1,12 @@
+# the lorry sinks on its road tyres, and Little E pulls it out
+scene mud
+until stuck > 1 within 9s hold ahead
+see stuck
+until pulling = true within 15s hold ahead
+wait 1s
+see pulled
+until pulling = false within 15s
+wait 1s
+see free
+expect stuck < 0.5
+expect dirt > 0.1
