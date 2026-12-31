@@ -1,0 +1,244 @@
+/// The stables of the vehicles: a long open hall where all fifteen stand side by side, each under its own name. One sees at once who is
+/// clean and who isn't. Whoever is asked for switches on its lights and drives forward, to the washing place.
+namespace game
+
+/// The hall lies far away from everything else.
+const STALLS_AT: kit.Vec3 = kit.Vec3 { x: 0.0, y: 0.0, z: 900.0 }
+const STALLS_HIGH: f32 = 6.2
+const STALLS_DEEP: f32 = 14.5
+/// How far the front of each stands back from the gate, and the steps it takes to come out and to go in.
+const STALLS_IN: f32 = 1.0
+const STALLS_OUT: u32 = 100
+const STALLS_BACK: u32 = 80
+
+pub struct Stalls {
+    pub open: bool, opened: u32
+    /// Who stands in the middle of the picture, and where the eye is along the row.
+    pub who: u32, x: f32, x_was: f32, spin: f32
+    /// Since when somebody comes out, and whether the one from the washing place still has to go in.
+    pub goes: Option<u32>, returns: bool
+    held: bool, moved: f32, from: (f32, f32)
+}
+fn stalls_new() -> Stalls { let x = stall_x(0) ; Stalls { open: true, opened: 0, who: 0, x, x_was: x, spin: 0.0, goes: .None, returns: false, held: false, moved: 0.0, from: (0.0, 0.0) } }
+/// How wide each stall is.
+fn stall_wide(car: u32) -> f32 { match car { COMBINE => 7.4, LITTLE => 3.8, COMPACT => 3.9, MOTO => 3.2, TRAIN => 4.6, HELI => 9.0, BOAT => 5.2, ROCKET => 5.4, MAKER => 5.2, MONSTER => 5.4, TRACTOR => 5.6, DIGGER => 5.4, _ => 4.9 } }
+/// The middle of a stall. The first stands on the left as one sees it, and that is towards +x.
+fn stall_x(car: u32) -> f32 {
+    let x: f32 = 38.0
+    for k in 0..car { x -= stall_wide(k) }
+    x - stall_wide(car) * 0.5
+}
+fn stall_at(x: f32) -> u32 {
+    let best: u32 = 0
+    for k in 0..CARS { if (stall_x(k) - x).abs() - stall_wide(k) * 0.5 < (stall_x(best) - x).abs() - stall_wide(best) * 0.5 { best = k } }
+    best
+}
+/// How far it has come out, metres.
+fn stall_out(age: f32) -> f32 { let t = (age / STALLS_OUT.to_f32()).clamp(0.0, 1.0) ; 11.0 * t * t * (1.6 - 0.6 * t) }
+fn stall_in(age: f32) -> f32 { let t = 1.0 - (age / STALLS_BACK.to_f32()).clamp(0.0, 1.0) ; 9.0 * t * t }
+fn stalls_eye(x: f32, near: f32) -> kit.Camera {
+    let at = STALLS_AT.plus(kit.vec3(x, 0.0, 0.0))
+    kit.camera(at.plus(kit.vec3(0.0, 4.6 - 2.2 * near, -16.8 + 0.6 * near)), at.plus(kit.vec3(0.0, 2.2 - 0.6 * near, 4.0 - 5.0 * near)), 38.0)
+}
+
+fn spot_stalls() -> Spot { Spot { corner: .Top, x: -54.0, y: 17.0, wide: WIDE, high: TOP_HIGH } }
+fn spot_choose() -> Spot { Spot { corner: .Bottom, x: 0.0, y: 5.0, wide: 42.0, high: 10.5 } }
+
+/// Into the stables: the one from the washing place drives backwards into its own stall.
+fn Play.to_stalls(mut g: Play) {
+    g.put_back()
+    g.hose = false
+    g.spin = 0.0
+    let x = stall_x(g.car)
+    g.stalls = Stalls { open: true, opened: g.clock, who: g.car, x, x_was: x, spin: 0.0, goes: .None, returns: true, held: true, moved: 1.0, from: (0.0, 0.0) }
+}
+/// One step in the stables.
+fn Play.in_stalls(mut g: Play, i: kit.Input, mut s: kit.Sound) {
+    let q = g.stalls
+    q.x_was = q.x
+    let (px, py) = (i.now.point_x, i.now.point_y)
+    let age = g.clock - q.opened
+    if q.returns {
+        if age >= STALLS_BACK { q.returns = false ; if g.car == TRUCK || g.car == COMBINE || g.car == FIRE { s.play(.Own(HISS), kit.How { loud: 0.4 }) } }
+        else {
+            let left = 1.0 - age.to_f32() / STALLS_BACK.to_f32()
+            if !is_wonder(g.car) { sound_motor(mut s, g.car, 0.5 * left, 0.1, 0.5 * (left * 4.0).min(1.0)) }
+            if ((g.car >= TRUCK && g.car <= DIGGER) || g.car == FIRE) && age % 26 == 0 { s.play(.Own(BEEP), kit.How { loud: 0.3 }) }
+        }
+    }
+    if q.goes is .Some(since) {
+        let t = g.clock - since
+        q.x = glide(q.x, stall_x(q.who), 0.10)
+        if t > 24 && !is_wonder(q.who) { sound_motor(mut s, q.who, 0.2 + 0.6 * t.to_f32() / STALLS_OUT.to_f32(), 0.6, 0.6) }
+        g.stalls = q
+        if t >= STALLS_OUT { g.from_stalls() }
+        return
+    }
+    let choose: Option<u32> = .None
+    if i.pressed(CLICK) {
+        q.held = true
+        q.moved = 0.0
+        q.spin = 0.0
+        q.from = (px, py)
+        if spot_note().hit(i.now) { q.moved = 1.0 ; g.music = !g.music ; s.play(.Own(PRESS), kit.How {}) }
+        else if spot_choose().hit(i.now) { choose = .Some(q.who) }
+        else { for side in [-1.0f32, 1.0] { if kit.over_at(i.now, .Middle, side * ARROW_X, ARROW_Y, ARROW, ARROW * 1.4) {
+            q.moved = 1.0
+            q.held = false
+            q.who = (q.who + (if side > 0.0 { 1 } else { CARS - 1 })) % CARS
+            s.play(.Own(PRESS), kit.How { pitch: 0.8 })
+        } } }
+    } else if i.holds(CLICK) && q.held {
+        // the finger pulls the row along
+        let dx = px - q.from.0
+        q.moved += dx.abs() + (py - q.from.1).abs()
+        if q.moved > 0.03 { q.spin = dx * 6.6 ; q.x += q.spin }
+        q.from = (px, py)
+    } else {
+        if q.held && i.let_go(CLICK) && q.moved < 0.03 {
+            // a tap on one of them asks for it
+            let ray = stalls_eye(q.x, 0.0).ray_through(px, py, 1.0)
+            let far = (STALLS_AT.z + STALLS_IN + 1.5 - ray.from.z) / ray.way.z.max(0.01)
+            let hit = ray.from.plus(ray.way.times(far))
+            if hit.y > -0.8 && hit.y < STALLS_HIGH { choose = .Some(stall_at(hit.x)) }
+        }
+        if q.held { q.held = false }
+        if q.spin.abs() > 0.004 { q.x += q.spin ; q.spin *= 0.92 ; q.who = stall_at(q.x) } else { q.x = glide(q.x, stall_x(q.who), 0.12) }
+    }
+    if q.held && q.moved > 0.03 && q.moved < 1.0 { q.who = stall_at(q.x) }
+    q.x = q.x.clamp(stall_x(CARS - 1) - 1.0, stall_x(0) + 1.0)
+    if i.pressed(K_NOTE) { g.music = !g.music ; s.play(.Own(PRESS), kit.How {}) }
+    if i.pressed(LEFT) || i.pressed(RIGHT) { q.who = (q.who + (if i.pressed(RIGHT) { 1 } else { CARS - 1 })) % CARS ; q.spin = 0.0 ; s.play(.Own(PRESS), kit.How { pitch: 0.8 }) }
+    if i.pressed(DO) || i.pressed(K_ENTER) || i.pressed(AHEAD) { choose = .Some(q.who) }
+    if choose is .Some(who) {
+        q.who = who
+        q.goes = .Some(g.clock)
+        q.returns = false
+        s.play(.Own(STARTER), kit.How { loud: 0.8, pitch: match who { 6 => 1.5, 5 => 1.2, 1 => 0.85, 2 => 0.9, _ => 1.0 } })
+    }
+    g.stalls = q
+}
+/// The one that came out stands at the washing place.
+fn Play.from_stalls(mut g: Play) {
+    g.car = g.stalls.who
+    g.stalls.open = false
+    g.stalls.goes = .None
+    g.turned = g.clock
+    g.came = g.clock
+    g.side = 1.0
+    g.quiet = g.clock + 20
+    g.on_button = true
+    g.touched = false
+    g.yaw = 0.72 ; g.yaw_was = 0.72
+    g.tilt = 0.20 ; g.tilt_was = 0.20
+    g.away = 1.0 ; g.away_was = 1.0
+    let (fit, middle) = view_of(g.ride())
+    g.fit = fit ; g.fit_was = fit
+    g.middle = middle ; g.middle_was = middle
+    g.was_dirty = g.grime.much(g.ride()) > 0.02
+}
+fn Play.stalls_dark(g: Play) -> f32 {
+    if g.stalls.goes is .Some(since) { return ((g.clock - since).to_f32() - STALLS_OUT.to_f32() + 20.0).max(0.0) / 18.0 }
+    if g.stalls.opened > 0 { (1.0 - (g.clock - g.stalls.opened).to_f32() / 24.0).max(0.0) } else { 0.0 }
+}
+
+fn Play.draw_stalls(g: Play, mut p: kit.Picture) {
+    let k = p.between
+    let q = g.stalls
+    let now = g.clock.to_f32() + k
+    p.time = now * kit.STEP
+    let leaving: f32 = if q.goes is .Some(since) { (now - since.to_f32()).max(0.0) } else { 0.0 }
+    let near = ((leaving - 10.0) / 60.0).clamp(0.0, 1.0)
+    let eye_x = glide(q.x_was, q.x, k)
+    p.camera = stalls_eye(eye_x, near * near * (3.0 - 2.0 * near))
+    world_light(mut p)
+    p.sun = kit.vec3(0.42, 0.62, -0.66)
+    p.wet = .Some(kit.Wet { level: 0.0, much: 0.22 })
+    p.cloud_shade = .None
+    let o = STALLS_AT
+    let (left, right) = (stall_x(0) + stall_wide(0) * 0.5, stall_x(CARS - 1) - stall_wide(CARS - 1) * 0.5)
+    let (long, half) = (left - right, (left + right) * 0.5)
+    let white = kit.rgb(0xF1EDE2)
+    let blue = kit.rgb(0x24466E)
+    let wood = kit.rgb(0x9C6B3F)
+    // the ground before it and in it, the walls, the roof
+    p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(half, -0.25, -60.0)), size: kit.vec3(300.0, 0.5, 120.4), color: kit.rgb(0xA29C92), stuff: .Tile, rough: 0.8, casts: false })
+    p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(half, -0.25, STALLS_DEEP * 0.5)), size: kit.vec3(300.0, 0.5, STALLS_DEEP), color: kit.rgb(0xB9B2A4), stuff: .Limestone, rough: 0.6, casts: false })
+    p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(half, (STALLS_HIGH + 0.9) * 0.5, STALLS_DEEP)), size: kit.vec3(long + 0.6, STALLS_HIGH + 0.9, 0.3), color: kit.rgb(0xB57A5E), stuff: .Brick, rough: 0.85, casts: false })
+    for x in [left + 0.15, right - 0.15] { p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(x, STALLS_HIGH * 0.5, STALLS_DEEP * 0.5)), size: kit.vec3(0.3, STALLS_HIGH, STALLS_DEEP), color: kit.rgb(0xB57A5E), stuff: .Brick, rough: 0.85 }) }
+    p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(half, STALLS_HIGH + 0.95, STALLS_DEEP * 0.5 + 0.1)), size: kit.vec3(long + 1.4, 0.18, STALLS_DEEP + 1.2), color: kit.rgb(0x5D666B), stuff: .Metal, rough: 0.6, casts: false })
+    // a house at each end, where the brushes and the oil are kept
+    for (x, side) in [(left + 7.0, 1.0f32), (right - 7.0, -1.0)] {
+        if (x - eye_x).abs() > 30.0 { continue }
+        p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(x, 3.5, 5.0)), size: kit.vec3(13.9, 7.0, 10.0), color: kit.rgb(0xB57A5E), stuff: .Brick, rough: 0.85, casts: false })
+        p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(x, 7.05, 5.0)), size: kit.vec3(14.5, 0.22, 10.8), color: kit.rgb(0x5D666B), stuff: .Metal, rough: 0.6, casts: false })
+        p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(x - side * 3.6, 2.0, -0.04)), size: kit.vec3(4.4, 4.0, 0.12), color: white, rough: 0.6, casts: false })
+        for n in 0..9u32 { p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(x - side * 3.6, 0.24 + n.to_f32() * 0.42, -0.12)), size: kit.vec3(4.0, 0.38, 0.08), color: kit.rgb(0x3E7A4A), rough: 0.5, casts: false }) }
+        for n in 0..2u32 { for (grow, color, glow) in [(0.0f32, white, 0.0f32), (0.22, kit.rgb(0x6E8FA6), 0.2)] { p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(x + side * (1.6 + n.to_f32() * 3.0), 3.0, -0.03 - grow * 0.1)), size: kit.vec3(1.9 - grow, 1.7 - grow, 0.1), color, glow, rough: 0.2, lights: false, casts: false }) } }
+    }
+    // the beam over the gates, and the board on it
+    p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(half, STALLS_HIGH + 0.35, 0.0)), size: kit.vec3(long + 0.8, 1.1, 0.34), color: blue, rough: 0.6, casts: false })
+    p.add(kit.Thing { shape: .Box, at: o.plus(kit.vec3(half, STALLS_HIGH - 0.24, -0.02)), size: kit.vec3(long + 0.8, 0.09, 0.42), color: kit.rgb(0xF2B21B), rough: 0.5, casts: false })
+    let around = kit.turn_about(kit.UP, std.f32.PI)
+    for car in 0..CARS {
+        let x = stall_x(car)
+        let wide = stall_wide(car)
+        if (x - eye_x).abs() > 19.0 + wide * 0.5 { continue }
+        let at = o.plus(kit.vec3(x, 0.0, 0.0))
+        // a post and a low wall of planks between two of them
+        for side in [-1.0f32, 1.0] {
+            if side > 0.0 && car > 0 { continue }
+            let post = at.plus(kit.vec3(side * wide * 0.5, 0.0, 0.0))
+            p.add(kit.Thing { shape: .Box, at: post.plus(kit.vec3(0.0, STALLS_HIGH * 0.5, 0.0)), size: kit.vec3(0.24, STALLS_HIGH, 0.24), color: white, rough: 0.6 })
+            p.add(kit.Thing { shape: .Box, at: post.plus(kit.vec3(0.0, 0.65, 0.0)), size: kit.vec3(0.30, 1.3, 0.30), color: kit.rgb(0xF2B21B), rough: 0.6 })
+            for n in 0..3u32 { p.add(kit.Thing { shape: .Box, at: post.plus(kit.vec3(0.0, 0.32 + n.to_f32() * 0.42, 7.0)), size: kit.vec3(0.10, 0.34, 13.6), color: wood, stuff: .Wood, rough: 0.8, casts: false }) }
+        }
+        // the lines it stands between, a lamp, a window behind
+        for side in [-1.0f32, 1.0] { p.add(kit.Thing { shape: .Box, at: at.plus(kit.vec3(side * (wide * 0.5 - 0.42), 0.004, 2.2)), size: kit.vec3(0.12, 0.016, 9.6), color: kit.rgb(0xF4F1E6), rough: 0.7, casts: false }) }
+        p.add(kit.Thing { shape: .Box, at: at.plus(kit.vec3(0.0, STALLS_HIGH - 0.7, 3.2)), size: kit.vec3((wide - 1.4).min(3.2), 0.10, 0.26), color: WHITE, glow: 3.5, lights: false, casts: false })
+        if (x - eye_x).abs() < 9.0 { p.lamp(at.plus(kit.vec3(0.0, STALLS_HIGH - 1.0, 2.6)), kit.rgb(0xFFF0D2), 9.0, 2.2) }
+        for (y, high, color, glow) in [(4.1f32, 1.5f32, white, 0.0f32), (4.1, 1.26, kit.rgb(0xBFE0F2), 0.9)] { p.add(kit.Thing { shape: .Box, at: at.plus(kit.vec3(0.0, y, STALLS_DEEP - 0.17 - glow * 0.03)), size: kit.vec3(wide * 0.5 - (if glow > 0.0 { 0.24f32 } else { 0.0 }), high, 0.06), color, glow, lights: false, casts: false }) }
+        // its name, and how clean it is
+        let much = g.grime.much(g.rides[car.to_u64()])
+        p.sign(kit.Sign { at: at.plus(kit.vec3(0.0, STALLS_HIGH + 0.36, -0.20)), turn: around, wide: wide - 0.7, high: 0.62, color: WHITE, glow: 1.0, text: car_name(car) })
+        let (says, back): (str, kit.Color) = if much < 0.02 { ("schoon", kit.rgb(0x3FA535)) } else if much < 0.4 { ("beetje vies", kit.rgb(0xB9822F)) } else { ("heel vies", kit.rgb(0x7A4E28)) }
+        p.add(kit.Thing { shape: .Box, at: at.plus(kit.vec3(0.0, STALLS_HIGH - 0.62, -0.02)), size: kit.vec3(2.5, 0.60, 0.10), color: back, rough: 0.5, glow: 0.15, lights: false, casts: false })
+        p.sign(kit.Sign { at: at.plus(kit.vec3(0.0, STALLS_HIGH - 0.62, -0.09)), turn: around, wide: 2.2, high: 0.40, color: WHITE, glow: 1.0, text: says })
+        // the vehicle itself
+        let mine = q.who == car && q.goes.is_some()
+        let out: f32 = if mine { stall_out(leaving - 24.0) } else if q.returns && car == g.car { stall_in(now - q.opened.to_f32()) } else { 0.0 }
+        let r = g.rides[car.to_u64()]
+        let shakes: f32 = if mine && leaving < 40.0 { 0.012 * (leaving * 1.7).sin() * (1.0 - leaving / 40.0) } else { 0.0 }
+        let place = Place { at: at.plus(kit.vec3(0.0, shakes, STALLS_IN + ahead_of(r) - out)), turn: kit.Turn {} }
+        ride_draw(mut p, r, place, g.grime, Look { lit: mine && leaving > 12.0, far: (x - eye_x).abs() > 7.5, rolled: out, sees: p.camera.at, clock: p.time })
+        if car == TRUCK && r.has(.Load) >= 1 { fill_draw(mut p, r, place, cargo_of(r.has(.Load)), 1.0) }
+        if much < 0.02 && !mine {
+            // what is clean glints now and then
+            let beat = p.time * 0.5 + car.to_f32() * 0.37
+            let dice = kit.dice((beat.floor()).to_u64() * 31 + car.to_u64(), "stall")
+            p.burst(car.to_u64() + 1, "glint", place.at.plus(kit.vec3(dice.range_f32(-0.7, 0.7), dice.range_f32(1.0, 2.2), -ahead_of(r) * 0.6)), beat.fract() * 2.0, kit.Burst { count: 5, speed: 0.6, life: 0.8, size: 0.04, color: kit.rgb(0xFFF6D8), bright: 7.0, falls: 0.0 })
+        }
+    }
+    g.panel_stalls(mut p)
+    night(mut p, g.stalls_dark().min(1.0))
+}
+fn Play.panel_stalls(g: Play, mut p: kit.Picture) {
+    let by = g.by
+    let who = g.stalls.who
+    purse_draw(g.shop, mut p.words)
+    round_at(mut p.words, spot_note(), if g.music { "noot" } else { "noot_uit" }, false, by, "M", "")
+    if g.stalls.goes.is_some() { return }
+    line_at(mut p.words, .Top, 0.0, 3.4, 5.4, 60.0, WHITE, if who == COMPACT || who == LITTLE { car_name(who) } else { "Aron ${car_name(who)}" })
+    line_at(mut p.words, .Top, 0.0, 9.2, 2.9, 70.0, WHITE.faded(0.85), car_says(who))
+    let t = spot_choose()
+    if by != BY_FINGER { ring(mut p.words, t, p.time) }
+    p.words.image(.Bottom, t.x, t.y, t.wide, t.high, "ui/koop.webp", 1.0)
+    picture_at(mut p.words, .Bottom, t.x - 13.4, t.y + 1.3, 8.0, "stuur", 1.0)
+    line_at(mut p.words, .Bottom, t.x + 4.2, t.y + 3.2, 4.8, 24.0, INK, "Kom maar!")
+    cap(mut p.words, by, .Bottom, t.x + t.wide * 0.5 - 2.5, t.y + t.high - 2.6, "Spatie", "A")
+    for side in [-1.0f32, 1.0] {
+        p.words.image(.Middle, side * ARROW_X, ARROW_Y, ARROW, ARROW, "ui/rond_aan.webp", 1.0)
+        p.words.icon(.Middle, side * ARROW_X, ARROW_Y - 0.3, ARROW * 0.72, INK, if side > 0.0 { "M35 14 L72 50 L35 86 L24 75 L49 50 L24 25 Z" } else { "M65 14 L28 50 L65 86 L76 75 L51 50 L76 25 Z" })
+        cap(mut p.words, by, .Middle, side * ARROW_X, ARROW_Y + 9.0, if side > 0.0 { "→" } else { "←" }, if side > 0.0 { "→" } else { "←" })
+    }
+}

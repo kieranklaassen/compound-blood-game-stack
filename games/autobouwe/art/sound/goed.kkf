@@ -1,5 +1,5 @@
-use "../../../../../kkfonie-instruments/bells/mallets.kkf"
-use "../../../../../kkfonie-instruments/effects/reverbs/plate.kkf"
+use "../../../../../kkfonie-plugins/bells/mallets.kkf"
+use "../../../../../kkfonie-plugins/effects/reverbs/plate.kkf"
 
 tempo 120bpm
 key G major

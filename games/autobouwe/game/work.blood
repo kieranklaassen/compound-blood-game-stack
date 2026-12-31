@@ -16,7 +16,10 @@ const WANTED: [(f32, f32, u32, u32); 9] = [(104.0, 5.0, 1, 6), (24.0, -23.0, 2, 
 fn wanted_name(n: u64) -> str { match n { 0 => "de zandbak", 1 => "de weg", 2 => "de markt", 3 => "de beek", 4 => "de silo", 5 => "de boer", 6 => "de bouw", 7 => "de weide", _ => "de boerderij" } }
 const NEAR_WANTED: f32 = 7.5
 /// Things that burn, until somebody comes with water.
-const FIRES: [(f32, f32); 4] = [(-40.0, -47.0), (58.0, -92.0), (-26.0, 28.0), (92.0, 24.0)]
+const FIRES: [(f32, f32, f32, str); 9] = [(-40.0, -47.0, 0.0, "het kampvuur"), (58.0, -92.0, 0.0, "de tuin"), (-26.0, 28.0, 0.0, "het veld"), (92.0, 24.0, 0.0, "de tuin"),
+    (94.2, -52.0, 9.0, "de kerk"), (52.7, -5.0, 4.1, "het huis"), (95.0, 33.0, 7.5, "het dak"), (61.0, -51.7, 4.9, "de winkel"), (-86.4, -3.0, 7.1, "de schuur")]
+const FIRES_ALL: u64 = 9
+fn fire_at(n: u64) -> kit.Vec3 { kit.vec3(FIRES[n].0, height(FIRES[n].0, FIRES[n].1) + FIRES[n].2, FIRES[n].1) }
 
 @derive(Copy)
 pub struct Heap { pub at: kit.Vec3, pub what: Cargo, pub much: f32, yaw: f32 }
@@ -41,7 +44,7 @@ pub struct Work {
     holes: Vec<Hole>
     /// Each two metres of land, whether the work there is done.
     done: Vec<bool>, fresh: u32
-    pub fires: [f32; 4]
+    pub fires: [f32; 9], wetted: [u32; 9]
     clock: u32
     line: str, line_at: u32, good: bool
     /// How high it leaps, and how fast.
@@ -72,7 +75,7 @@ pub fn work_new(r: Ride) -> Work {
     let load = cargo_of(r.has(.Load))
     let heaps: Vec<Heap> = []
     for s in STORES { if s.3 > 0.0 && s.3 < 4.0 { heaps.push(Heap { at: kit.vec3(s.0, height(s.0, s.1), s.1), what: cargo_of(s.2), much: 1.6, yaw: s.0 }) } }
-    Work { cargo: load, much: if load == .Nothing { 0.0 } else { 1.0 }, does: .Idle, since: 0, from: kit.Vec3 {}, on: false, heaps, snows: false, strips: [], next_strip: 0, last_strip: kit.Vec3 {}, holes: [], done: [false for _ in 0..28900], fresh: 0, fires: [1.0, 1.0, 1.0, 1.0], clock: 0, line: "", line_at: 0, good: true, hop: 0.0, hop_was: 0.0, up: 0.0, earned: 0, oops: 0, alarm: (kit.Vec3 {}, 0), chime: 0, at_silo: false, round: 0.0, round_was: 0.0,
+    Work { cargo: load, much: if load == .Nothing { 0.0 } else { 1.0 }, does: .Idle, since: 0, from: kit.Vec3 {}, on: false, heaps, snows: false, strips: [], next_strip: 0, last_strip: kit.Vec3 {}, holes: [], done: [false for _ in 0..28900], fresh: 0, fires: [1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0], wetted: [0; 9], clock: 0, line: "", line_at: 0, good: true, hop: 0.0, hop_was: 0.0, up: 0.0, earned: 0, oops: 0, alarm: (kit.Vec3 {}, 0), chime: 0, at_silo: false, round: 0.0, round_was: 0.0,
         t: 0.0, pace: 1.0, bites: 0, pose: Pose {}, pose_from: Pose {}, stand_from: (kit.Vec3 {}, 0.0), stand: (kit.Vec3 {}, 0.0), now: (kit.Vec3 {}, 0.0), heap_n: 9999, heap_was: 0.0, lies: 0.0, aid: .None, apex: kit.Vec3 {}, tray_at: kit.Vec3 {}, side: 1.0, dip: 0.0,
         falls: [], given: [3, 3, 9, 4, 3, 2, 3, 3, 8], silo: 0.30, auger: on_ground(AUGER_HOME), auger_was: on_ground(AUGER_HOME), eye: (kit.Vec3 {}, kit.Vec3 {}), eye_was: (kit.Vec3 {}, kit.Vec3 {}), eye_new: true, riddle: .None }
 }
@@ -138,7 +141,7 @@ fn Work.goal(k: Work, w: Wreck, r: Ride, at: kit.Vec3) -> Option<(kit.Vec3, str)
     let best: f32 = 1.0e9
     let out: Option<(kit.Vec3, str)> = .None
     if r.car == 7 {
-        for n in 0..4u64 { if k.fires[n] > 0.0 { let p = kit.vec3(FIRES[n].0, 0.0, FIRES[n].1) ; let d = p.minus(at).level().length() ; if d < best { best = d ; out = .Some((p, "Brand")) } } }
+        for n in 0..FIRES_ALL { if k.fires[n] > 0.0 { let p = kit.vec3(FIRES[n].0, 0.0, FIRES[n].1) ; let d = p.minus(at).level().length() ; if d < best { best = d ; out = .Some((p, "brand: ${FIRES[n].3}")) } } }
         return out
     }
     if r.car == MONSTER {
@@ -268,11 +271,20 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
         } else if job == .Water {
             let from = o.point(kit.vec3(-0.45, 3.45, -3.9))
             let what = r.has(.Jet)
+            // the gun looks for the fire by itself, as high as it is
+            let aim: Option<kit.Vec3> = .None
+            let best: f32 = 27.0
+            for n in 0..FIRES_ALL { if k.fires[n] > 0.0 {
+                let to = fire_at(n).minus(from)
+                let far = to.level().length()
+                if far < best && far > 1.0 && to.level().unit().dot(o.turn.apply(kit.vec3(0.0, 0.0, -1.0))) > 0.25 { best = far ; let t = 0.45 + to.length() / 17.0 ; aim = .Some(to.plus(kit.UP.times(0.4)).times((1.0 + 0.24 * t) / t).plus(kit.UP.times(4.9 * t))) }
+            } }
             for _ in 0..(if what == 2 { 2u32 } else { 4 }) {
                 let size = dice.range_f32(0.05, 0.10) * (match what { 1 => 1.9f32, 2 => dice.range_f32(1.0, 3.0), _ => 1.0 })
                 let color = match what { 1 => kit.rgb(0xFAFCFF), 2 => (match (dice.unit_f32() * 3.0).to_u32() { 0 => kit.rgb(0xF4FFFF), 1 => kit.rgb(0xD8FFFA), _ => kit.rgb(0xFFFFF4) }), _ => DROP }
                 let way = if what == 2 { kit.vec3(dice.range_f32(-5.0, 5.0), dice.range_f32(-1.5, 5.0), dice.range_f32(-24.0, -6.0)) } else { kit.vec3(dice.range_f32(-0.7, 0.7), dice.range_f32(3.0, 4.4), dice.range_f32(-14.5, -12.5)) }
-                w.throws(from, o.turn.apply(way).plus(b.moves()), size, color)
+                let goes = if aim is .Some(v) { v.plus(kit.vec3(dice.range_f32(-0.7, 0.7), dice.range_f32(-0.7, 0.7), dice.range_f32(-0.7, 0.7)).times(if what == 2 { 2.4 } else { 1.0 })) } else { o.turn.apply(way).plus(b.moves()) }
+                w.throws(from, goes, size, color)
             }
             s.hold(.Own(JET), kit.How { loud: 0.7, fade_out: 0.2 })
         } else {
@@ -333,17 +345,22 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
     while n < k.heaps.len() { if k.heaps[n].much < 0.12 { let _ = k.heaps.remove(n) ?? k.heaps[0] } else { n += 1 } }
 
     // ---- fires
-    for n in 0..4u64 {
+    for n in 0..FIRES_ALL {
         if k.fires[n] <= 0.0 { continue }
-        let at = kit.vec3(FIRES[n].0, height(FIRES[n].0, FIRES[n].1), FIRES[n].1)
+        let at = fire_at(n)
         if at.minus(b.at).length() > 60.0 { continue }
-        let wet = if w.wets(at, 1.8, 2.6) { 0.010f32 } else { 0.0 }
+        let wet = if w.wets(at, if FIRES[n].2 > 0.0 { 2.2 } else { 1.8 }, 2.6) { 0.010f32 } else { 0.0 }
         k.fires[n] = if wet > 0.0 { k.fires[n] - wet } else { (k.fires[n] + 0.0006).min(1.0) }
-        if k.fires[n] <= 0.0 { k.fires[n] = 0.0 ; euros = 5 ; k.tells("Het vuur is uit! Goed gedaan.", true) ; s.play(.Own(HISS), kit.How { loud: 1.0, pitch: 0.7 }) }
+        if k.fires[n] <= 0.0 { k.fires[n] = 0.0 ; k.wetted[n] = std.num.max(k.clock, 1) ; euros = if FIRES[n].2 > 0.0 { 8 } else { 5 } ; k.tells("Het vuur is uit! Je hebt ${FIRES[n].3} gered.", true) ; s.play(.Own(HISS), kit.How { loud: 1.0, pitch: 0.7 }) }
     }
 
     // when all are out, somebody forgets a pan on the stove
-    if b.car == FIRE && k.clock % 2700 == 0 && k.fires[0] + k.fires[1] + k.fires[2] + k.fires[3] <= 0.0 { k.fires[(k.clock / 2700 % 4).to_u64()] = 1.0 ; k.tells("Er is weer brand! Rijden!", true) }
+    if b.car == FIRE && k.clock % 1500 == 0 {
+        let burning: u32 = 0
+        for f in k.fires { if f > 0.0 { burning += 1 } }
+        let n = (k.clock / 1500 * 5 % 9).to_u64()
+        if burning < 2 && k.fires[n] <= 0.0 { k.fires[n] = 1.0 ; k.tells("Alarm! Er is brand: ${FIRES[n].3}!", true) }
+    }
     // ---- leaping, and what lies under it then
     k.hop_was = k.hop
     if k.hop > 0.0 || k.up > 0.0 {
@@ -480,15 +497,19 @@ pub fn Work.draw(k: Work, mut p: kit.Picture, r: Ride, o: Place, d: Grime) {
         }
         if h.find == 4 && age < 10.0 { p.stream(h.since.to_u64() + 700, "fountain", h.at.plus(kit.UP.times(0.2)), kit.Burst { look: .Smoke, count: 60, speed: 9.5, life: 1.7, size: 0.24, color: kit.rgb(0xDDEFF8), bright: 1.1, falls: 9.0, way: kit.UP, spread: 0.16 }) }
     }
-    for n in 0..4u64 {
-        let at = kit.vec3(FIRES[n].0, height(FIRES[n].0, FIRES[n].1), FIRES[n].1)
-        if !world_seen(c, at, 4.0, 170.0) { continue }
-        for m in 0..5u32 { let a = m.to_f32() * 1.257 ; p.add(kit.Thing { shape: .Cylinder, at: at.plus(kit.vec3(a.sin() * 0.35, 0.35, a.cos() * 0.35)), turn: kit.turn_about(kit.vec3(a.cos(), 0.0, -(a.sin())), -0.75), size: kit.vec3(0.18, 1.3, 0.18), color: kit.rgb(0x3A2A20), rough: 1.0 }) }
+    for n in 0..FIRES_ALL {
+        let at = fire_at(n)
+        if !world_seen(c, at, 4.0, 190.0) { continue }
         let f = k.fires[n]
+        let house = FIRES[n].2 > 0.0
+        let big: f32 = if house { 1.7 } else { 1.0 }
+        if !house { for m in 0..5u32 { let a = m.to_f32() * 1.257 ; p.add(kit.Thing { shape: .Cylinder, at: at.plus(kit.vec3(a.sin() * 0.35, 0.35, a.cos() * 0.35)), turn: kit.turn_about(kit.vec3(a.cos(), 0.0, -(a.sin())), -0.75), size: kit.vec3(0.18, 1.3, 0.18), color: kit.rgb(0x3A2A20), rough: 1.0 }) } }
         if f > 0.0 {
-            p.stream(n + 800, "fire", at.plus(kit.UP.times(0.3)), kit.Burst { look: .Smoke, count: 26, speed: 1.8 + 1.4 * f, life: 0.8, size: 0.42 * (0.4 + 0.6 * f), color: kit.rgb(0xFF8A22), bright: 6.0, falls: -1.5, way: kit.UP, spread: 0.35 })
-            p.stream(n + 810, "smoke", at.plus(kit.UP.times(1.4)), kit.Burst { look: .Smoke, count: 18, speed: 2.0, life: 2.8, size: 0.75, color: kit.rgb(0x4A4846), bright: 0.7, falls: -0.8, way: kit.UP, spread: 0.25 })
-        } else { p.stream(n + 820, "steam", at.plus(kit.UP.times(0.3)), kit.Burst { look: .Smoke, count: 6, speed: 0.8, life: 1.6, size: 0.30, color: WHITE, bright: 0.8, falls: -0.6, way: kit.UP, spread: 0.3 }) }
+            p.stream(n + 800, "fire", at.plus(kit.UP.times(0.3)), kit.Burst { look: .Smoke, count: if house { 44 } else { 26 }, speed: (1.8 + 1.4 * f) * (0.6 + 0.4 * big), life: 0.8, size: 0.42 * (0.4 + 0.6 * f) * big, color: kit.rgb(0xFF8A22), bright: 6.0, falls: -1.5, way: kit.UP, spread: 0.35 * big })
+            p.stream(n + 820, "smoke", at.plus(kit.UP.times(1.4 * big)), kit.Burst { look: .Smoke, count: 18, speed: 2.0 * big, life: 2.8, size: 0.75 * big, color: kit.rgb(0x4A4846), bright: 0.7, falls: -0.8, way: kit.UP, spread: 0.25 })
+            p.lamp(at.plus(kit.UP.times(1.0)), kit.rgb(0xFF8A22), 11.0 * big, 2.4 * f + 0.5 * (p.time * 17.0 + n.to_f32()).sin())
+            if house && c.at.minus(at).length() < 60.0 { p.label(at.plus(kit.UP.times(4.4)), 4.6, WHITE, if n == 6 { "Help! Het dak staat in brand!" } else { "Help! Brand in ${FIRES[n].3}!" }) }
+        } else if !house || k.wetted[n] > 0 && k.clock - k.wetted[n] < 1500 { p.stream(n + 840, "steam", at.plus(kit.UP.times(0.3)), kit.Burst { look: .Smoke, count: 6, speed: 0.8, life: 1.6, size: 0.30 * big, color: WHITE, bright: 0.8, falls: -0.6, way: kit.UP, spread: 0.3 }) }
     }
     // a car whose alarm goes blinks with all it has
     if k.clock < k.alarm.1 && k.clock % 30 < 15 && world_seen(c, k.alarm.0, 3.0, 120.0) {

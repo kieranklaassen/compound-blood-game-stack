@@ -1,6 +1,6 @@
 """Makes every sound of the game: python art/sound/maak.py KKF [NAME ...] renders the .kkf files here with Kkfonie,
 cuts them to length, lets the loops go round, brings them to one loudness and writes assets/sound/.
-It needs the command `kkf` with its source folder, ffmpeg and numpy, and the folder kkfonie-instruments beside this repository."""
+It needs the command `kkf` with its source folder, ffmpeg and numpy, and the folder kkfonie-plugins beside this repository."""
 import subprocess, sys, pathlib, tempfile
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -8,11 +8,11 @@ HERE = pathlib.Path(__file__).parent; OUT = HERE.parents[1] / 'assets' / 'sound'
 KKF, only = sys.argv[1], sys.argv[2:]
 LOOPS = {'motor': 2, 'gas': 2, 'diesel_groot': 2, 'pruttel': 2, 'rups': 2, 'rol': 4, 'straal': 3, 'borstels': 3, 'hydro': 2, 'sirene': 2, 'wieken': 2, 'stoom': 2, 'straalmotor': 3, 'politie': 2, 'autoalarm': 2}
 ONCE = {'toeter': 1.1, 'luchthoorn': 1.8, 'kleintoet': .7, 'piep': .35, 'starten': 1.98, 'sissen': .9, 'moersleutel': 1.1, 'verfspuit': 1.1, 'knop': .16, 'bots': .9, 'munt': 1.3, 'kassa': 1.6,
-        'splat:take=1': .55, 'splat:take=2': .55, 'splat:take=3': .55, 'plop:take=1': .3, 'plop:take=2': .3, 'klonk:take=1': 1.1, 'klonk:take=2': 1.1, 'schoon.kkf': 2.6, 'goed.kkf': 1.5, 'fout.kkf': .9,
+        'splat:take=1': .55, 'splat:take=2': .55, 'splat:take=3': .55, 'plop:take=1': .3, 'plop:take=2': .3, 'klonk:take=1': 1.1, 'klonk:take=2': 1.1, 'schoon.kkf': 2.6, 'goed.kkf': 1.5, 'klok_1.kkf': 9, 'klok_2.kkf': 8, 'klok_3.kkf': 7, 'fout.kkf': .9,
         'kraak': 1.9, 'plank': .6, 'boing': .9, 'fluit': .85, 'koe:take=1': 1.5, 'koe:take=2': 1.5, 'schaap': .85, 'kip': .85, 'kakel': .85, 'hond': .5, 'eend': .7,
         'scheet:take=1': .62, 'scheet:take=2': .85, 'scheet:take=3': 1.1, 'roep:take=1': .42, 'roep:take=2': .42, 'roep:take=3': .42, 'oei:take=1': .6, 'oei:take=2': .6, 'oei:take=3': .6,
-        'lach:take=1': 1.1, 'lach:take=2': 1.1, 'lach:take=3': 1.1, 'wc': 1.9, 'plons': .7, 'stort': 1.1, 'puin': 1.15, 'stoomfluit': 1.7, 'scheepshoorn': 1.75, 'bel': 1.3, 'kerkklok': 3.3, 'tel': .2, 'ijsco': 6.5}
-MUSIC = {'werkplaats.kkf': 16 * 4 * 60 / 104, 'onderweg.kkf': 24 * 4 * 60 / 132}
+        'lach:take=1': 1.1, 'lach:take=2': 1.1, 'lach:take=3': 1.1, 'wc': 1.9, 'plons': .7, 'stort': 1.1, 'puin': 1.15, 'stoomfluit': 1.7, 'scheepshoorn': 1.75, 'bel': 1.3, 'tel': .2, 'ijsco': 6.5}
+MUSIC = {'werkplaats.kkf': 16 * 4 * 60 / 104, 'onderweg.kkf': 24 * 4 * 60 / 132, 'monniken.kkf': 24}
 R = 48000
 def read(f): return np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', str(f), '-f', 'f32le', '-ac', '2', '-ar', str(R), '-'], capture_output=True, check=True).stdout, np.float32).reshape(-1, 2).astype(float)
 def render(name, seconds):
@@ -47,7 +47,7 @@ def loop(name):
     y *= 10 ** (-20 / 20) / np.sqrt((heard(y) ** 2).mean()); y *= min(1, .89 / abs(y).max()); write(name, y, 32000, 'wav', '-c:a', 'pcm_s16le')
 def once(name):
     s = ONCE[name]; x = light(render(name, s + .2).mean(1))[:int(s * R)]
-    first = np.argmax(abs(x) > abs(x).max() * .01); x = x[max(0, first - 48):].copy(); x[-R // 25:] *= np.linspace(1, 0, R // 25)
+    first = np.argmax(abs(x) > abs(x).max() * .01); x = x[max(0, first - 48):].copy(); e = R * 2 if name.startswith('klok_') else R // 25; x[-e:] *= np.linspace(1, 0, e)
     w = R // 20; loud = np.sqrt(np.convolve(heard(x) ** 2, np.ones(w) / w).max()); x *= 10 ** (-14 / 20) / loud; x = np.where(abs(x) > .6, np.sign(x) * (.6 + .3 * np.tanh((abs(x) - .6) / .3)), x)
     write(name.replace(':take=', '_').replace('.kkf', ''), x, 44100, 'mp3', '-c:a', 'libmp3lame', '-q:a', '3')
 def music(name):

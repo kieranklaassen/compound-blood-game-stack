@@ -1,5 +1,7 @@
 # the whole round: out of the gate, a coin on the road, back, through the wash, and new rims with a sum
 wait 1s
+tap drive
+wait 4s
 hold tap 6 point -0.41 0.82
 wait 30 point 0.0 0.0
 expect outside = true

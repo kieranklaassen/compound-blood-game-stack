@@ -1,5 +1,7 @@
 # The combine is wider than the portal, and still comes out of it clean. A sum in between holds the wash up, no more.
 wait 1s
+tap drive
+wait 4s
 hold right 4
 wait 20
 hold right 4

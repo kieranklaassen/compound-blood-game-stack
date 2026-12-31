@@ -145,6 +145,7 @@ fn Play.spots(g: Play) -> Vec<Spot> {
         if g.quiz.answered { return [spot_middle(SHOP_FINE)] }
         return [spot_middle(SHOP_ANSWER[0]), spot_middle(SHOP_ANSWER[1]), spot_middle(SHOP_ANSWER[2])]
     }
+    if g.stalls.open { return [] }
     if g.shop.is_open() {
         if g.shop.page != .Sum { return [spot_middle(SHOP_FINE)] }
         return [spot_middle(SHOP_ANSWER[0]), spot_middle(SHOP_ANSWER[1]), spot_middle(SHOP_ANSWER[2])]
@@ -153,6 +154,7 @@ fn Play.spots(g: Play) -> Vec<Spot> {
     let out: Vec<Spot> = [spot_top(GO), spot_top(HOSE), spot_top(PORTAL)]
     for k in 0..many { out.push(spot_kind(k, many)) }
     if g.wants_to_buy().is_some() { out.push(spot_buy()) }
+    out.push(spot_stalls())
     out
 }
 fn at_spot(i: kit.Input, at: (f32, f32)) -> kit.Input {
@@ -199,6 +201,7 @@ fn Play.steered(mut g: Play, i: kit.Input) -> kit.Input {
         if i.pressed(K_ENTER) && many == 1 { return at_spot(i, all[0].point()) }
         return i
     }
+    if i.pressed(K_HOME) { return at_spot(i, spot_stalls().point()) }
     let top: Option<u64> = if i.pressed(K_ENTER) { .Some(GO) } else if i.pressed(K_HOSE) || i.pressed(K_LAMP) { .Some(HOSE) } else if i.pressed(K_PORTAL) || i.pressed(K_AIM) { .Some(PORTAL) } else { .None }
     if top is .Some(k) { return at_spot(i, spot_top(k).point()) }
     if (i.pressed(K_WAIL) || i.pressed(K_HORN)) && g.wants_to_buy().is_some() { return at_spot(i, spot_buy().point()) }
@@ -238,6 +241,8 @@ fn Play.panel_inside(g: Play, mut p: kit.Picture, r: Ride) {
     plate(mut p.words, spot_top(GO), if runs { "top" } else { "top_groen" }, "stuur", "", "Rijden!", WHITE, if runs { 0.4 } else { 1.0 })
     plate(mut p.words, spot_top(HOSE), if g.hose { "top_blauw" } else { "top" }, "slang", "", if g.hose { "Spuit is aan" } else { "Spuiten" }, WHITE, 1.0)
     plate(mut p.words, spot_top(PORTAL), if runs { "top_blauw" } else { "top" }, "wasstraat", "", if runs { "Bezig..." } else { "Wasstraat" }, WHITE, 1.0)
+    plate(mut p.words, spot_stalls(), "top", "huis", "", "Stallen", WHITE, if runs { 0.4 } else { 1.0 })
+    cap(mut p.words, by, .Top, spot_stalls().x - 6.4, spot_stalls().y + 1.4, "B", "B")
     cap(mut p.words, by, .Top, upper_x(GO) - 6.4, UP + 1.4, "Enter", "Start")
     cap(mut p.words, by, .Top, upper_x(HOSE) - 6.4, UP + 1.4, "O", "Y")
     cap(mut p.words, by, .Top, upper_x(PORTAL) - 6.4, UP + 1.4, "P", "RB")

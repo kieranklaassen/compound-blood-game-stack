@@ -414,7 +414,7 @@ pub fn Wreck.step(mut w: Wreck, b: Bully, mut s: kit.Sound) {
 }
 /// Whether water comes down there now.
 pub fn Wreck.wets(w: Wreck, at: kit.Vec3, wide: f32, high: f32) -> bool {
-    for c in w.clods { let (dx, dz) = (c.at.x - at.x, c.at.z - at.z) ; if c.color.b > 200 && dx * dx + dz * dz < wide * wide && c.at.y < at.y + high { return true } }
+    for c in w.clods { let (dx, dz) = (c.at.x - at.x, c.at.z - at.z) ; if c.color.b > 200 && dx * dx + dz * dz < wide * wide && c.at.y < at.y + high && c.at.y > at.y - 2.6 { return true } }
     false
 }
 /// How many clods fly through somebody who stands there, and they stay on them.
