@@ -309,8 +309,10 @@ fn Play.hovers(mut g: Play, mut w: Wonder, gas: f32, wheel: f32, press: bool, jo
         if off.length() < wide { w.at = w.at.plus(off.unit_or(kit.RIGHT).times(wide - off.length())) ; w.speed *= 0.9 }
     }
     let t = w.clock.to_f32() * dt
-    let want = ground_ + HOVER + 0.35 * (t * 1.3).sin()
-    if up >= 1.0 { w.at.y += ((want - w.at.y) * 0.9).clamp(-6.0, 6.0) * dt }
+    // it looks ahead, so that it is over a mountain before it is there
+    let nose = w.at.plus(kit.way_of(w.yaw, 0.0).times(w.speed * 1.6))
+    let want = ground_.max(height(nose.x, nose.z)) + HOVER + 0.35 * (t * 1.3).sin()
+    if up >= 1.0 { w.at.y += ((want - w.at.y) * 0.9).clamp(-6.0, 15.0) * dt }
     s.hold(.Own(ROTOR), kit.How { loud: 0.28 + 0.34 * up, pitch: 0.6 + 0.4 * up + 0.01 * w.speed.abs(), fade_in: 0.3, fade_out: 0.5 })
     if over < 9.0 { g.smudges(r, 0.0002, 0.0006) } else { g.smudges(r, 0.00006, 0.0001) }
 
