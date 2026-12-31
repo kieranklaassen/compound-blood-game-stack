@@ -45,6 +45,7 @@ fn spot_round(k: u64) -> Spot { Spot { corner: .Bottom, x: TRIO_X[k], y: TRIO_Y,
 fn spot_sign(home: bool) -> Spot { Spot { corner: .Top, x: if home { SIGN_X } else { -SIGN_X }, y: UP, wide: SIGN_WIDE, high: SIGN_HIGH } }
 fn spot_note() -> Spot { Spot { corner: .Top, x: NOTE_X, y: UP, wide: ROUND, high: ROUND } }
 fn spot_sky() -> Spot { Spot { corner: .Top, x: SKY_X, y: UP, wide: ROUND, high: ROUND } }
+fn spot_map() -> Spot { Spot { corner: .Top, x: SKY_X, y: UP + 16.0, wide: ROUND, high: ROUND } }
 fn spot_do() -> Spot { Spot { corner: .Bottom, x: DO_X, y: DO_Y, wide: DO_WIDE, high: DO_HIGH } }
 fn spot_buy() -> Spot { Spot { corner: .Bottom, x: 0.0, y: BUY_Y, wide: BUY_WIDE, high: BUY_HIGH } }
 
@@ -293,15 +294,17 @@ fn Play.panel_outside(g: Play, mut p: kit.Picture) {
     let r = g.ride()
     purse_draw(g.shop, mut p.words)
     if g.quiz.is_open() { g.quiz.draw(mut p, g.clock) ; g.ring_over(mut p) ; return }
+    if g.map { g.map_draw(mut p) ; return }
     drive_stick(g.drive, mut p)
     let flies = is_wonder(g.car)
     round_at(mut p.words, spot_note(), if g.music { "noot" } else { "noot_uit" }, false, by, "M", "")
     round_at(mut p.words, spot_sky(), sky_picture(g.weather.sky), false, by, "V", "View")
+    round_at(mut p.words, spot_map(), "kaart", false, by, "N", "")
     // the two ways to go; the bright one is the line on the road
     let goal = g.aims_at(false)
     let far = "${g.route.far.to_u32()} m"
     let job = if g.can_ring() { Job.Ring } else if flies { g.wonder.job(g.car) } else { g.work.job(r) }
-    if goal is .Some(it) { sign_at(mut p.words, false, !g.homeward, if it.2 is .Some(c) { cargo_picture(c) } else { "doel" }, it.1, if g.homeward { "" } else { far }, by) }
+    if goal is .Some(it) { sign_at(mut p.words, false, !g.homeward, if it.2 is .Some(c) { cargo_picture(c).clone() } else if place_at(it.0) is .Some(n) { "plek$n" } else { "doel" }, it.1, if g.homeward { "" } else { far }, by) }
     else { sign_at(mut p.words, false, !g.homeward, "doel", if g.car == ROCKET { "Naar de maan!" } else { "Vrij rijden" }, "", by) }
     sign_at(mut p.words, true, g.homeward, "huis", "Werkplaats", if g.homeward { "$far, tik: naar binnen" } else { "" }, by)
     // horn, lamps, siren
@@ -369,11 +372,53 @@ fn Play.panel_outside(g: Play, mut p: kit.Picture) {
         line_at(mut p.words, .Top, 0.0, 20.9, 3.8, 86.0, WHITE, tip)
     }
 }
+
+// ---- the map -----------------------------------------------------------------------------------------------------------------
+
+/// How large it is on the screen, and where a place of the land is on it, from the middle.
+const MAP_WIDE: f32 = 126.0
+const MAP_HIGH: f32 = 78.75
+fn map_at(x: f32, z: f32) -> (f32, f32) { (((x.clamp(-780.0, 180.0) + 780.0) / 960.0 - 0.5) * MAP_WIDE, ((z.clamp(-300.0, 300.0) + 300.0) / 600.0 - 0.5) * MAP_HIGH + 3.0) }
+fn map_spot(n: u64) -> Spot { let (x, y) = map_at(WILD_PLACES[n].0, WILD_PLACES[n].1) ; Spot { corner: .Middle, x, y, wide: 9.5, high: 9.5 } }
+fn map_home() -> Spot { let (x, y) = map_at(0.0, 0.0) ; Spot { corner: .Middle, x, y, wide: 9.5, high: 9.5 } }
+/// Where a tap on the map leads: a place, the workshop (12), or only out of the map (99).
+fn map_tapped(now: kit.Moves) -> u64 {
+    for n in 0..12u64 { if map_spot(n).hit(now) { return n } }
+    if map_home().hit(now) { 12 } else { 99 }
+}
+fn Play.map_draw(g: Play, mut p: kit.Picture) {
+    p.words.box(.Middle, 0.0, 0.0, 400.0, 200.0, 0.0, INK.faded(0.55))
+    p.words.box(.Middle, 0.0, 3.0, MAP_WIDE + 3.6, MAP_HIGH + 3.6, 3.0, kit.rgb(0x6A4526))
+    p.words.box(.Middle, 0.0, 3.0, MAP_WIDE + 1.6, MAP_HIGH + 1.6, 2.0, kit.rgb(0xF6E7C2))
+    p.words.image(.Middle, 0.0, 3.0, MAP_WIDE, MAP_HIGH, "ui/land.webp", 1.0)
+    let beat = 0.5 + 0.5 * (p.time * 4.0).sin()
+    let goal = g.aims_at(false)
+    for n in 0..12u64 {
+        let t = map_spot(n)
+        if goal is .Some(it) { if place_at(it.0) == .Some(n) && !g.homeward { p.words.box(.Middle, t.x, t.y, 10.6 + beat * 1.6, 10.6 + beat * 1.6, 6.0, SUN) } }
+        if g.finds.seen[n] { p.words.box(.Middle, t.x, t.y, 9.4, 9.4, 4.7, WHITE.faded(0.92)) ; p.words.image(.Middle, t.x, t.y, 7.6, 7.6, "ui/plek$n.webp", 1.0) }
+        else { p.words.image(.Middle, t.x, t.y, 8.2, 8.2, "ui/plek_vraag.webp", 1.0) }
+    }
+    let h = map_home()
+    if g.homeward { p.words.box(.Middle, h.x, h.y, 10.6 + beat * 1.6, 10.6 + beat * 1.6, 6.0, SUN) }
+    p.words.box(.Middle, h.x, h.y, 9.4, 9.4, 4.7, WHITE.faded(0.92))
+    p.words.image(.Middle, h.x, h.y, 7.2, 7.2, "ui/huis.webp", 1.0)
+    // here one is: a red dot that beats, and three smaller ones the way it looks
+    let (x, y) = map_at(g.drive.at.x, g.drive.at.z)
+    let way = kit.way_of(g.drive.yaw, 0.0)
+    for k in 1..4u32 { let d = 2.2 + k.to_f32() * 1.5 ; let s = 2.5 - k.to_f32() * 0.5 ; p.words.box(.Middle, x + way.x * d, y + way.z * d, s + 0.8, s + 0.8, 2.0, WHITE) ; p.words.box(.Middle, x + way.x * d, y + way.z * d, s, s, 2.0, kit.rgb(0xE0261C)) }
+    p.words.box(.Middle, x, y, 4.6 + beat, 4.6 + beat, 3.0, WHITE)
+    p.words.box(.Middle, x, y, 3.4, 3.4, 1.7, kit.rgb(0xE0261C))
+    let says = if g.finds.many() == 12 { "Je hebt alle 12 plekken gevonden! Tik op een plek om erheen te rijden." } else { "Gevonden: ${g.finds.many()} van 12. Tik op een plek om erheen te rijden." }
+    p.words.box(.Top, 0.0, 1.0, 118.0, 7.4, 3.7, INK.faded(0.85))
+    line_at(mut p.words, .Top, 0.0, 2.7, 4.0, 112.0, WHITE, says)
+}
 fn cargo_picture(c: Cargo) -> str { match c { .Sand => "zand", .Stones => "stenen", .Pumpkins => "pompoen", .Ducks => "eend", .Grain => "graan", .Bales => "baal", _ => "doel" } }
 /// Where the line leads: to the work, or home.
 fn Play.aims_at(g: Play, home: bool) -> Option<(kit.Vec3, str, Option<Cargo>)> {
     if home { return .Some((if g.drive.at.x.abs() < 6.0 && g.drive.at.z < -7.0 && g.drive.at.z > -20.0 || is_wonder(g.car) { kit.vec3(0.0, 0.0, -3.0) } else { kit.vec3(0.0, 0.0, -5.0) }, "Werkplaats", .None)) }
     if is_wonder(g.car) { return if g.wonder.goal(g.car) is .Some(it) { .Some((it.0, it.1, .None)) } else { .None } }
+    if g.finds.asked() is .Some(it) { return .Some((it.0, it.1, .None)) }
     if g.car == MAKER { return if g.roads.aims() is .Some(it) { .Some((it.0, it.1, .None)) } else { .None } }
     if g.race.goal(g.wreck, g.car, g.drive.at) is .Some(it) { return .Some((it.0, it.1, .None)) }
     if g.work.goal(g.wreck, g.ride(), g.drive.at) is .Some(it) { .Some((it.0, it.1, if g.work.cargo == .Nothing { .None } else { .Some(g.work.cargo) })) }

@@ -304,7 +304,7 @@ fn Play.hovers(mut g: Play, mut w: Wonder, gas: f32, wheel: f32, press: bool, jo
     w.roll = drive_ease(w.roll, -wheel * (0.10 + 0.012 * w.speed.abs()), 0.07)
     w.at = w.at.plus(kit.way_of(w.yaw, 0.0).times(w.speed * dt))
     w.at = land_holds(w.at)
-    for (x, z, wide) in [(104.0f32, -40.5f32, 7.5f32), (113.0, 70.0, 6.0)] {
+    for (x, z, wide) in [(104.0f32, -40.5f32, 7.5f32), (113.0, 70.0, 6.0), (-731.0, -64.0, 5.5), (MILLS[0].0, MILLS[0].1, 6.0), (MILLS[1].0, MILLS[1].1, 6.0), (MILLS[2].0, MILLS[2].1, 6.0), (-461.0, -265.0, 5.0)] {
         let off = kit.vec3(w.at.x - x, 0.0, w.at.z - z)
         if off.length() < wide { w.at = w.at.plus(off.unit_or(kit.RIGHT).times(wide - off.length())) ; w.speed *= 0.9 }
     }
@@ -510,8 +510,7 @@ fn Play.rockets(mut g: Play, mut w: Wonder, gas: f32, wheel: f32, press: bool, j
     }
     if w.stage == 2 || w.stage == 3 {
         w.at = w.at.plus(nose.times(w.speed * dt))
-        w.at.x = w.at.x.clamp(-165.0, 165.0)
-        w.at.z = w.at.z.clamp(-165.0, 165.0)
+        w.at = land_holds(w.at)
         let tip = w.at.plus(nose.times(2.6))
         let low = height(tip.x, tip.z).max(WORLD_WATER)
         let roof = false

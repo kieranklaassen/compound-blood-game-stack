@@ -562,17 +562,20 @@ const FOUND_WORDS: [str; 12] = [
     "Een oud schip! De storm gooide het op het strand.",
     "Sst, herten! Ze horen je van heel ver.",
     "De waterval! Hier begint de rivier."]
-pub struct Finds { pub seen: [bool; 12], pub at: u32, pub which: u64 }
-pub fn finds_new() -> Finds { Finds { seen: [false; 12], at: 0, which: 99 } }
+/// `wish`: the place that was tapped on the map, 99 for none.
+pub struct Finds { pub seen: [bool; 12], pub at: u32, pub which: u64, pub wish: u64 }
+pub fn finds_new() -> Finds { Finds { seen: [false; 12], at: 0, which: 99, wish: 99 } }
 pub fn Finds.many(f: Finds) -> u32 { let n: u32 = 0 ; for s in f.seen { if s { n += 1 } } ; n }
 /// Says how many euros a new find brings. `clock` runs on in the game.
 pub fn Finds.step(mut f: Finds, at: kit.Vec3, clock: u32) -> u32 {
     if at.x > -190.0 { return 0 }
     for n in 0..12u64 {
-        if f.seen[n] { continue }
+        if f.seen[n] && f.wish != n { continue }
         let p = WILD_PLACES[n]
         let reach = p.2 + 9.0
         if (at.x - p.0) * (at.x - p.0) + (at.z - p.1) * (at.z - p.1) > reach * reach { continue }
+        if f.wish == n { f.wish = 99 }
+        if f.seen[n] { continue }
         f.seen[n] = true
         f.at = clock
         f.which = n
@@ -585,6 +588,10 @@ pub fn Finds.says(f: Finds, clock: u32) -> str { if f.which < 12 && clock - f.at
         let since = clock - f.at
         if since < 330 { FOUND_WORDS[f.which] } else if f.many() == 12 { "Alle 12 plekken gevonden! Hier is een schat van 50 euro." } else { "Gevonden: ${f.many()} van de 12 plekken." }
     } else { "" } }
+/// The place that was asked for on the map.
+pub fn Finds.asked(f: Finds) -> Option<(kit.Vec3, str)> { if f.wish < 12 { .Some((kit.vec3(WILD_PLACES[f.wish].0, 0.0, WILD_PLACES[f.wish].1), "naar ${FOUND_NAMES[f.wish]}")) } else { .None } }
+/// Which place this is, if it is one.
+fn place_at(at: kit.Vec3) -> Option<u64> { for n in 0..12u64 { if (at.x - WILD_PLACES[n].0).abs() < 0.5 && (at.z - WILD_PLACES[n].1).abs() < 0.5 { return .Some(n) } } ; .None }
 /// The nearest place that nobody has seen yet.
 pub fn Finds.goal(f: Finds, at: kit.Vec3) -> Option<(kit.Vec3, str)> {
     let best: f32 = 1.0e9

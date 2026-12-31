@@ -217,3 +217,18 @@ test "a place is found once" {
     let again = f.step(kit.vec3(p.0, 0.0, p.1), 2)
     assert again == 0
 }
+/// A finger in the middle of a spot, on a screen as wide as sixteen to nine.
+fn finger_on(t: Spot) -> kit.Moves { let (x, y) = t.point() ; kit.Moves { point_x: x, point_y: y } }
+test "a tap on the castle on the map leads to the castle" { assert map_tapped(finger_on(map_spot(PLACE_CASTLE))) == PLACE_CASTLE }
+test "a tap on the lighthouse on the map leads there" { assert map_tapped(finger_on(map_spot(PLACE_LIGHT))) == PLACE_LIGHT }
+test "a tap on the workshop on the map leads home" { assert map_tapped(finger_on(map_home())) == 12 }
+test "who asks for a place on the map gets there, also a second time" {
+    let f = finds_new()
+    let p = WILD_PLACES[PLACE_SHIP]
+    let at = kit.vec3(p.0 + 5.0, 0.0, p.1)
+    let _ = f.step(at, 1)
+    f.wish = PLACE_SHIP
+    assert f.asked().is_some()
+    let euros = f.step(at, 2)
+    assert euros == 0 && f.asked().is_none()
+}
