@@ -50,12 +50,12 @@ fn Felled.step(mut f: Felled) -> bool {
 // ---- loose things
 
 @derive(Copy, Eq)
-pub enum Junk { Cone, Bin, Gnome, Scarecrow, Churn, Fence, Postbox, Cabin, Apple, Ice, Rock, Pumpkin, Duck, Bale }
+pub enum Junk { Cone, Bin, Gnome, Scarecrow, Churn, Fence, Postbox, Cabin, Apple, Ice, Rock, Pumpkin, Duck, Bale, Lamp }
 /// Its file, how wide it is round its middle, how high, and how well it bounces.
 fn junk_of(kind: Junk) -> (u32, f32, f32, f32) {
     match kind { .Cone => (F_CONE, 0.18, 0.72, 0.5), .Bin => (F_BIN, 0.30, 1.10, 0.35), .Gnome => (F_GNOME_BODY, 0.17, 0.80, 0.55), .Scarecrow => (F_SCARECROW, 0.20, 1.90, 0.3), .Churn => (F_CHURN, 0.17, 0.68, 0.45), .Fence => (F_FENCE, 0.08, 1.05, 0.3),
         .Postbox => (F_POSTBOX, 0.16, 1.32, 0.35), .Cabin => (F_TOILET_BOX, 0.56, 2.30, 0.25), .Apple => (0, 0.06, 0.12, 0.45), .Ice => (F_ICE, 0.24, 1.38, 0.4),
-        .Rock => (0, 0.19, 0.34, 0.30), .Pumpkin => (0, 0.23, 0.38, 0.45), .Duck => (F_DUCK_BODY, 0.16, 0.42, 0.65), .Bale => (F_BALE, 0.62, 1.26, 0.35) }
+        .Rock => (0, 0.19, 0.34, 0.30), .Pumpkin => (0, 0.23, 0.38, 0.45), .Duck => (F_DUCK_BODY, 0.16, 0.42, 0.65), .Bale => (F_BALE, 0.62, 1.26, 0.35), .Lamp => (0, 0.10, 5.6, 0.25) }
 }
 @derive(Copy)
 pub struct Loose { pub kind: Junk, pub mid: kit.Vec3, was: kit.Vec3, vel: kit.Vec3, turn: kit.Turn, turn_was: kit.Turn, spin: kit.Vec3, pub flies: bool, pub moved: bool, pub color: kit.Color, since: u32, looks: f32, looks_was: f32, hop: u32 }
@@ -120,6 +120,11 @@ fn all_loose() -> Vec<Loose> {
     // the meadow with the cows, along the main road, and the one with the sheep
     for k in 0..11u32 { let x = -54.0 + k.to_f32() * 2.42 ; out.push(loose(.Fence, x, -21.0 + (x + 42.0).abs() * 0.05, 0.0, 0xFFFFFF)) }
     for k in 0..6u32 { out.push(loose(.Fence, 14.6, -20.6 + k.to_f32() * 2.42, std.f32.PI * 0.5, 0xFFFFFF)) }
+    // the street lamps, their arm over the road
+    for (x, z) in world_lamps() {
+        let b = world_block(x, z)
+        out.push(loose(.Lamp, x, z, kit.yaw_of(kit.vec3(if x > b.0 { 1.0 } else { -1.0 }, 0.0, if z > b.1 { 1.0 } else { -1.0 })), 0x5C6468))
+    }
     // bins and letter boxes in the streets
     for k in 0..16u32 {
         let (bx, bz) = ((k % 3).to_f32() * 40.0 + 44.0, (k / 3).to_f32() * 44.0 - 118.0)
@@ -334,12 +339,18 @@ pub fn Wreck.step(mut w: Wreck, b: Bully, mut s: kit.Sound) {
             if quick < 0.35 {
                 if b.pushes(l.mid, r) is .Some(out) && l.kind != .Fence { l.mid = l.mid.plus(out.times(0.5)) }
             } else {
-                let light: f32 = match l.kind { .Cabin => 0.75, .Fence => 0.7, .Apple => 0.6, .Bin => 0.9, _ => 1.0 }
+                let light: f32 = match l.kind { .Cabin => 0.75, .Fence => 0.7, .Apple => 0.6, .Bin => 0.9, .Lamp => 0.62, _ => 1.0 }
                 let side = kit.vec3((q.x / b.half).clamp(-1.0, 1.0) * (1.0 + 0.30 * quick) + dice.range_f32(-0.5, 0.5), 0.0, 0.0).turned(b.yaw)
                 let up = (1.6 + 0.55 * quick) * light * dice.range_f32(0.8, 1.2)
                 let first = !l.moved
                 l.thrown(b.moves().times(1.0 + 0.35 * light).plus(side).plus(kit.UP.times(if l.kind == .Apple { 1.0 } else { up })), kit.UP.cross(b.moves().unit_or(kit.AHEAD)).times(-(1.2 + 0.75 * quick) * light).plus(kit.vec3(0.0, dice.range_f32(-3.0, 3.0), 0.0)))
                 if l.kind == .Cabin { l.vel.y = 5.0 + 0.45 * quick ; l.spin = l.spin.times(0.5) }
+                if l.kind == .Lamp {
+                    // it breaks off at the foot, and its wires say so
+                    l.spin = l.spin.times(0.45)
+                    let foot = l.mid.minus(kit.UP.times(2.6))
+                    for _ in 0..26u32 { w.throws(foot, kit.vec3(dice.range_f32(-5.0, 5.0), dice.range_f32(2.0, 8.0), dice.range_f32(-5.0, 5.0)), dice.range_f32(0.02, 0.05), kit.rgb(if dice.unit_f32() < 0.5 { 0xFFE27A } else { 0xFFFFFF })) }
+                }
                 let at: Option<kit.Vec3> = .Some(l.mid)
                 match l.kind {
                     .Cone => s.play(.Own(BOING), kit.How { loud: 0.55, pitch: 1.3 + 0.4 * dice.unit_f32(), at, reach: 60.0 })
@@ -347,6 +358,7 @@ pub fn Wreck.step(mut w: Wreck, b: Bully, mut s: kit.Sound) {
                     .Churn => s.play(.Own(CLANK + 1), kit.How { loud: 0.8, pitch: 1.5, at, reach: 60.0 })
                     .Bin => s.play(.Own(CRASH), kit.How { loud: 0.45, pitch: 1.4, at, reach: 60.0 })
                     .Apple => {}
+                    .Lamp => s.play(.Own(CLANK), kit.How { loud: 1.0, pitch: 0.62, at, reach: 90.0 })
                     .Duck => s.play(.Own(QUACK), kit.How { loud: 0.6, pitch: 1.5 + 0.6 * dice.unit_f32(), at, reach: 60.0 })
                     .Rock => s.play(.Own(CLANK), kit.How { loud: 0.4, pitch: 0.8, at, reach: 60.0 })
                     .Pumpkin => s.play(.Own(SPLAT), kit.How { loud: 0.6, pitch: 1.1, at, reach: 60.0 })
@@ -425,7 +437,8 @@ pub fn Wreck.draw(w: Wreck, mut p: kit.Picture) {
     let k = p.between
     for l in w.things {
         let (at, turn) = l.foot(k)
-        if !world_seen(p.camera, at, 1.6, if l.kind == .Apple { 40.0 } else { 130.0 }) { continue }
+        if !world_seen(p.camera, at, if l.kind == .Lamp { 6.0 } else { 1.6 }, if l.kind == .Apple { 40.0 } else if l.kind == .Lamp { 190.0 } else { 130.0 }) { continue }
+        if l.kind == .Lamp { lamp_draw(mut p, at, turn, l.color, !l.moved) ; continue }
         if l.kind == .Apple { p.add(kit.Thing { shape: .Ball, at: l.was.mix(l.mid, k), size: kit.vec3(0.13, 0.12, 0.13), turn, color: l.color, rough: 0.35 }) ; continue }
         if l.kind == .Rock || l.kind == .Pumpkin { piece_draw(mut p, if l.kind == .Rock { .Stones } else { .Pumpkins }, l.was.mix(l.mid, k), turn, 1.0, (l.color.g.to_f32() / 255.0)) ; continue }
         if l.kind == .Bale { p.add(kit.Thing { shape: .Model(F_BALE), at: l.was.mix(l.mid, k), turn }) ; continue }
@@ -448,6 +461,15 @@ pub fn Wreck.draw(w: Wreck, mut p: kit.Picture) {
         let thin = 1.0 / (1.0 + quick * 0.05)
         p.add(kit.Thing { shape: .Ball, at, turn: kit.turn_from_to(kit.UP, c.vel.times(1.0 / quick.max(0.01))), size: kit.vec3(c.size * 2.0 * thin, c.size * 2.0 * (1.0 + quick * 0.09), c.size * 2.0 * thin), color: c.color, rough: if c.color.b > 200 { 0.08 } else { 0.40 }, casts: c.size > 0.06 })
     }
+}
+/// A street lamp from its foot. It burns when it is dark, for as long as it stands.
+fn lamp_draw(mut p: kit.Picture, at: kit.Vec3, turn: kit.Turn, color: kit.Color, burns: bool) {
+    let o = Place { at, turn }
+    p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.0, 0.5, 0.0)), turn, size: kit.vec3(0.20, 1.0, 0.20), color, rough: 0.5 })
+    p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.0, 3.3, 0.0)), turn, size: kit.vec3(0.11, 4.6, 0.11), color, rough: 0.5 })
+    p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.0, 5.70, -0.56)), turn: kit.turn_about(kit.RIGHT, -1.31).then(turn), size: kit.vec3(0.075, 1.18, 0.075), color, rough: 0.5 })
+    p.add(kit.Thing { shape: .Box, at: o.point(kit.vec3(0.0, 5.86, -1.28)), turn, size: kit.vec3(0.24, 0.11, 0.58), color, rough: 0.4 })
+    p.add(kit.Thing { shape: .Box, at: o.point(kit.vec3(0.0, 5.79, -1.30)), turn, size: kit.vec3(0.18, 0.05, 0.44), color: if burns { kit.rgb(0xFFF0C0) } else { kit.rgb(0x9A968C) }, glow: if burns { 1.2 } else { 0.0 }, rough: 0.2 })
 }
 /// Over everything else: what stuck to the glass, and runs down.
 pub fn Wreck.draw_glass(w: Wreck, mut p: kit.Picture) {

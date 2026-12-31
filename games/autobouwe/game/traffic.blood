@@ -16,6 +16,8 @@ pub struct Auto {
     waits: u32, cross: u32, says: u32, left: u32, rolled: f32, tune: u32, ice: bool
     /// Who drives a mini car.
     who: u32
+    /// Rammed hard it flies: how high it is, how fast it rises, how far it has rolled over, and since when it floats.
+    air: f32, lifts: f32, rolls: f32, wet: u32
 }
 /// A way that ends where it begins. Places two metres apart or so, and how far each of them is along it.
 struct Round { places: Vec<kit.Vec3>, fars: Vec<f32>, long: f32 }
@@ -75,7 +77,7 @@ pub fn traffic_new() -> Traffic {
         let far = rounds[route].long * share
         let at = rounds[route].at(far)
         at.y = height(at.x, at.z)
-        cars.push(Auto { kind, route, far, speed: 3.0, at, yaw: kit.yaw_of(rounds[route].at(far + 2.0).minus(at).level()), was: at, yaw_was: 0.0, color: kit.rgb(color), off: kit.Vec3 {}, slides: kit.Vec3 {}, turned: 0.0, spins: 0.0, waits: 0, cross: 0, says: 0, left: 0, rolled: 0.0, tune: 0, ice: kind == .Ice, who: cars.len().to_u32() })
+        cars.push(Auto { kind, route, far, speed: 3.0, at, yaw: kit.yaw_of(rounds[route].at(far + 2.0).minus(at).level()), was: at, yaw_was: 0.0, color: kit.rgb(color), off: kit.Vec3 {}, slides: kit.Vec3 {}, turned: 0.0, spins: 0.0, waits: 0, cross: 0, says: 0, left: 0, rolled: 0.0, tune: 0, ice: kind == .Ice, who: cars.len().to_u32(), air: 0.0, lifts: 0.0, rolls: 0.0, wet: 0 })
     }
     Traffic { cars, rounds, clock: 0 }
 }
@@ -87,7 +89,7 @@ fn Auto.before(a: Auto, at: kit.Vec3, wide: f32) -> f32 {
     if q.x.abs() < half + wide && q.z < 0.0 { (-q.z - long).max(0.0) } else { 99.0 }
 }
 
-const AUTO_LINES: [str; 6] = ["", "Tuut tuut!", "Hé, mijn auto!", "Loop je mee?", "Mijn ijsje!", "Pas op!"]
+const AUTO_LINES: [str; 7] = ["", "Tuut tuut!", "Hé, mijn auto!", "Loop je mee?", "Mijn ijsje!", "Pas op!", "Plons! Help, ik drijf!"]
 
 /// One step of all of them. Says how much of its speed the vehicle keeps after what it hit.
 pub fn Traffic.step(mut t: Traffic, b: Bully, body: Body, walls: [Wall], v: Village, mut w: Wreck, hoots: bool, mut s: kit.Sound) -> f32 {
@@ -126,7 +128,7 @@ pub fn Traffic.step(mut t: Traffic, b: Bully, body: Body, walls: [Wall], v: Vill
         a.far += a.speed * dt
         a.rolled += a.speed * dt
         // hit: it slides off, turning
-        if a.box().top > b.at.y - 1.0 && far < 16.0 { if drive_apart(a.box(), mine) is .Some((n, deep)) {
+        if a.box().top > b.at.y - 1.0 && far < 16.0 && a.air < 1.6 && a.wet == 0 { if drive_apart(a.box(), mine) is .Some((n, deep)) {
             let hit = b.moves().dot(n) - a.slides.dot(n)
             a.off = a.off.plus(n.times(deep + 0.02))
             if hit > 0.6 {
@@ -147,12 +149,59 @@ pub fn Traffic.step(mut t: Traffic, b: Bully, body: Body, walls: [Wall], v: Vill
                     if a.ice && hit > 1.5 { a.ice = false ; let i = loose(.Ice, a.at.x, a.at.z, a.yaw, 0xFFFFFF) ; i.mid.y = a.at.y + 3.1 ; i.was = i.mid ; i.thrown(b.moves().times(0.7).plus(kit.UP.times(5.0)), kit.vec3(4.0, 0.0, 3.0)) ; w.things.push(i) }
                 }
                 a.cross = 230
+                // hard enough, and it flies: into the water if there is any that way
+                if hit > 3.4 && b.heavy >= heavy * 0.8 && a.air <= 0.0 {
+                    a.lifts = (2.2 + hit * 0.62 * share.min(1.5)).min(13.0)
+                    a.air = 0.02
+                    a.cross = 420
+                    a.slides = a.slides.times(1.25)
+                    a.spins = (a.spins * 1.6).clamp(-5.0, 5.0)
+                    if pond_near(a.at, b.moves()) is .Some(q) {
+                        a.lifts = a.lifts.max(8.5)
+                        a.slides = q.minus(a.at).level().times(9.8 / (2.0 * a.lifts))
+                    }
+                    s.play(.Own(WHEE), kit.How { loud: 0.7, pitch: 1.1, at: .Some(a.at), reach: 90.0 })
+                }
             }
         } }
-        a.off = a.off.plus(a.slides.times(dt)).at_most(9.0)
+        a.off = a.off.plus(a.slides.times(dt)).at_most(70.0)
         a.turned += a.spins * dt
-        a.slides = a.slides.times(0.955)
-        a.spins *= 0.95
+        if a.air > 0.0 {
+            a.lifts -= 9.8 * dt
+            a.air += a.lifts * dt
+            a.rolls += 5.2 * dt
+            if a.air <= 0.0 {
+                a.air = 0.0
+                let dice = kit.dice(t.clock.to_u64(), "lands")
+                if ground(a.at.x, a.at.z) == .Water {
+                    a.wet = 1
+                    a.slides = a.slides.times(0.15)
+                    a.spins *= 0.2
+                    a.says = 6
+                    a.left = 220
+                    for _ in 0..60u32 { w.throws(kit.vec3(a.at.x + dice.range_f32(-1.6, 1.6), WORLD_WATER + 0.2, a.at.z + dice.range_f32(-1.6, 1.6)), kit.vec3(dice.range_f32(-4.0, 4.0), dice.range_f32(4.0, 12.0), dice.range_f32(-4.0, 4.0)), dice.range_f32(0.10, 0.34), kit.rgb(0xCFEAF8)) }
+                    s.play(.Own(SPLASH), kit.How { loud: 1.0, pitch: 0.8, at: .Some(a.at), reach: 120.0 })
+                } else if a.lifts < -4.0 {
+                    a.lifts *= -0.34
+                    a.air = 0.02
+                    a.slides = a.slides.times(0.6)
+                    s.play(.Own(CRASH), kit.How { loud: 0.7, pitch: 0.9, at: .Some(a.at), reach: 90.0 })
+                    for _ in 0..12u32 { w.throws(a.at.plus(kit.UP.times(0.3)), kit.vec3(dice.range_f32(-3.0, 3.0), dice.range_f32(1.0, 5.0), dice.range_f32(-3.0, 3.0)), dice.range_f32(0.06, 0.2), PEAT) }
+                } else { a.lifts = 0.0 }
+            }
+        } else {
+            a.slides = a.slides.times(0.955)
+            a.spins *= 0.95
+            // always back on its wheels
+            let whole = (a.rolls / (std.f32.PI * 2.0)).ceil() * std.f32.PI * 2.0
+            a.rolls = drive_to(a.rolls, whole, 7.0 * dt)
+        }
+        if a.wet > 0 { a.wet += 1 ; a.cross = std.num.max(a.cross, 2) }
+        // far out of its lane it waits until nobody looks, and is back
+        if a.cross <= 2 && a.air <= 0.0 && a.off.length() > 7.0 {
+            a.cross = 2
+            if far > 60.0 || a.wet > 900 { a.off = kit.Vec3 {} ; a.turned = 0.0 ; a.rolls = 0.0 ; a.wet = 0 ; a.cross = 0 }
+        }
         if a.cross == 0 && far > b.ahead.max(b.behind) + long + 1.0 || a.cross == 0 && a.off.length() < 0.4 {
             // back into the lane, as it goes on
             a.off = a.off.times(1.0 - (0.35 * a.speed * dt).min(0.05))
@@ -162,9 +211,11 @@ pub fn Traffic.step(mut t: Traffic, b: Bully, body: Body, walls: [Wall], v: Vill
         let (here, there) = (r.at(a.far), r.at(a.far + 2.6))
         a.yaw = kit.yaw_of(there.minus(here).level()) + a.turned
         let at = here.plus(a.off)
-        a.at = kit.vec3(at.x, height(at.x, at.z), at.z)
+        let low = height(at.x, at.z)
+        if a.wet > 0 { low = low.max(WORLD_WATER - 0.35 + 0.10 * (a.wet.to_f32() * 0.05).sin()) }
+        a.at = kit.vec3(at.x, low + a.air, at.z)
         // off its lane it stops at houses and trees
-        if a.off.length() > 0.3 { for w in walls {
+        if a.off.length() > 0.3 && a.air < 1.5 { for w in walls {
             if (w.at.x - a.at.x).abs() > w.half.x + 6.0 || (w.at.z - a.at.z).abs() > w.half.z + 6.0 { continue }
             if drive_apart(a.box(), drive_flat(w)) is .Some((n, deep)) {
                 let out = n.times(deep + 0.01)
@@ -185,8 +236,23 @@ pub fn Traffic.step(mut t: Traffic, b: Bully, body: Body, walls: [Wall], v: Vill
     if a.at.minus(b.at).length() < 40.0 { s.hold(.Own(if a.kind == .Bus { BIG_MOTOR } else if a.kind == .Tractor || a.kind == .Mini { PUTT } else { MOTOR }), kit.How { loud: 0.32, pitch: (if a.kind == .Small || a.kind == .Ice { 1.5f32 } else { 1.0 }) * (0.8 + 0.06 * a.speed), at: .Some(a.at), reach: 34.0, who: .Some(2) }) }
     keeps
 }
+/// Water that lies ahead of a hit and near enough to fly into.
+fn pond_near(at: kit.Vec3, way: kit.Vec3) -> Option<kit.Vec3> {
+    let best: f32 = 46.0
+    let out: Option<kit.Vec3> = .None
+    let go = way.level().unit()
+    for dx in 0..13u32 { for dz in 0..13u32 {
+        let q = kit.vec3(at.x + (dx.to_f32() - 6.0) * 7.0, 0.0, at.z + (dz.to_f32() - 6.0) * 7.0)
+        let to = q.minus(at).level()
+        let far = to.length()
+        if far < 5.0 || far >= best || to.dot(go) < far * 0.35 { continue }
+        if ground(q.x, q.z) == .Water { best = far ; out = .Some(q) }
+    } }
+    out
+}
 fn mini_who(n: u32) -> Who { match n % 8 { 5 => .Cow, 6 => .Hen, 7 => .Sheep, 0 => .Dog, 1 => .Mother, 2 => .Cow, 3 => .Hen, _ => .Sheep } }
 fn mini_says(w: Who, says: u32) -> str {
+    if says == 6 { return match w { .Cow => "Boe! Lekker fris!", .Sheep => "Bèè! Mijn wol!", .Mother => "Kwak! Eindelijk water!", .Dog => "Woef! Zwemmen!", _ => "Tok! Blub!" } }
     if says == 1 { return match w { .Cow => "Boe! Rijden!", .Sheep => "Bèè! Aan de kant!", .Dog => "Woef! Door!", _ => "Tok tok! Opzij!" } }
     match w { .Cow => "Boe! Ik heb een rijbewijs!", .Sheep => "Bèè! Mijn autootje!", .Dog => "Woef! Dat was mijn bumper!", .Hen => "Tok! Mijn eieren!", _ => "Kwak! Kijk uit!" }
 }
@@ -199,13 +265,15 @@ pub fn Traffic.draw(t: Traffic, mut p: kit.Picture, d: Grime) {
     for a in t.cars {
         let at = a.was.mix(a.at, k)
         if !world_seen(p.camera, at, 5.0, 220.0) { continue }
-        let turn = kit.turn_about(kit.UP, a.yaw_was + kit.turn_between(a.yaw_was, a.yaw) * k)
+        let turn = kit.turn_about(kit.RIGHT, a.rolls).then(kit.turn_about(kit.UP, a.yaw_was + kit.turn_between(a.yaw_was, a.yaw) * k))
+        // it rolls about its middle
+        if a.rolls != 0.0 { let mid = if a.kind == .Bus { 1.4f32 } else { 0.7 } ; at = at.plus(kit.UP.times(mid)).minus(turn.apply(kit.UP.times(mid))) }
         let near = at.minus(p.camera.at).length() < 70.0
         let (_, long, _, _) = wheels_of(a.kind)
         match a.kind {
             .Small => { p.add(kit.Thing { shape: .Own(WORLD_CAR), at, turn, color: a.color, rough: 0.22 }) }
             .Mini => {
-                let hop = 0.03 * (a.rolled * 3.0).sin().abs() + (if a.cross > 200 { 0.5 * ((230 - a.cross).to_f32() * 0.105).sin() } else { 0.0 })
+                let hop = 0.03 * (a.rolled * 3.0).sin().abs() + (if a.cross > 200 && a.air <= 0.0 && a.cross <= 230 { 0.5 * ((230.0 - a.cross.to_f32()) * 0.105).sin() } else { 0.0 })
                 let o = Place { at: at.plus(kit.UP.times(hop)), turn: aside(0.03 * (a.rolled * 2.0).sin()).then(turn) }
                 p.add(kit.Thing { shape: .Model(F_MINI_PAINT), at: o.at, turn: o.turn, size: kit.vec3(1.2, 1.2, 1.2), color: a.color, rough: 0.25 })
                 p.add(kit.Thing { shape: .Model(F_MINI_IRON), at: o.at, turn: o.turn, size: kit.vec3(1.2, 1.2, 1.2) })
