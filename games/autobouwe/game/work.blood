@@ -28,7 +28,7 @@ struct Hole { at: kit.Vec3, since: u32, find: u32 }
 pub enum Does_ { Idle, Loads, Tips }
 /// What the button does now.
 @derive(Copy, Eq)
-pub enum Job { Hoot, Load, Tip, Plough, Spray, Mow, Pour, Dig, Leap, Water, Till, Board, Leave, Winch, Drop, Net, Unload, Launch, Roll }
+pub enum Job { Hoot, Load, Tip, Plough, Spray, Mow, Pour, Dig, Leap, Water, Till, Board, Leave, Winch, Drop, Net, Unload, Launch, Roll, Ring }
 
 pub struct Work {
     pub cargo: Cargo, pub much: f32
@@ -109,7 +109,7 @@ pub fn Work.job(k: Work, r: Ride) -> Job {
 }
 fn job_says(j: Job, on: bool) -> (str, str) {
     match j { .Load => ("Lading", "Laden"), .Tip => ("Lading", "Storten"), .Plough => ("Ploeg", if on { "Stop" } else { "Ploegen" }), .Spray => ("Mest", if on { "Stop" } else { "Spuiten" }), .Mow => ("Maaier", if on { "Stop" } else { "Maaien" }), .Pour => ("Graan", "Lossen"),
-        .Dig => ("Bak", "Graven"), .Leap => ("Hup", "Springen"), .Water => ("Water", if on { "Stop" } else { "Blussen" }), .Till => ("Frees", if on { "Stop" } else { "Frezen" }), .Board => ("Station", "Instappen"), .Leave => ("Station", "Uitstappen"), .Winch => ("Lier", "Ophijsen"), .Drop => ("Parapluutje", "Loslaten"), .Net => ("Schepnet", "Vissen"), .Unload => ("Steiger", "Uitladen"), .Launch => ("Raket", "Starten!"), .Roll => ("Truc", "Koprol"), _ => ("Toeter", "Toeteren") }
+        .Dig => ("Bak", "Graven"), .Leap => ("Hup", "Springen"), .Water => ("Water", if on { "Stop" } else { "Blussen" }), .Till => ("Frees", if on { "Stop" } else { "Frezen" }), .Board => ("Station", "Instappen"), .Leave => ("Station", "Uitstappen"), .Winch => ("Lier", "Ophijsen"), .Drop => ("Parapluutje", "Loslaten"), .Net => ("Schepnet", "Vissen"), .Unload => ("Steiger", "Uitladen"), .Launch => ("Raket", "Starten!"), .Roll => ("Truc", "Koprol"), .Ring => ("Klokken", "Luiden"), _ => ("Toeter", "Toeteren") }
 }
 
 /// The eye goes round to the side of the work, for what hangs behind or digs before is not seen from behind.

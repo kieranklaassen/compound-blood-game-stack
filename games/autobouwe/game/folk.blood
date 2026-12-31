@@ -3,7 +3,7 @@
 namespace game
 
 @derive(Copy, Eq)
-pub enum Who { Farmer, Granny, Worker, Jogger, Girl, Sitter, Cow, Sheep, Hen, Mother, Duckling, Dog }
+pub enum Who { Farmer, Granny, Worker, Jogger, Girl, Sitter, Cow, Sheep, Hen, Mother, Duckling, Dog, Monk }
 @derive(Copy, Eq)
 pub enum Does { Walks, Stands, Leaps, Runs, Scolds, Laughs, Waves, Shakes }
 
@@ -40,7 +40,7 @@ fn somebody(who: Who, x: f32, z: f32, to_x: f32, to_z: f32, seed: u32) -> Folk {
     let yaw = if at.minus(b).level().length() > 0.3 { kit.yaw_of(b.minus(at).level()) } else { seed.to_f32() * 2.4 }
     let cloth: [u32; 6] = [0x2F5FA8, 0xC23A2C, 0x3C8F4A, 0xE0A530, 0x7B5AA6, 0xE8E2D4]
     let (color, legs, hat): (u32, u32, u32) = match who { .Farmer => (0x3F6FA8u32, 0x34507Cu32, F_FOLK_STRAW), .Granny => (0xA98AC8, 0xC9A58C, F_FOLK_BUN), .Worker => (0xF07A1C, 0x35455E, F_FOLK_HELMET), .Jogger => (0x35B5A0, 0x2A2C34, F_FOLK_HAIR), .Girl => (0xE86A8E, 0x3D5C96, F_FOLK_HAIR), .Sitter => (0xE8E2D4, 0xE9B08C, F_FOLK_CAP),
-        .Hen => ([0xF4F1E8u32, 0xB5652C, 0x6B3F22][(seed % 3).to_u64()], 0u32, NOTHING), .Mother => (0x9A6B42, 0, NOTHING), .Duckling => (0xF5D548, 0, NOTHING), .Dog => (0xC9924E, 0, NOTHING), _ => (cloth[(seed % 6).to_u64()], 0x3A3C46, NOTHING) }
+        .Monk => (0xF8F5EC, 0xF0ECE0, NOTHING), .Hen => ([0xF4F1E8u32, 0xB5652C, 0x6B3F22][(seed % 3).to_u64()], 0u32, NOTHING), .Mother => (0x9A6B42, 0, NOTHING), .Duckling => (0xF5D548, 0, NOTHING), .Dog => (0xC9924E, 0, NOTHING), _ => (cloth[(seed % 6).to_u64()], 0x3A3C46, NOTHING) }
     Folk { who, at, yaw, does: if who == .Sitter { .Stands } else { .Walks }, a: kit.vec3(x, 0.0, z), b, back: false, was: at, yaw_was: yaw, vel: kit.Vec3 {}, up: 0.0, since: 0, phase: seed.to_f32() * 1.7, phase_was: seed.to_f32() * 1.7, mud: 0.0, dirt: PEAT, looks: 0.0, looks_was: 0.0,
         line: 0, left: 0, seed, color: kit.rgb(color), legs: kit.rgb(legs), hat, size: match who { .Girl => 0.72, .Duckling => 0.52, .Hen => 1.15, .Mother => 1.2, _ => 1.0 }, after: 0, shorn: false, shelter: 0.0 }
 }
@@ -56,6 +56,8 @@ pub fn village_new() -> Village {
         // town
         (.Granny, 49.6, -66.0, 49.6, -38.0), (.Girl, 54.0, -42.0, 74.0, -42.0), (.Jogger, 89.6, -64.0, 89.6, 8.0), (.Farmer, 68.0, -44.5, 58.0, -44.5), (.Worker, 98.0, 66.0, 108.0, 65.0), (.Worker, 135.0, 70.0, 146.0, 68.0), (.Girl, 98.0, 2.0, 112.0, 4.0), (.Girl, 110.0, 6.0, 97.0, 6.0),
         (.Granny, 60.0, 84.0, 69.0, 74.0), (.Jogger, 49.6, 20.0, 49.6, 52.0), (.Granny, 118.4, 24.0, 118.4, 50.0), (.Farmer, 129.6, -108.0, 129.6, -82.0),
+        // the abbey: before the tower, through the gate, round the garden, and along the street
+        (.Monk, 100.4, -36.2, 100.4, -36.2), (.Monk, 107.1, -37.0, 107.1, -46.5), (.Monk, 103.6, -60.0, 110.8, -60.0), (.Monk, 110.6, -36.0, 101.6, -34.4), (.Monk, 105.4, -55.0, 105.4, -48.6),
         // on the building site, where nobody sees him
         (.Sitter, 30.0, -22.6, 30.0, -22.6), (.Sitter, 98.0, 71.5, 98.0, 71.5), (.Sitter, -34.0, 84.0, -34.0, 84.0),
         (.Dog, -76.0, 2.0, -70.0, -4.0), (.Dog, 66.0, 78.0, 60.0, 86.0)] { all.push(somebody(who, x, z, tx, tz, n)) ; n += 1 }
@@ -74,8 +76,21 @@ pub fn village_new() -> Village {
     Village { folk: all, clock: 0, hoot: 0, laughs: 0, rain: 0.0, food: .None }
 }
 
-const LINES: [str; 26] = ["", "Kijk uit!", "Hé!", "Oei!", "Bah, modder!", "Mijn jas!", "Lekker, modder!", "Haha!", "Mis!", "Dag!", "Bezet!", "Doe de deur dicht!", "Boe!", "Bèèè!", "Tok!", "Kwak!", "Woef!", "Daar gaat de boom!", "Poeh, op tijd!", "Wat een stank!", "Dank je wel!", "Au, mijn teen!", "Nog een keer!", "Mijn hoed!", "Brr, nat!", "Ik ben weer schoon!"]
-fn Folk.says(mut f: Folk, line: u32, long: u32) { f.line = line ; f.left = long }
+const LINES: [str; 32] = ["", "Kijk uit!", "Hé!", "Oei!", "Bah, modder!", "Mijn jas!", "Lekker, modder!", "Haha!", "Mis!", "Dag!", "Bezet!", "Doe de deur dicht!", "Boe!", "Bèèè!", "Tok!", "Kwak!", "Woef!", "Daar gaat de boom!", "Poeh, op tijd!", "Wat een stank!", "Dank je wel!", "Au, mijn teen!", "Nog een keer!", "Mijn hoed!", "Brr, nat!", "Ik ben weer schoon!", "Bim bam bim bam!", "Wat luidt dat mooi!", "Mijn witte pij!", "Welkom in de abdij!", "Tijd om te zingen!", "Trek maar aan het touw!"]
+fn Folk.says(mut f: Folk, line: u32, long: u32) {
+    f.line = if f.who == .Monk { match line { 4 => 28, 5 => 28, 9 => if f.seed % 2 == 0 { 29 } else { 31 }, _ => line } } else { line }
+    f.left = long
+}
+/// The bells ring: the men in white look up and wave, each when his own bell strikes.
+pub fn Village.hears_bells(mut v: Village, bell: u32) {
+    for k in 0..v.folk.len() {
+        let f = v.folk[k]
+        if f.who != .Monk || f.seed % 3 != bell || f.does == .Leaps || f.left > 0 { continue }
+        f.begins(.Waves)
+        if bell == 0 { f.says(26 + [0u32, 1, 4][((v.clock / 60 + f.seed) % 3).to_u64()], 150) }
+        v.folk[k] = f
+    }
+}
 /// Its voice: each has its own pitch.
 fn Folk.voice(f: Folk, what: u32, mut s: kit.Sound, loud: f32) {
     let own = 0.92 + 0.16 * (f.seed.to_f32() * 0.618).fract()
@@ -405,7 +420,14 @@ fn Folk.draw_person(f: Folk, mut p: kit.Picture, o: Puppet, phase: f32, looks: k
             else if f.shelter > 0.05 { o.part(mut p, F_FOLK_UMBRELLA, hand.plus(kit.vec3(-0.12, 0.12, 0.0)), swing(0.15), white) }
         }
     }
-    o.part(mut p, if f.who == .Granny || f.who == .Girl { F_FOLK_SKIRT } else { F_FOLK_TORSO }, hip, bend, f.color)
+    o.part(mut p, if f.who == .Granny || f.who == .Girl || f.who == .Monk { F_FOLK_SKIRT } else { F_FOLK_TORSO }, hip, bend, f.color)
+    if f.who == .Monk {
+        // the white habit down to the shoes, the cloth over it, the cord, and the hood on his back
+        for (at, size, color) in [(kit.vec3(0.0, 0.46 + bob, 0.0), kit.vec3(0.46, 0.74, 0.40), 0xF4F0E4u32), (kit.vec3(0.0, 0.78 + bob, -0.02), kit.vec3(0.27, 1.02, 0.43), 0xFFFFFF), (kit.vec3(0.0, 0.90 + bob, 0.0), kit.vec3(0.47, 0.09, 0.41), 0xE2DAC4)] {
+            p.add(kit.Thing { shape: if size.x < 0.3 { .Box } else { .Cylinder }, at: o.at.plus(o.turn.apply(at.times(o.size))), turn: o.turn, size: size.times(o.size), color: kit.rgb(color).mix(f.dirt, f.mud * 0.8), rough: 0.9 })
+        }
+        p.add(kit.Thing { shape: .Ball, at: o.at.plus(o.turn.apply(neck.plus(kit.vec3(0.0, 0.0, 0.10)).times(o.size))), turn: o.turn, size: kit.vec3(0.34, 0.20, 0.30).times(o.size), color: kit.rgb(0xFFFFFF).mix(f.dirt, f.mud * 0.5), rough: 0.9 })
+    }
     let head = if f.does == .Laughs { swing(0.45) } else if leaps { swing(0.3) } else { looks }
     let face = head.then(bend)
     o.part(mut p, F_FOLK_HEAD, neck, face, white)

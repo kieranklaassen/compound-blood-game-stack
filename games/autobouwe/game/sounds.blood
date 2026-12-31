@@ -70,6 +70,7 @@ const STEAM: u32 = 68
 const ROARS: u32 = 69
 const POLICE: u32 = 70
 const CAR_ALARM: u32 = 71
+const CHURCH_BELL: u32 = 72
 
 pub fn with_sounds(move about: kit.About) -> kit.About {
     about
@@ -94,6 +95,7 @@ pub fn with_sounds(move about: kit.About) -> kit.About {
         .loop_file("siren", "sound/sirene.wav")
         .sound_file("pours", "sound/stort.mp3").sound_file("rubble", "sound/puin.mp3").sound_file("steam_whistle", "sound/stoomfluit.mp3").sound_file("ship_horn", "sound/scheepshoorn.mp3").sound_file("bell", "sound/bel.mp3").sound_file("counts", "sound/tel.mp3")
         .loop_file("rotor", "sound/wieken.wav").loop_file("steam", "sound/stoom.wav").loop_file("roars", "sound/straalmotor.wav").loop_file("police", "sound/politie.wav").loop_file("car_alarm", "sound/autoalarm.wav")
+        .sound_file("church_bell", "sound/kerkklok.mp3")
         .channel("birds", .Ambient).channel("workshop_tune", .Music).channel("road_tune", .Music)
         .preload("press").preload("toot").preload("starter")
 }

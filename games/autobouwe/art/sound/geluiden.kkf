@@ -500,6 +500,12 @@ effect bel {
   sum(mode(strike, [880Hz, 1768Hz, 2410Hz, 3290Hz], [420ms, 260ms, 160ms, 90ms]) * [1, 0.7, 0.5, 0.3]) * 0.25
 }
 
+effect kerkklok {
+  now = 3.4s * ramp(3.4s)
+  strike = noise(417) * hit(now, 0s, 4ms)
+  sum(mode(strike, [165Hz, 330Hz, 333Hz, 392Hz, 494Hz, 660Hz, 990Hz, 1335Hz, 1760Hz], [2800ms, 1900ms, 1700ms, 1500ms, 900ms, 1100ms, 520ms, 300ms, 160ms]) * [0.7, 0.9, 0.5, 0.75, 0.45, 1, 0.5, 0.35, 0.2]) * 0.2
+}
+
 effect tel {
   now = 0.5s * ramp(0.5s)
   (sin(turn(740Hz)) + 0.4 * sin(turn(1480Hz)) + 0.2 * sin(turn(2220Hz))) * gate_at(now, 0.005s, 0.13s, 6ms) * 0.5

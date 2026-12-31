@@ -115,7 +115,7 @@ fn kind_picture(k: Kind) -> str {
     match k { .Paint => "verf", .Rims => "velg", .Tyres => "band", .Front => "voor", .Rear => "achter", .Lights => "lampen", .Load => "lading", .Bed => "kieper", .Pipe => "pijp", .Boom => "giek", .Tracks => "rups", .Roof => "dak", .Eyes => "ogen", .Hat => "hoed", .Jet => "straal", .Nose => "neus", .Wagon => "wagon", .Whistle => "fluit", .Blades => "wieken", .Flag => "vlag", .Flame => "vlam" }
 }
 fn job_picture(j: Job) -> str {
-    match j { .Hoot => "toeter", .Load => "laden", .Tip => "storten", .Plough => "ploegen", .Spray => "spuiten", .Mow => "maaien", .Pour => "graan", .Dig => "graven", .Leap => "springen", .Water => "blussen", .Till => "frezen", .Board => "instappen", .Leave => "uitstappen", .Winch => "ophijsen", .Drop => "parachute", .Net => "schepnet", .Unload => "uitladen", .Launch => "raketstart", .Roll => "koprol" }
+    match j { .Hoot => "toeter", .Load => "laden", .Tip => "storten", .Plough => "ploegen", .Spray => "spuiten", .Mow => "maaien", .Pour => "graan", .Dig => "graven", .Leap => "springen", .Water => "blussen", .Till => "frezen", .Board => "instappen", .Leave => "uitstappen", .Winch => "ophijsen", .Drop => "parachute", .Net => "schepnet", .Unload => "uitladen", .Launch => "raketstart", .Roll => "koprol", .Ring => "klok" }
 }
 fn sky_picture(s: Sky) -> str { match s { .Sun => "zon", .Clouds => "wolken", .Rain => "regen", .Storm => "onweer", .Snow => "sneeuw" } }
 /// The purse, at the top right.
@@ -295,7 +295,7 @@ fn Play.panel_outside(g: Play, mut p: kit.Picture) {
     // the two ways to go; the bright one is the line on the road
     let goal = g.aims_at(false)
     let far = "${g.route.far.to_u32()} m"
-    let job = if flies { g.wonder.job(g.car) } else { g.work.job(r) }
+    let job = if g.can_ring() { Job.Ring } else if flies { g.wonder.job(g.car) } else { g.work.job(r) }
     if goal is .Some(it) { sign_at(mut p.words, false, !g.homeward, if it.2 is .Some(c) { cargo_picture(c) } else { "doel" }, it.1, if g.homeward { "" } else { far }, by) }
     else { sign_at(mut p.words, false, !g.homeward, "doel", if g.car == ROCKET { "Naar de maan!" } else { "Vrij rijden" }, "", by) }
     sign_at(mut p.words, true, g.homeward, "huis", "Werkplaats", if g.homeward { "$far, tik: naar binnen" } else { "" }, by)
@@ -364,5 +364,7 @@ fn cargo_picture(c: Cargo) -> str { match c { .Sand => "zand", .Stones => "stene
 fn Play.aims_at(g: Play, home: bool) -> Option<(kit.Vec3, str, Option<Cargo>)> {
     if home { return .Some((if g.drive.at.x.abs() < 6.0 && g.drive.at.z < -7.0 && g.drive.at.z > -20.0 || is_wonder(g.car) { kit.vec3(0.0, 0.0, -3.0) } else { kit.vec3(0.0, 0.0, -5.0) }, "Werkplaats", .None)) }
     if is_wonder(g.car) { return if g.wonder.goal(g.car) is .Some(it) { .Some((it.0, it.1, .None)) } else { .None } }
-    if g.work.goal(g.wreck, g.ride(), g.drive.at) is .Some(it) { .Some((it.0, it.1, if g.work.cargo == .Nothing { .None } else { .Some(g.work.cargo) })) } else { .None }
+    if g.work.goal(g.wreck, g.ride(), g.drive.at) is .Some(it) { .Some((it.0, it.1, if g.work.cargo == .Nothing { .None } else { .Some(g.work.cargo) })) }
+    // who has no other work can always ring the bells
+    else { .Some((kit.vec3(ROPE.0, 0.0, -32.0), "klokken luiden", .None)) }
 }
