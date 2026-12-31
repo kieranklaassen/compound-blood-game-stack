@@ -445,20 +445,22 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
 
 // ---- how it looks
 
-fn lumps_draw(mut p: kit.Picture, at: kit.Vec3, turn: kit.Turn, what: Cargo, much: f32, wide: f32, long: f32, high: f32) {
+fn lumps_draw(mut p: kit.Picture, at: kit.Vec3, turn: kit.Turn, what: Cargo, much: f32, wide: f32, long: f32, high: f32, held: bool) {
     if much <= 0.0 || what == .Nothing { return }
     let up = (0.25 + 0.75 * much) * high
+    // a heap on the ground is half below it; one in a tray would come out under the floor
+    let (mid, share): (kit.Vec3, f32) = if held { (at.plus(turn.apply(kit.UP.times(up * 0.5))), 0.5f32) } else { (at, 1.0f32) }
     if what == .Bales {
         let many = (much * 6.0).ceil().to_u32()
         for n in 0..std.num.min(many, 6) { p.add(kit.Thing { shape: .Model(F_BALE), at: at.plus(turn.apply(kit.vec3(if n % 2 == 0 { -0.62 } else { 0.62 }, 0.30, ((n / 2).to_f32() - 1.0) * 1.45).times(long / 4.2))), turn, size: kit.vec3(0.95, 0.95, 0.95).times(long / 4.2) }) }
         return
     }
     if what == .Sand || what == .Grain || what == .Stones {
-        p.add(kit.Thing { shape: .Own(WORLD_HEAP), at, turn, size: kit.vec3(wide, up * 2.0, long), color: if what == .Stones { kit.rgb(0x77736A) } else { cargo_color(what) }, stuff: if what == .Stones { .Earth } else { .Plain }, rough: 0.95 })
+        p.add(kit.Thing { shape: .Own(WORLD_HEAP), at: mid, turn, size: kit.vec3(wide, up * 2.0 * share, long), color: if what == .Stones { kit.rgb(0x77736A) } else { cargo_color(what) }, stuff: if what == .Stones { .Earth } else { .Plain }, rough: 0.95 })
         if what != .Stones { return }
-    } else { p.add(kit.Thing { shape: .Own(WORLD_HEAP), at, turn, size: kit.vec3(wide * 0.8, up * 1.7, long * 0.8), color: cargo_color(what).mix(INK, 0.35), rough: 0.9 }) }
+    } else { p.add(kit.Thing { shape: .Own(WORLD_HEAP), at: mid, turn, size: kit.vec3(wide * 0.8, up * (if held { 1.1f32 } else { 1.7 }) * share, long * 0.8), color: cargo_color(what).mix(INK, 0.35), rough: 0.9 }) }
     let dice = kit.dice(what.number().to_u64() + 5, "lumps")
-    let many = (match what { .Stones => 26.0f32, .Ducks => 34.0, _ => 20.0 }) * (0.3 + 0.7 * much) * (wide / 2.4).clamp(0.6, 2.4)
+    let many = (match what { .Stones => 26.0f32, .Ducks => 56.0, _ => 28.0 }) * (0.3 + 0.7 * much) * (wide / 2.4).clamp(0.6, 2.4)
     for n in 0..many.to_u32() {
         let (a, d) = (dice.range_f32(0.0, 6.283), { let u = dice.unit_f32() ; 0.5 * u + 0.5 * u.sqrt() })
         let y = up * (1.0 - d * d) * 0.95 + (if what == .Stones { 0.0f32 } else { 0.10 })
@@ -487,7 +489,7 @@ fn sign_draw(mut p: kit.Picture, at: kit.Vec3, what: Cargo, hot: bool) {
     let turn = kit.turn_about(kit.UP, kit.yaw_of(p.camera.at.minus(at).level()))
     p.add(kit.Thing { shape: .Box, at: at.plus(kit.UP.times(2.25)), size: kit.vec3(1.25, 1.05, 0.07), turn, color: if hot { SUN } else { kit.rgb(0x2F6FA8) }, rough: 0.5 })
     let front = at.plus(kit.UP.times(2.05)).plus(turn.apply(kit.vec3(0.0, 0.0, -0.10)))
-    lumps_draw(mut p, front, turn, what, 1.0, 0.85, 0.22, 0.42)
+    lumps_draw(mut p, front, turn, what, 1.0, 0.85, 0.22, 0.42, false)
 }
 
 pub fn Work.draw(k: Work, mut p: kit.Picture, r: Ride, o: Place) {
@@ -495,7 +497,7 @@ pub fn Work.draw(k: Work, mut p: kit.Picture, r: Ride, o: Place) {
     for h in k.heaps {
         if !world_seen(c, h.at, 4.0, 180.0) { continue }
         let wide = 1.6 + 2.4 * h.much
-        lumps_draw(mut p, h.at.plus(kit.UP.times(0.02)), kit.turn_about(kit.UP, h.yaw), h.what, h.much.min(1.0), wide, wide * 0.92, 0.55 + 0.75 * h.much)
+        lumps_draw(mut p, h.at.plus(kit.UP.times(0.02)), kit.turn_about(kit.UP, h.yaw), h.what, h.much.min(1.0), wide, wide * 0.92, 0.55 + 0.75 * h.much, false)
     }
     for n in 0..WANTED.len() {
         let w = WANTED[n]
@@ -554,11 +556,11 @@ pub fn load_draw(mut p: kit.Picture, r: Ride, o: Place, what: Cargo, much: f32) 
         if bed {
             let tip = kit.turn_about(kit.RIGHT, r.bed * 0.82)
             let pin = kit.vec3(0.0, 1.22, 1.75)
-            lumps_draw(mut p, o.point(pin.plus(tip.apply(kit.vec3(0.0, 1.42, -0.7 + (1.0 - much) * 1.2).minus(pin)))), tip.then(o.turn), what, much, 2.35, 5.0 * (0.4 + 0.6 * much), 1.05)
+            lumps_draw(mut p, o.point(pin.plus(tip.apply(kit.vec3(0.0, 1.42, -0.7 + (1.0 - much) * 1.2).minus(pin)))), tip.then(o.turn), what, much, 2.35, 5.0 * (0.4 + 0.6 * much), 1.05, true)
         } else {
             let trail = if hold.z > 0.0 { kit.turn_about(kit.UP, r.trail).then(o.turn) } else { o.turn }
             let long = if hold.z > 0.0 { 4.6f32 } else { 1.9 }
-            lumps_draw(mut p, o.point(hold.minus(kit.UP.times(0.30 * size))), trail, what, much, 2.2 * (if hold.z > 0.0 { size } else { size * 2.0 }), long * size, 0.75 * size)
+            lumps_draw(mut p, o.point(hold.minus(kit.UP.times(0.30 * size))), trail, what, much, 2.2 * (if hold.z > 0.0 { size } else { size * 2.0 }), long * size, 0.75 * size, true)
         }
     }
 }
