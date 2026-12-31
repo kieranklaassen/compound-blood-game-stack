@@ -21,6 +21,12 @@ STUFF = {
     'red': ((0.75, 0.05, 0.04), 0.25, 0.0, 0.2),
     'amber': ((0.95, 0.42, 0.04), 0.22, 0.0, 0.2),
     'lens': ((0.93, 0.95, 0.97), 0.10, 0.0, 0.1),
+    'window': ((0.035, 0.05, 0.06), 0.05, 0.0, 0.05),
+    'glass': ((0.6, 0.7, 0.7), 0.05, 0.0, 0.0),
+    'skinny': ((0.86, 0.84, 0.78), 0.5, 0.0, 0.3),
+    'pink': ((0.92, 0.30, 0.48), 0.6, 0.0, 0.2),
+    'sand': ((0.70, 0.56, 0.36), 0.95, 0.0, 1.0),
+    'rock': ((0.46, 0.44, 0.42), 0.9, 0.0, 1.0),
     'blue': ((0.05, 0.22, 0.62), 0.6, 0.0, 0.2),
     'white': ((0.93, 0.93, 0.92), 0.35, 0.0, 0.3),
     'orange': ((0.88, 0.30, 0.05), 0.4, 0.0, 0.6),
@@ -370,3 +376,94 @@ def pair(name, build, size=1024, light=False):
             if (o.data.materials[0].name == 'paint') != painted:
                 bpy.data.objects.remove(o)
         save(name + ('_paint' if painted else '_iron'), size // 2 if painted else size, light and not painted)
+
+
+def trio(name, build, size=1024, light=True, paint=512):
+    """Up to three files of one thing: what the game tints (`_paint`), its glass (`_glass`), and the rest (`_iron`)."""
+    for part in ('paint', 'iron', 'glass'):
+        fresh()
+        build()
+        kind = lambda o: {'paint': 'paint', 'glass': 'glass'}.get(o.data.materials[0].name, 'iron')
+        left = 0
+        for o in list(bpy.context.scene.objects):
+            if kind(o) != part:
+                bpy.data.objects.remove(o)
+            else:
+                left += 1
+        if left:
+            save(f'{name}_{part}', paint if part == 'paint' else size, light and part == 'iron', (.55, .68, .70, .17) if part == 'glass' else None)
+
+
+def pane(a, b, c, d, middle):
+    """A sheet of glass between four corners, that looks away from `middle`."""
+    a, b, c, d = (Vector(p) for p in (a, b, c, d))
+    mesh = bpy.data.meshes.new('pane')
+    order = [a, b, c, d]
+    if (b - a).cross(c - a).dot((a + c) / 2 - Vector(middle)) < 0:
+        order.reverse()
+    mesh.from_pydata([tuple(v) for v in order], [], [(0, 1, 2, 3)])
+    mesh.materials.append(bpy.data.materials['glass'])
+    thing = bpy.data.objects.new('pane', mesh)
+    bpy.context.collection.objects.link(thing)
+    return thing
+
+
+def cabin(low, high, z0, z1, mid=None, x=0.0, roof='paint', over=.07, post=.032):
+    """A cab to look into. `low` and `high` are (half width, back, front) at its floor and its roof."""
+    (w0, b0, f0), (w1, b1, f1) = low, high
+    feet = [(-w0, b0), (w0, b0), (w0, f0), (-w0, f0)]
+    tops = [(-w1, b1), (w1, b1), (w1, f1), (-w1, f1)]
+    if mid is not None:                      # a post in the side, where the door closes
+        k = (mid - b0) / (f0 - b0)
+        m1 = b1 + (f1 - b1) * k
+        feet.insert(2, (w0, mid)); tops.insert(2, (w1, m1))
+        feet.append((-w0, mid)); tops.append((-w1, m1))
+    n = len(feet)
+    middle = (x, (b0 + f0) / 2, (z0 + z1) / 2)
+    P = [(x + p[0], p[1], z0) for p in feet]
+    Q = [(x + p[0], p[1], z1) for p in tops]
+    for k in range(n):
+        m = (k + 1) % n
+        rod(P[k], Q[k], post, 'black', 8)
+        rod(P[k], P[m], post, 'black', 8)
+        rod(Q[k], Q[m], post, 'black', 8)
+        pane(P[k], P[m], Q[m], Q[k], middle)
+    box((x, (b0 + f0) / 2, z0 - .03), (w0 * 2 + .04, f0 - b0 + .04, .08), 'black', .02)
+    box((x, (b1 + f1) / 2 + .03, z1 + .06), (w1 * 2 + over * 2, f1 - b1 + over * 2 + .06, .13), roof, .05, 4, (.93, .93))
+    y = b0 + (f0 - b0) * .36
+    box((x, y, z0 + .20), (.36, .38, .34), 'black', .05, 3, (.85, .85))
+    box((x, y, z0 + .42), (.50, .48, .13), 'seat', .05, 4)
+    turned(box((x, y - .24, z0 + .75), (.48, .13, .58), 'seat', .05, 4), 'X', .12, (x, y - .24, z0 + .45))
+    front = f0 - .14
+    rod((x, front, z0), (x, front - .22, z0 + .66), .04, 'black', 12, .006)
+    ring = [(x + math.sin(TAU * k / 20) * .19, front - .22 - math.cos(TAU * k / 20) * .08, z0 + .67 + math.cos(TAU * k / 20) * .16) for k in range(21)]
+    pipe(ring, .014, 'black', 6, 1)
+    box((x + .3, front - .02, z0 + .62), (.03, .2, .2), 'black', .01)
+    box((x + .34, y + .02, z0 + .40), (.16, .5, .3), 'black', .04, 3)
+
+
+def lamp(at, size, stuff='lens', way=1):
+    """A lamp in its black case; `way` is 1 ahead and -1 behind."""
+    x, y, z = at
+    w, h = size
+    box((x, y, z), (w + .03, .07, h + .03), 'black', .014)
+    box((x, y + way * .034, z), (w, .02, h), stuff, .008)
+
+
+def beacon(x, y, z):
+    rod((x, y, z), (x, y, z + .05), .062, 'black', 18, .008)
+    rod((x, y, z + .05), (x, y, z + .17), .056, 'amber', 20, .018, .047)
+
+
+def heap(x0, x1, y0, y1, z, high, stuff, rough=.03, n=16):
+    """Something loose, heaped between those sides."""
+    rows = []
+    for i in range(n + 1):
+        v = i / n
+        row = []
+        for k in range(n + 1):
+            u = k / n
+            hump = (math.sin(math.pi * u) * math.sin(math.pi * v)) ** .7
+            row.append((x0 + (x1 - x0) * u, y0 + (y1 - y0) * v, z + high * hump + rough * (math.sin(u * 19 + v * 31) + .7 * math.sin(v * 53 - u * 23)) * hump))
+        rows.append(row)
+    return skin(rows, stuff, angle=80)
