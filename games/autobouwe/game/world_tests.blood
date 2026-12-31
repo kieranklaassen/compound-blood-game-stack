@@ -95,13 +95,11 @@ test "all that a combine wants to reach can be reached from the yard" {
     assert missed == 0
 }
 test "nowhere steeper than 15 degrees" {
-    let (most, x0, z0) = (0.0f32, 0.0f32, 0.0f32)
+    let most = 0.0f32
     for j in 0..228u32 { for i in 0..228u32 {
         let (x, z) = (i.to_f32() * 1.5 - 170.5, j.to_f32() * 1.5 - 170.5)
-        let s = world_steep(x, z)
-        if s > most { most = s ; x0 = x ; z0 = z }
+        most = most.max(world_steep(x, z))
     } }
-    let _ = dbg((most, x0, z0))
     assert most <= 0.268
 }
 test "the main road is wide enough all the way" { assert world_narrowest(WORLD_MAIN) >= 3.0 }
@@ -150,8 +148,6 @@ test "few shapes and few triangles" {
     let used: u64 = 0
     let all = world_meshes()
     for k in 0..all.len() { sum += all[k].triangles() ; if all[k].triangles() > 0 { used += 1 } }
-    for kind in 0..WORLD_KINDS { let n: u64 = 0 ; for p in 0..16u64 { n += all[p * WORLD_KINDS + kind].triangles() } ; let _ = dbg((kind, n)) }
-    for k in WORLD_PIECES..all.len() { let _ = dbg((k, all[k].triangles())) }
-    let _ = dbg((used, sum))
+    assert used <= 130
     assert sum <= 250000
 }
