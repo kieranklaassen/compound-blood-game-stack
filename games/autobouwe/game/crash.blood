@@ -157,7 +157,7 @@ pub struct Wreck {
     /// A tree that was only shaken, and when.
     pub shaken: (u32, u32)
     first_tree: u64
-    pub things: Vec<Loose>
+    pub things: Vec<Loose>, next_thing: u64
     /// When each pie was driven flat, 0 for not.
     pub pies: Vec<u32>
     clods: Vec<Clod>
@@ -179,7 +179,7 @@ pub struct Wreck {
 pub fn wreck_new(walls: [Wall]) -> Wreck {
     let first: u64 = 0
     while first < walls.len() && (walls[first].at.x != WORLD_TREES[0].0 || walls[first].at.z != WORLD_TREES[0].1) { first += 1 }
-    Wreck { felled: [], fallen: [0u32 for _ in 0..WORLD_TREES.len()], shaken: (0, 0), first_tree: first, things: all_loose(), pies: [0u32 for _ in 0..PIES.len()], clods: [], marks: [], next_mark: 0, smears: [], clock: 0, count: 0, bang: (kit.Vec3 {}, 0.0), opened: .None, hit_by: PEAT, flat: [false for _ in 0..WORLD_CARS.len()] }
+    Wreck { felled: [], fallen: [0u32 for _ in 0..WORLD_TREES.len()], shaken: (0, 0), first_tree: first, things: all_loose(), next_thing: 0, pies: [0u32 for _ in 0..PIES.len()], clods: [], marks: [], next_mark: 0, smears: [], clock: 0, count: 0, bang: (kit.Vec3 {}, 0.0), opened: .None, hit_by: PEAT, flat: [false for _ in 0..WORLD_CARS.len()] }
 }
 fn Wreck.since_shaken(w: Wreck) -> u32 { w.clock - w.shaken.1 }
 /// How hard one has to come for a tree of this size: metres a second for the tractor.
@@ -214,18 +214,26 @@ pub fn Wreck.fells(mut w: Wreck, b: Bully, mut walls: Vec<Wall>, mut s: kit.Soun
             s.play(.Own(BOING), kit.How { loud: 0.9, pitch: if b.car == LITTLE { 1.25 } else { 0.9 } })
             let dice = kit.dice(w.clock.to_u64(), "apples")
             for _ in 0..5u32 {
-                if w.things.len() > 150 { break }
                 let a = loose(.Apple, at.x, at.z, 0.0, if dice.unit_f32() < 0.7 { 0xC8281E } else { 0x8FB03A })
                 a.mid = at.plus(kit.vec3(dice.range_f32(-1.6, 1.6), dice.range_f32(2.6, 4.0) * t.3, dice.range_f32(-1.6, 1.6)))
                 a.was = a.mid
                 a.thrown(kit.vec3(dice.range_f32(-1.0, 1.0), 0.5, dice.range_f32(-1.0, 1.0)), kit.vec3(3.0, 0.0, 2.0))
-                w.things.push(a)
+                w.adds(a)
             }
         }
     }
     keeps
 }
 
+/// One more loose thing. When there are very many, the first of those that fell off something makes room.
+pub fn Wreck.adds(mut w: Wreck, l: Loose) {
+    if w.things.len() < 220 { w.things.push(l) ; return }
+    for _ in 0..w.things.len() {
+        w.next_thing = (w.next_thing + 1) % w.things.len()
+        let old = w.things[w.next_thing]
+        if !old.flies && (old.kind == .Apple || old.kind == .Rock || old.kind == .Pumpkin || old.kind == .Duck || old.kind == .Bale) { w.things[w.next_thing] = l ; return }
+    }
+}
 /// A clod of mud on its way.
 pub fn Wreck.throws(mut w: Wreck, at: kit.Vec3, vel: kit.Vec3, size: f32, color: kit.Color) { if w.clods.len() < CLODS { w.clods.push(Clod { at, was: at, vel, size, color }) } }
 fn Wreck.marks_at(mut w: Wreck, m: Mark) {
@@ -315,7 +323,7 @@ pub fn Wreck.step(mut w: Wreck, b: Bully, mut s: kit.Sound) {
             w.things[k] = l
         }
         let hit = false
-        if near && l.mid.y - height(l.mid.x, l.mid.z) < 2.4 + high * 0.5 && !(l.flies && l.since < 12) {
+        if near && l.mid.y > -20.0 && l.mid.y - height(l.mid.x, l.mid.z) < 2.4 + high * 0.5 && !(l.flies && l.since < 12) {
             if l.kind == .Fence && !l.moved {
                 let along = l.turn.apply(kit.RIGHT)
                 for u in [-1.0f32, -0.5, 0.0, 0.5, 1.0] { if b.touches(l.mid.plus(along.times(u * 1.1)), r, 0.0) { hit = true } }

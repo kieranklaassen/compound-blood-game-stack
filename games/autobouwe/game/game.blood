@@ -434,7 +434,7 @@ fn Play.outside(mut g: Play, i: kit.Input, mut s: kit.Sound) {
     // the lorry shows what it carries as long as it is full
     if r.car == TRUCK { g.rides[c].chosen[3] = if g.work.much >= 0.995 { g.work.cargo.number() } else { 0 } }
     g.wreck.step(bully, mut s)
-    g.drive.speed *= g.traffic.step(bully, body, g.village, mut g.wreck, hoots, mut s)
+    g.drive.speed *= g.traffic.step(bully, body, g.walls, g.village, mut g.wreck, hoots, mut s)
     g.village.step(bully, mut g.wreck, g.walls, hoots, if r.car == LITTLE { kit.vec3(9000.0, 0.0, 0.0) } else { g.friend.at }, mut s)
     let before = g.grime.tyres[c][0]
     g.gets_dirty(r, on)
@@ -513,6 +513,8 @@ impl kit.Game for Play {
         g.rides[c].pipe = glide(r.pipe, if (r.has(.Pipe) == 1 && still) || (g.mode == .Outside && r.car == COMBINE && g.work.does == .Tips) { 1.0 } else { 0.0 }, 0.04)
         g.hears(r, i, mut s)
         if g.mode == .Outside { g.outside(i, mut s) ; return }
+        // what was still in the air outside comes down, far from anybody
+        g.wreck.step(Bully { at: kit.vec3(9000.0, 0.0, 0.0), yaw: 0.0, speed: 0.0, half: 0.0, ahead: 0.0, behind: 0.0, heavy: 0.0, car: g.car }, mut s)
         if g.shop.is_open() {
             if g.shop.step(i, CLICK, g.clock, mut s) is .Some(it) {
                 g.fitted[c][it.part.to_u64()] = it.choice
@@ -693,11 +695,11 @@ impl kit.Game for Play {
         let in_from = if out { 0.0f32 } else { (1.0 - age) * (1.0 - age) * 13.0 }
         let sway = shake * (if r.car == LITTLE { 0.5f32 } else { 1.0 })
         let o = if out { Place { at: g.drive.place(k).plus(kit.vec3(0.0, sway + glide(g.work.hop_was, g.work.hop, k), 0.0)), turn: nod.then(g.drive.turn(k)) } } else { Place { at: kit.vec3(0.0, sway, in_from), turn: nod } }
-        ride_draw(mut p, r, o, g.grime, Look { lit: r.has(.Lights) == 1 || (g.horn > 0 && g.clock - g.horn < 24), alarm: g.siren(), rolled: if out { g.drive.rolled } else { -in_from }, steer: if out { g.drive.steer } else { 0.0 },
+        ride_draw(mut p, r, o, g.grime, Look { bales: !out, lit: r.has(.Lights) == 1 || (g.horn > 0 && g.clock - g.horn < 24), alarm: g.siren(), rolled: if out { g.drive.rolled } else { -in_from }, steer: if out { g.drive.steer } else { 0.0 },
             grown: 1.0 + springs(g.clock - g.changed[2]) * 0.06, sees: p.camera.at, clock: p.time })
         // a tree between the eye and the vehicle opens up
         if out { p.see = .Some(kit.See { at: o.point(kit.vec3(0.0, 1.3, 0.0)), wide: 8.0 }) }
-        if out { g.draw_outside(mut p, r, o) }
+        if out { g.draw_outside(mut p, r, o) } else if r.car == TRUCK && r.has(.Load) >= 3 { load_draw(mut p, r, o, cargo_of(r.has(.Load)), 1.0) }
 
         // the wash
         if out && g.drive.at.length() > 60.0 { g.words_outside(mut p) ; night(mut p, g.dark()) ; return }

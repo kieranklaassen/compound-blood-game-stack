@@ -54,7 +54,7 @@ pub fn village_new() -> Village {
         (Who.Granny, -9.0f32, -36.0f32, -30.0f32, -37.6f32), (.Worker, 20.0, -25.2, 24.0, -24.8), (.Worker, 28.0, -25.4, 28.0, -25.4), (.Jogger, 36.0, -25.4, -14.0, -25.4),
         (.Farmer, -30.0, -22.6, -52.0, -22.6), (.Farmer, -80.0, -4.0, -72.0, 6.0), (.Girl, -78.0, 8.0, -70.0, 2.0),
         // town
-        (.Granny, 49.6, -66.0, 49.6, -38.0), (.Girl, 54.0, -42.0, 74.0, -42.0), (.Jogger, 89.6, -64.0, 89.6, 8.0), (.Farmer, 70.0, -47.5, 58.0, -45.5), (.Worker, 98.0, 66.0, 108.0, 65.0), (.Worker, 135.0, 70.0, 146.0, 68.0), (.Girl, 98.0, 2.0, 112.0, 4.0), (.Girl, 110.0, 6.0, 97.0, 6.0),
+        (.Granny, 49.6, -66.0, 49.6, -38.0), (.Girl, 54.0, -42.0, 74.0, -42.0), (.Jogger, 89.6, -64.0, 89.6, 8.0), (.Farmer, 68.0, -44.5, 58.0, -44.5), (.Worker, 98.0, 66.0, 108.0, 65.0), (.Worker, 135.0, 70.0, 146.0, 68.0), (.Girl, 98.0, 2.0, 112.0, 4.0), (.Girl, 110.0, 6.0, 97.0, 6.0),
         (.Granny, 60.0, 84.0, 69.0, 74.0), (.Jogger, 49.6, 20.0, 49.6, 52.0), (.Granny, 118.4, 24.0, 118.4, 50.0), (.Farmer, 129.6, -108.0, 129.6, -82.0),
         // on the building site, where nobody sees him
         (.Sitter, 30.0, -22.6, 30.0, -22.6), (.Sitter, 98.0, 71.5, 98.0, 71.5), (.Sitter, -34.0, 84.0, -34.0, 84.0),
@@ -95,9 +95,30 @@ fn Folk.leaps(mut f: Folk, out: kit.Vec3, quick: f32, high: f32) {
     f.vel = out.unit_or(kit.RIGHT).times(quick)
     f.up = high
 }
-fn solid_at(walls: [Wall], x: f32, z: f32, r: f32) -> bool {
-    for w in walls { if (x - w.at.x).abs() < w.half.x + r && (z - w.at.z).abs() < w.half.z + r { return true } }
-    false
+/// How deep a place lies in a wall, 0 in the open.
+fn deep_at(walls: [Wall], x: f32, z: f32, r: f32) -> f32 {
+    let most: f32 = 0.0
+    for w in walls {
+        let deep = (w.half.x + r - (x - w.at.x).abs()).min(w.half.z + r - (z - w.at.z).abs())
+        if deep > most { most = deep }
+    }
+    most
+}
+/// Goes there if no wall is in the way, and says whether it did. Who has been pushed into one can always go out of it, never deeper.
+fn Folk.goes(mut f: Folk, walls: [Wall], x: f32, z: f32, r: f32) -> bool {
+    let deep = deep_at(walls, x, z, r)
+    if deep > 0.0 && deep > deep_at(walls, f.at.x, f.at.z, r) - 0.0005 { return false }
+    f.at.x = x
+    f.at.z = z
+    true
+}
+/// Out of the way of something big, along the wall if there is one.
+fn Folk.gives_way(mut f: Folk, walls: [Wall], out: kit.Vec3, r: f32) {
+    if f.goes(walls, f.at.x + out.x, f.at.z + out.z, r) { return }
+    let far = out.length()
+    let side: f32 = if out.x.abs() > out.z.abs() { if f.at.z > 0.0 { far } else { -far } } else { if f.at.x > 0.0 { far } else { -far } }
+    let (x, z) = if out.x.abs() > out.z.abs() { (0.0f32, side) } else { (side, 0.0f32) }
+    if !f.goes(walls, f.at.x + x, f.at.z + z, r) { let _ = f.goes(walls, f.at.x - x, f.at.z - z, r) }
 }
 
 /// One step of everybody. `hoots`: somebody just hooted. Walls are the world's.
@@ -130,6 +151,12 @@ pub fn Village.step(mut v: Village, b: Bully, mut w: Wreck, walls: [Wall], hoots
             if f.does == .Scolds && f.since == 200 { f.says(11, 200) ; f.voice(HEY, mut s, 0.8) }
             if f.does == .Scolds && far < 26.0 { f.looks = glide(f.looks, kit.turn_between(f.yaw, kit.yaw_of(to_b)).clamp(-1.2, 1.2), 0.1) }
             f.mud = (f.mud + w.hits(f.at, 0.6, 1.4).to_f32() * 0.10).min(1.0)
+            // and with his toilet he slides out of the way
+            if f.does == .Scolds { if b.pushes(f.at, 0.45) is .Some(out) {
+                f.gives_way(walls, out, 0.4)
+                f.at.y = height(f.at.x, f.at.z)
+                if f.left == 0 { f.says(2, 90) ; f.voice(OOPS, mut s, 1.0) ; v.laughs += 1 }
+            } }
             v.folk[k] = f
             continue
         }
@@ -183,7 +210,7 @@ pub fn Village.step(mut v: Village, b: Bully, mut w: Wreck, walls: [Wall], hoots
             .Leaps => {
                 f.up -= 9.8 * dt
                 let next = f.at.plus(f.vel.times(dt))
-                if !solid_at(walls, next.x, next.z, 0.25) { f.at.x = next.x ; f.at.z = next.z }
+                let _ = f.goes(walls, next.x, next.z, wide * 0.7)
                 f.at.y += f.up * dt
                 f.phase += dt * 22.0
                 let floor = height(f.at.x, f.at.z)
@@ -225,7 +252,7 @@ pub fn Village.step(mut v: Village, b: Bully, mut w: Wreck, walls: [Wall], hoots
                     let near = f.a.minus(f.b).level().length() < 0.4
                     if near && to.length() < 0.6 { if f.since % 300 == 0 { f.yaw += 0.6 } }
                     else if to.length() < 0.5 { f.back = !f.back ; f.begins(.Stands) }
-                    else { f.yaw = kit.turn_towards(f.yaw, kit.yaw_of(to), 2.6 * dt) ; if !f.steps(walls, walks, wide) { f.back = !f.back ; f.yaw += 1.2 } }
+                    else { f.yaw = kit.turn_towards(f.yaw, kit.yaw_of(to), 2.6 * dt) ; if !f.steps(walls, walks, wide) && f.since > 40 { f.back = !f.back ; f.yaw += 1.2 ; f.begins(.Walks) } }
                     // grain on the ground: every hen of the land comes for it
                     if f.who == .Hen { if v.food is .Some(meal) {
                         let to = meal.minus(f.at).level()
@@ -235,11 +262,11 @@ pub fn Village.step(mut v: Village, b: Bully, mut w: Wreck, walls: [Wall], hoots
                     } }
                     // small beasts keep away from big wheels, and the dog runs after them
                     if (f.who == .Hen || f.who == .Sheep) && far < b.ahead + 3.5 && quick > 0.8 { f.begins(.Runs) ; if f.seed % 2 == 0 { f.cries(mut s, 0.6) } }
-                    if f.who == .Dog && far < 24.0 && far > b.half + 2.5 && quick > 1.5 {
+                    if f.who == .Dog && far < 24.0 && far > b.half + 2.5 && quick > 1.5 && f.at.minus(f.a).level().length() < 40.0 {
                         let beside = b.at.plus(kit.vec3(if q.x < 0.0 { -b.half - 2.0 } else { b.half + 2.0 }, 0.0, 1.0).turned(b.yaw)).minus(f.at).level()
                         f.yaw = kit.turn_towards(f.yaw, kit.yaw_of(beside), 7.0 * dt)
                         let _ = f.steps(walls, (quick + 1.0).min(runs), wide)
-                        if v.clock % 46 == 0 { f.cries(mut s, 0.7) ; f.says(16, 30) }
+                        if v.clock % 46 == 0 && v.clock % 480 < 138 { f.cries(mut s, 0.7) ; f.says(16, 30) }
                     }
                 }
                 if beast && f.who != .Duckling && far < 28.0 && dice.unit_f32() < 0.0011 { f.sound_of_itself(mut s, 0.5) }
@@ -274,7 +301,7 @@ pub fn Village.step(mut v: Village, b: Bully, mut w: Wreck, walls: [Wall], hoots
         if f.who == .Granny { f.shelter = glide(f.shelter, if far < 13.0 && f.does != .Leaps && (quick > 1.5 || f.mud > 0.1) && f.does != .Scolds { 1.0 } else { 0.0 }, 0.12) }
 
         // and never inside of what drives there
-        if f.at.y < height(f.at.x, f.at.z) + 1.0 { if b.pushes(f.at, wide * 0.8) is .Some(out) { f.at = f.at.plus(out.times(if f.does == .Leaps { 0.35 } else { 0.6 })) } }
+        if f.at.y < height(f.at.x, f.at.z) + 1.0 { if b.pushes(f.at, wide * 0.8) is .Some(out) { f.gives_way(walls, out.times(if f.does == .Leaps { 0.35 } else { 0.6 }), wide * 0.7) } }
         if f.does != .Leaps && !(f.who == .Hen && f.does == .Runs) { f.at.y = height(f.at.x, f.at.z) }
         // nobody stands inside Little E
         let off = f.at.minus(small).level()
@@ -291,10 +318,8 @@ fn Folk.steps(mut f: Folk, walls: [Wall], speed: f32, wide: f32) -> bool {
     let next = f.at.plus(kit.way_of(f.yaw, 0.0).times(speed * kit.STEP))
     let (_, high, _, _) = who_is(f.who)
     f.phase += speed * kit.STEP * 5.4 / high.max(0.3)
-    if next.x.abs() > DRIVE_LAND || next.z.abs() > DRIVE_LAND || solid_at(walls, next.x, next.z, wide * 0.7) { return false }
-    f.at.x = next.x
-    f.at.z = next.z
-    true
+    if next.x.abs() > DRIVE_LAND || next.z.abs() > DRIVE_LAND { return false }
+    f.goes(walls, next.x, next.z, wide * 0.7)
 }
 
 // ---- how they look

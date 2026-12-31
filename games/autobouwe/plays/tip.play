@@ -10,3 +10,10 @@ see tips
 wait 2.2s
 expect cargo = 0
 see tipped
+# the same stones are not paid for twice
+expect earned = 4
+tap do
+wait 3s
+tap do
+wait 5s
+expect earned = 4

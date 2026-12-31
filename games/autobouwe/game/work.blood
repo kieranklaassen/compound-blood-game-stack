@@ -48,6 +48,8 @@ pub struct Work {
     /// Spilled where one meant to: which place, for the swimming ducks.
     pub alarm: (kit.Vec3, u32)
     chime: u32
+    /// Whether the combine stands by the silo, where it can pour a tank that is not full yet.
+    at_silo: bool
     /// How far the eye has gone round to see the work: how far round, and whether it is far.
     round: f32, round_was: f32
 }
@@ -55,7 +57,7 @@ pub fn work_new(r: Ride) -> Work {
     let load = cargo_of(r.has(.Load))
     let heaps: Vec<Heap> = []
     for s in STORES { if s.3 > 0.0 && s.3 < 4.0 { heaps.push(Heap { at: kit.vec3(s.0, height(s.0, s.1), s.1), what: cargo_of(s.2), much: 1.6, yaw: s.0 }) } }
-    Work { cargo: load, much: if load == .Nothing { 0.0 } else { 1.0 }, does: .Idle, since: 0, from: kit.Vec3 {}, on: false, heaps, strips: [], next_strip: 0, last_strip: kit.Vec3 {}, holes: [], done: [false for _ in 0..28900], fresh: 0, fires: [1.0, 1.0, 1.0, 1.0], clock: 0, line: "", line_at: 0, good: true, hop: 0.0, hop_was: 0.0, up: 0.0, earned: 0, oops: 0, alarm: (kit.Vec3 {}, 0), chime: 0, round: 0.0, round_was: 0.0 }
+    Work { cargo: load, much: if load == .Nothing { 0.0 } else { 1.0 }, does: .Idle, since: 0, from: kit.Vec3 {}, on: false, heaps, strips: [], next_strip: 0, last_strip: kit.Vec3 {}, holes: [], done: [false for _ in 0..28900], fresh: 0, fires: [1.0, 1.0, 1.0, 1.0], clock: 0, line: "", line_at: 0, good: true, hop: 0.0, hop_was: 0.0, up: 0.0, earned: 0, oops: 0, alarm: (kit.Vec3 {}, 0), chime: 0, at_silo: false, round: 0.0, round_was: 0.0 }
 }
 const OWN_HEAPS: u64 = 4
 fn Work.tells(mut k: Work, line: str, good: bool) { k.line = line.clone() ; k.line_at = k.clock ; k.good = good ; if !good { k.oops += 1 } }
@@ -79,7 +81,7 @@ fn holds_at(r: Ride) -> (kit.Vec3, f32, kit.Vec3) {
 /// What the button would do here.
 pub fn Work.job(k: Work, r: Ride) -> Job {
     match r.car {
-        2 => if k.much > 0.15 && !k.on { .Pour } else { .Mow }
+        2 => if !k.on && (k.much >= 1.0 || k.much > 0.15 && k.at_silo) { .Pour } else { .Mow }
         4 => .Dig
         7 => .Water
         8 => .Leap
@@ -132,10 +134,15 @@ fn Work.wanted_here(k: Work, at: kit.Vec3) -> Option<u64> {
     for n in 0..WANTED.len() { if cargo_of(WANTED[n].2) == k.cargo && kit.vec3(WANTED[n].0, 0.0, WANTED[n].1).minus(at).level().length() < NEAR_WANTED { return .Some(n) } }
     .None
 }
+/// Whether a heap lies where it was wanted. It stays there: nobody is paid for the same sand twice.
+fn delivered(h: Heap) -> bool {
+    for w in WANTED { if cargo_of(w.2) == h.what && kit.vec3(w.0, 0.0, w.1).minus(h.at).level().length() < NEAR_WANTED + 8.0 { return true } }
+    false
+}
 /// What lies within reach to be loaded: which kind, and from where. Heaps that somebody tipped can be taken away again.
 fn Work.store_here(k: Work, b: Bully, r: Ride) -> Option<(Cargo, kit.Vec3, Option<u64>)> {
     let can = carries(r)
-    if can == 1 { for n in 0..k.heaps.len() { let h = k.heaps[n] ; if b.touches(h.at, 4.5, 0.0) { return .Some((h.what, h.at, if n < OWN_HEAPS { .None } else { .Some(n) })) } } }
+    if can == 1 { for n in 0..k.heaps.len() { let h = k.heaps[n] ; if n >= OWN_HEAPS && delivered(h) { continue } ; if b.touches(h.at, 4.5, 0.0) { return .Some((h.what, h.at, if n < OWN_HEAPS { .None } else { .Some(n) })) } } }
     for s in STORES { if (s.2 == 6) != (can == 2) || (s.3 > 0.0 && s.3 < 4.0) { continue } ; let p = kit.vec3(s.0, height(s.0, s.1), s.1) ; if b.touches(p, s.3 + 6.0, 0.0) { return .Some((cargo_of(s.2), p, .None)) } }
     if can == 2 { for s in WORLD_BALES { let p = kit.vec3(s.0, height(s.0, s.1), s.1) ; if b.touches(p, 5.0, 0.0) { return .Some((Cargo.Bales, p, .None)) } } }
     .None
@@ -145,13 +152,12 @@ fn piece_of(c: Cargo) -> Option<Junk> { match c { .Stones => .Some(Junk.Rock), .
 /// A piece of the load flies out.
 fn drops(mut w: Wreck, c: Cargo, at: kit.Vec3, vel: kit.Vec3, mut dice: std.rand.Rng) {
     if piece_of(c) is .Some(kind) {
-        if w.things.len() > 240 { return }
         let l = loose(kind, at.x, at.z, dice.range_f32(0.0, 6.0), 0xFFFFFF)
         l.mid = at
         l.was = at
         l.color = if kind == .Rock { kit.rgb(0x8E8A80).mix(kit.rgb(0xB8B2A4), dice.unit_f32()) } else if kind == .Pumpkin { kit.rgb(0xE8761E).mix(kit.rgb(0xD95A12), dice.unit_f32()) } else if kind == .Duck { kit.rgb(0xFFD52E) } else { WHITEST }
         l.thrown(vel, kit.vec3(dice.range_f32(-5.0, 5.0), dice.range_f32(-2.0, 2.0), dice.range_f32(-5.0, 5.0)))
-        w.things.push(l)
+        w.adds(l)
     } else { for _ in 0..4u32 { w.throws(at.plus(kit.vec3(dice.range_f32(-0.7, 0.7), dice.range_f32(-0.1, 0.1), dice.range_f32(-0.4, 0.4))), vel.plus(kit.vec3(dice.range_f32(-0.6, 0.6), 0.0, dice.range_f32(-0.6, 0.6))), dice.range_f32(0.04, 0.10), cargo_color(c)) } }
 }
 fn Work.heaps_up(mut k: Work, at: kit.Vec3, what: Cargo, much: f32) {
@@ -181,6 +187,7 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
     let o = Place { at: b.at, turn: kit.turn_about(kit.UP, b.yaw) }
     let quick = b.speed.abs()
     let on_ = ground(b.at.x, b.at.z)
+    k.at_silo = b.at.minus(kit.vec3(WANTED[4].0, b.at.y, WANTED[4].1)).length() < 14.0
     let job = k.job(r)
     let (hold, size, exit) = holds_at(r)
 
@@ -210,7 +217,7 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
         }
         k.much = (k.since.to_f32() / 80.0).min(1.0)
         if k.since >= 80 { k.does = .Idle ; k.tells("Vol met ${cargo_name(k.cargo)}!", true) ; s.play(.Own(PRESS), kit.How { loud: 0.8 }) }
-        else if b.at.minus(k.from).level().length() > 16.0 { k.does = .Idle }
+        else if b.at.minus(k.from).level().length() > 26.0 { k.does = .Idle ; if k.much < 0.06 { k.cargo = .Nothing ; k.much = 0.0 } }
     }
 
     // ---- tipping and pouring
@@ -225,7 +232,7 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
             let step: u32 = match piece_of(k.cargo) { .Some(_) => if k.cargo == .Bales { 28 } else if k.cargo == .Stones { 8 } else { 7 }, .None => 2 }
             if k.since % step == 0 { drops(mut w, k.cargo, out.plus(o.turn.apply(kit.vec3(dice.range_f32(-0.9, 0.9) * size, 0.0, 0.0))), back.plus(b.moves()).plus(kit.UP.times(dice.range_f32(0.0, 1.0))), mut dice) }
             if k.since % 3 == 0 { k.heaps_up(out.plus(back.times(0.5)), k.cargo, 0.040 * size.max(0.35) * (if pours { 1.2f32 } else { 1.0 })) }
-            if k.since % 7 == 0 { s.play(.Own(match k.cargo { .Stones => CLANK + k.since % 3, .Ducks => QUACK, .Pumpkins => PLOP, .Bales => PLANK, _ => PLOP }), kit.How { loud: 0.55, pitch: if k.cargo == .Ducks { 1.5 + 0.5 * dice.unit_f32() } else { 0.6 + 0.4 * dice.unit_f32() }, at: .Some(out), reach: 60.0 }) }
+            if k.since % 7 == 0 { s.play(.Own(match k.cargo { .Stones => CLANK + k.since % 2, .Ducks => QUACK, .Pumpkins => PLOP, .Bales => PLANK, _ => PLOP }), kit.How { loud: 0.55, pitch: if k.cargo == .Ducks { 1.5 + 0.5 * dice.unit_f32() } else { 0.6 + 0.4 * dice.unit_f32() }, at: .Some(out), reach: 60.0 }) }
             // whoever stands behind it gets it over them
             for n in 0..v.folk.len() {
                 let f = v.folk[n]
@@ -238,10 +245,12 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
                 }
             }
             if k.much <= 0.0 {
-                if k.wanted_here(out) is .Some(n) {
+                // where it falls counts, and so does where one stands: the arrow leads the vehicle, not its tail
+                let there = k.wanted_here(out)
+                if there.is_none() { there = k.wanted_here(b.at) }
+                if there is .Some(n) {
                     euros = WANTED[n].3
                     k.tells(match k.cargo { .Ducks => "De eendjes zwemmen weg! Dank je wel!", _ => "Dank je wel! Precies goed voor ${wanted_name(n)}." }, true)
-                    if k.cargo == .Sand || k.cargo == .Stones { let _ = k.heaps }
                 } else {
                     let road = ground(out.x, out.z) is .Road
                     k.tells(match k.cargo { .Ducks => "Oeps! Overal badeendjes!", .Pumpkins => "Oeps! Daar rollen de pompoenen!", .Grain => "Oeps! De kippen vinden het lekker.", .Bales => "Oeps! Dat is geen boerderij.", _ => if road { "Oeps! Nu ligt de weg vol ${cargo_name(k.cargo)}!" } else { "Oeps! Hier hoort geen ${if k.cargo == .Sand { "zand" } else { "steen" }}." } }, false)
@@ -252,7 +261,7 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
                 k.cargo = .Nothing
             }
         }
-        if k.much <= 0.0 && k.since > wait + long + 25 || k.since > 400 { k.does = .Idle }
+        if k.much <= 0.0 && k.since > wait + long + 25 || k.since > 400 { k.does = .Idle ; if k.much <= 0.0 { k.cargo = .Nothing } }
     }
 
     // ---- digging
@@ -264,7 +273,9 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
         if k.since == 80 {
             let turn = (k.holes.len().to_u32() + k.clock / 97) % 5
             let hard = on_ is .Road || ground(at.x, at.z) is .Road
-            let find: u32 = if hard { 4 } else { [0u32, 1, 2, 4, 3][turn.to_u64()] }
+            let again = false
+            for h in k.holes { if h.at.minus(at).level().length() < 3.0 { again = true } }
+            let find: u32 = if hard { 4 } else if again { 3 } else { [0u32, 1, 2, 4, 3][turn.to_u64()] }
             if k.holes.len() >= 14 { let _ = k.holes.remove(0) ?? k.holes[0] }
             k.holes.push(Hole { at, since: k.clock, find })
             k.heaps_up(at.plus(o.turn.apply(kit.vec3(2.0, 0.0, 0.3))), .Sand, 0.42)
@@ -336,7 +347,7 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
                 if job == .Plough || job == .Till { keeps = 0.93 }
             } else if on_ is .Road && job != .Spray {
                 // iron on tar
-                s.play(.Own(CLANK + k.clock % 3), kit.How { loud: 0.8, pitch: 1.2 })
+                s.play(.Own(CLANK + k.clock % 2), kit.How { loud: 0.8, pitch: 1.2 })
                 for _ in 0..6u32 { w.throws(at.plus(kit.UP.times(0.05)), kit.vec3(dice.range_f32(-2.0, 2.0), dice.range_f32(1.0, 3.0), dice.range_f32(-2.0, 2.0)), 0.02, SUN) }
                 if k.clock > k.line_at + 420 { k.tells("Au, mijn oren! Zet hem uit op de weg.", false) ; w.bang = (at, 0.9) }
             } else if job == .Spray && !(on_ is .Grass) && k.clock > k.line_at + 420 { k.tells("Bah! Mest hoort op de akker.", false) ; w.bang = (at, 0.9) }
@@ -354,9 +365,10 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
     // ---- too fast with a load: it falls off
     if k.cargo != .Nothing && k.does == .Idle && b.car != COMBINE && k.much > 0.0 {
         let leans = steer.abs() * quick * quick
-        let shakes = bump > 1.2 || leans > 17.0 || (quick > 5.0 && (on_ is .Field || on_ is .Grass) && dice.unit_f32() < 0.010) || k.hop > 0.3
+        let tips = leans > 17.0 && quick > 8.5
+        let shakes = bump > 1.2 || tips || (quick > 5.0 && (on_ is .Field || on_ is .Grass) && dice.unit_f32() < 0.010) || k.hop > 0.3
         if shakes && k.clock % 9 == 0 {
-            k.much -= 0.09
+            k.much -= if tips && bump <= 1.2 { 0.03 } else { 0.09 }
             drops(mut w, k.cargo, o.point(hold).plus(kit.UP.times(0.5)), b.moves().times(0.7).plus(kit.vec3(if steer > 0.0 { 2.6 } else { -2.6 }, 2.0, 0.6).turned(b.yaw)), mut dice)
             s.play(.Own(if k.cargo == .Ducks { QUACK } else { PLANK }), kit.How { loud: 0.7, pitch: 1.3 })
             if k.clock > k.line_at + 240 { k.tells("Pas op! Je verliest ${cargo_name(k.cargo)}!", false) }
@@ -408,7 +420,10 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
         let c = WORLD_CARS[n]
         let at = kit.vec3(c.0, height(c.0, c.1), c.1)
         if w.flat[n] || at.minus(b.at).level().length() > 9.0 { continue }
-        if b.car == MONSTER && quick > 1.0 && b.touches(at, 2.9, 0.3) {
+        // three rounds along the car, which stands along z: beside it is not on it
+        let on_it = false
+        for u in [-1.2f32, 0.0, 1.2] { if b.touches(at.plus(kit.vec3(0.0, 0.0, u)), 1.35, 0.3) { on_it = true } }
+        if b.car == MONSTER && quick > 1.0 && on_it {
             w.flat[n] = true
             for m in 0..walls.len() { if walls[m].at.x == c.0 && walls[m].at.z == c.1 { walls[m].at.x = 9000.0 } }
             k.up = 3.4
@@ -527,23 +542,25 @@ pub fn Work.draw(k: Work, mut p: kit.Picture, r: Ride, o: Place) {
         } else { p.stream(n + 820, "steam", at.plus(kit.UP.times(0.3)), kit.Burst { look: .Smoke, count: 6, speed: 0.8, life: 1.6, size: 0.30, color: WHITE, bright: 0.8, falls: -0.6, way: kit.UP, spread: 0.3 }) }
     }
     // what it carries
-    if k.much > 0.0 && k.cargo != .Nothing && carries(r) > 0 {
-        let bed = r.car == TRUCK
-        let model = bed && (k.cargo == .Sand || k.cargo == .Stones)
-        if !model || k.much < 0.995 {
-            let (hold, size, _) = holds_at(r)
-            if bed {
-                let tip = kit.turn_about(kit.RIGHT, r.bed * 0.82)
-                let pin = kit.vec3(0.0, 1.22, 1.75)
-                lumps_draw(mut p, o.point(pin.plus(tip.apply(kit.vec3(0.0, 1.42, -0.7 + (1.0 - k.much) * 1.2).minus(pin)))), tip.then(o.turn), k.cargo, k.much, 2.35, 5.0 * (0.4 + 0.6 * k.much), 1.05)
-            } else {
-                let trail = if hold.z > 0.0 { kit.turn_about(kit.UP, r.trail).then(o.turn) } else { o.turn }
-                let long = if hold.z > 0.0 { 4.6f32 } else { 1.9 }
-                lumps_draw(mut p, o.point(hold.minus(kit.UP.times(0.30 * size))), trail, k.cargo, k.much, 2.2 * (if hold.z > 0.0 { size } else { size * 2.0 }), long * size, 0.75 * size)
-            }
+    if k.much > 0.0 && k.cargo != .Nothing && carries(r) > 0 { load_draw(mut p, r, o, k.cargo, k.much) }
+    if k.does == .Tips && r.car == COMBINE && k.much > 0.0 && k.since > 45 { p.stream(730, "grain", o.point(kit.vec3(-4.6, 2.7, -1.0)), kit.Burst { look: .Smoke, count: 40, speed: 1.0, life: 0.7, size: 0.16, color: kit.rgb(0xE2B64A), bright: 1.0, falls: 9.8, way: kit.UP.times(-1.0), spread: 0.10 }) }
+}
+/// The load on the vehicle. The lorry has models for full loads of sand and stones, the rest is laid here.
+pub fn load_draw(mut p: kit.Picture, r: Ride, o: Place, what: Cargo, much: f32) {
+    let bed = r.car == TRUCK
+    let model = bed && (what == .Sand || what == .Stones)
+    if !model || much < 0.995 {
+        let (hold, size, _) = holds_at(r)
+        if bed {
+            let tip = kit.turn_about(kit.RIGHT, r.bed * 0.82)
+            let pin = kit.vec3(0.0, 1.22, 1.75)
+            lumps_draw(mut p, o.point(pin.plus(tip.apply(kit.vec3(0.0, 1.42, -0.7 + (1.0 - much) * 1.2).minus(pin)))), tip.then(o.turn), what, much, 2.35, 5.0 * (0.4 + 0.6 * much), 1.05)
+        } else {
+            let trail = if hold.z > 0.0 { kit.turn_about(kit.UP, r.trail).then(o.turn) } else { o.turn }
+            let long = if hold.z > 0.0 { 4.6f32 } else { 1.9 }
+            lumps_draw(mut p, o.point(hold.minus(kit.UP.times(0.30 * size))), trail, what, much, 2.2 * (if hold.z > 0.0 { size } else { size * 2.0 }), long * size, 0.75 * size)
         }
     }
-    if k.does == .Tips && r.car == COMBINE && k.much > 0.0 && k.since > 45 { p.stream(730, "grain", o.point(kit.vec3(-4.6, 2.7, -1.0)), kit.Burst { look: .Smoke, count: 40, speed: 1.0, life: 0.7, size: 0.16, color: kit.rgb(0xE2B64A), bright: 1.0, falls: 9.8, way: kit.UP.times(-1.0), spread: 0.10 }) }
 }
 
 const DO_X: f32 = 52.0

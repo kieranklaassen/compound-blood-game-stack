@@ -354,6 +354,8 @@ pub struct Look {
     pub lit: bool = false
     /// The blue lamps go round.
     pub alarm: bool = false
+    /// The bales on the tractor's wagon and spikes. Outside, its work draws those that are really there.
+    pub bales: bool = true
     /// Too far away to see its mud.
     pub far: bool = false
     /// Its wheels: how far they have rolled in metres, how they steer, and how much they have grown for a moment.
@@ -441,8 +443,8 @@ pub fn ride_draw(mut p: kit.Picture, r: Ride, o: Place, d: Grime, look: Look) {
             p.add(kit.Thing { shape: .Model(F_TYRE_DIRT), at, turn, size: kit.vec3(w.wide * m, k * m, k * m).times(grown), casts: false })
         }
     }
-    if r.car == TRACTOR && r.has(.Front) == 2 { p.add(kit.Thing { shape: .Model(F_BALE), at: o.point(kit.vec3(0.0, 0.72, -5.02)), turn: kit.turn_about(kit.UP, std.f32.PI * 0.5).then(o.turn) }) }
-    if r.car == TRACTOR && r.has(.Rear) == 4 {
+    if look.bales && r.car == TRACTOR && r.has(.Front) == 2 { p.add(kit.Thing { shape: .Model(F_BALE), at: o.point(kit.vec3(0.0, 0.72, -5.02)), turn: kit.turn_about(kit.UP, std.f32.PI * 0.5).then(o.turn) }) }
+    if look.bales && r.car == TRACTOR && r.has(.Rear) == 4 {
         let all = groups(r)
         let g = all[all.len() - 1]
         for n in 0..3u32 { for side in [1.0f32, -1.0] {

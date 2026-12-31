@@ -86,7 +86,7 @@ fn Auto.before(a: Auto, at: kit.Vec3, wide: f32) -> f32 {
 const AUTO_LINES: [str; 6] = ["", "Tuut tuut!", "Hé, mijn auto!", "Loop je mee?", "Mijn ijsje!", "Pas op!"]
 
 /// One step of all of them. Says how much of its speed the vehicle keeps after what it hit.
-pub fn Traffic.step(mut t: Traffic, b: Bully, body: Body, v: Village, mut w: Wreck, hoots: bool, mut s: kit.Sound) -> f32 {
+pub fn Traffic.step(mut t: Traffic, b: Bully, body: Body, walls: [Wall], v: Village, mut w: Wreck, hoots: bool, mut s: kit.Sound) -> f32 {
     t.clock += 1
     let keeps: f32 = 1.0
     let mine = drive_box(b.at, b.yaw, body)
@@ -158,6 +158,16 @@ pub fn Traffic.step(mut t: Traffic, b: Bully, body: Body, v: Village, mut w: Wre
         a.yaw = kit.yaw_of(there.minus(here).level()) + a.turned
         let at = here.plus(a.off)
         a.at = kit.vec3(at.x, height(at.x, at.z), at.z)
+        // off its lane it stops at houses and trees
+        if a.off.length() > 0.3 { for w in walls {
+            if (w.at.x - a.at.x).abs() > w.half.x + 6.0 || (w.at.z - a.at.z).abs() > w.half.z + 6.0 { continue }
+            if drive_apart(a.box(), drive_flat(w)) is .Some((n, deep)) {
+                let out = n.times(deep + 0.01)
+                a.off = a.off.plus(out)
+                a.at = a.at.plus(out)
+                a.slides = a.slides.minus(n.times(a.slides.dot(n).min(0.0)))
+            }
+        } }
         // its tune, when one is near
         if a.kind == .Ice && far < 42.0 && a.cross == 0 { if a.tune == 0 { s.play(.Own(ICE_TUNE), kit.How { loud: 0.55, at: .Some(a.at), reach: 60.0 }) ; a.tune = 620 } }
         if a.tune > 0 { a.tune -= 1 }

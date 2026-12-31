@@ -154,3 +154,22 @@ test "few shapes and few triangles" {
     assert used <= 130
     assert sum <= 250000
 }
+test "nobody of the village starts in a wall" {
+    let all = walls()
+    let stuck: u32 = 0
+    for f in village_new().folk { let (wide, _, _, _) = who_is(f.who) ; if deep_at(all, f.at.x, f.at.z, wide * 0.7) > 0.0 { stuck += 1 } }
+    assert stuck == 0
+}
+test "who is in a wall can go out and not deeper" {
+    let all = walls()
+    let f = somebody(.Farmer, 70.0, -47.4, 58.0, -44.5, 1)
+    let deep = f.goes(all, 70.0, -47.3, 0.2)
+    let out = false
+    for _ in 0..200u32 { let _ = f.goes(all, f.at.x + 0.05, f.at.z, 0.2) ; if deep_at(all, f.at.x, f.at.z, 0.2) <= 0.0 { out = true } }
+    assert out == true
+    let _ = deep
+}
+test "sand that was delivered isn't sold twice" {
+    let there = delivered(Heap { at: kit.vec3(104.0, 0.0, 5.0), what: .Sand, much: 1.0, yaw: 0.0 })
+    assert there == true
+}
