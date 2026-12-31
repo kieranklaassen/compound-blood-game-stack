@@ -23,13 +23,15 @@ const DRIVE_CREEP: f32 = 0.38
 const DRIVE_SHOW: f32 = 0.95
 /// How many walls near by are remembered, for Little E.
 const DRIVE_NEAR: u64 = 12
+/// How fast what flies comes down again, m/s2: a little gentler than it really is.
+const DRIVE_FALLS: f32 = 12.0
 /// Seconds until Little E comes.
 const FRIEND_WAITS: f32 = 1.5
 
 /// Metres. `ahead` and `behind` count from the vehicle's origin, `base` is between the axles, `quick` the top speed in m/s.
 /// `rear` is how far behind the origin the rear axle lies: 0 for the tractor, half the base for a machine with its origin in the middle.
 @derive(Copy)
-pub struct Body { pub half_wide: f32, pub ahead: f32, pub behind: f32, pub base: f32, pub quick: f32, pub rear: f32 = 0.0, pub tail: f32 = 0.0 }
+pub struct Body { pub half_wide: f32, pub ahead: f32, pub behind: f32, pub base: f32, pub quick: f32, pub rear: f32 = 0.0, pub tail: f32 = 0.0, pub pulls: f32 = 1.0, pub leans: f32 = 1.0 }
 /// Where it ends, with what hangs on it: a trailer is longer than what bumps into walls.
 pub fn Body.end(b: Body) -> f32 { b.behind.max(b.tail) }
 
@@ -66,6 +68,17 @@ pub struct Drive {
     pub stuck_for: f32
     /// How hard it hit something in this step, m/s. 0 for no hit.
     pub bump: f32
+    /// Metres a second upwards, and for how many steps it has been in the air.
+    pub rises: f32
+    pub air: u32
+    /// Where it left the ground, how far it flew when it came down in this step (else 0), and how hard it landed.
+    from_air: kit.Vec3
+    pub flew: f32
+    pub hard: f32
+    /// A somersault in the air, radians: how far round, and whether it still turns.
+    pub flip: f32
+    flip_was: f32
+    pub flips: bool
     pub stick: Stick
     pitch: f32
     roll: f32
@@ -93,7 +106,7 @@ pub struct Drive {
 pub fn drive_from(at: kit.Vec3, yaw: f32) -> Drive {
     let at = kit.vec3(at.x, height(at.x, at.z), at.z)
     let was = DrivePose { at, yaw, pitch: 0.0, roll: 0.0, eye_yaw: yaw, eye_y: at.y, eye_free: 1.0, eye_back: 0.0, eye_side: 0.0 }
-    Drive { at, yaw, speed: 0.0, steer: 0.0, rolled: 0.0, slip: 0.0, mired: 0.0, stuck_for: 0.0, bump: 0.0, stick: Stick {}, pitch: 0.0, roll: 0.0, nod: 0.0, lean: 0.0,
+    Drive { at, yaw, speed: 0.0, steer: 0.0, rolled: 0.0, slip: 0.0, mired: 0.0, stuck_for: 0.0, bump: 0.0, rises: 0.0, air: 0, from_air: at, flew: 0.0, hard: 0.0, flip: 0.0, flip_was: 0.0, flips: false, stick: Stick {}, pitch: 0.0, roll: 0.0, nod: 0.0, lean: 0.0,
         from: (0.0, 0.0), rest: 0.0, eye_yaw: yaw, eye_y: at.y, eye_free: 1.0, eye_back: 0.0, eye_side: 0.0, was, tow: .None, firm_at: at, firm_yaw: yaw, grip_was: 1.0,
         near: [DriveBox {}; 12], near_many: 0 }
 }
@@ -233,6 +246,10 @@ pub fn Drive.step(mut d: Drive, body: Body, gas: f32, wheel: f32, grip: f32, wal
     let dt = kit.STEP
     d.was = d.pose()
     d.bump = 0.0
+    d.flew = 0.0
+    d.flip_was = d.flip
+    // it always comes round, also when the ground comes first
+    if d.flips { d.flip += (if d.air > 0 { 7.4f32 } else { 14.0 }) * dt ; if d.flip >= std.f32.TAU { d.flip = 0.0 ; d.flip_was = 0.0 ; d.flips = false } }
     let (gas, wheel, grip) = (gas.clamp(-1.0, 1.0), wheel.clamp(-1.0, 1.0), grip.clamp(0.0, 1.0))
     let low = grip < DRIVE_LOW
     d.grip_was = grip
@@ -256,13 +273,19 @@ pub fn Drive.step(mut d: Drive, body: Body, gas: f32, wheel: f32, grip: f32, wal
         d.slip = drive_ease(d.slip, 0.5, 0.1)
         d.stuck_for = 0.0
         d.rolled += d.speed * dt * 1.5
+    } else if d.air > 0 {
+        // nothing to push against: it flies as it left, and can only lean a little
+        d.rolled += (d.speed + gas * 3.0) * dt
+        d.yaw -= wheel * 0.55 * dt
+        d.at = d.at.plus(kit.way_of(d.yaw, 0.0).times(d.speed * dt))
+        d.stuck_for = 0.0
     } else {
         // up a hill it goes slower. Down again it is held, and so it is when nobody gives gas.
         let up = (d.pitch.tan() * (if gas < 0.0 { -1.0f32 } else { 1.0 })).clamp(0.0, 0.8)
         let hill = 1.0 / (1.0 + 2.6 * up)
         let top = body.quick * hold * hill * (1.0 - d.mired)
         let want = if gas > 0.0 { gas * top } else { gas * (top * 0.42).min(3.6) }
-        let pull = (1.6 + 0.11 * body.quick) * hold * hill
+        let pull = (1.6 + 0.11 * body.quick) * hold * hill * body.pulls
         let against = gas * d.speed < 0.0 && v > 0.05
         if against {
             d.speed = drive_to(d.speed, 0.0, 9.0 * hold * dt)
@@ -299,12 +322,31 @@ pub fn Drive.step(mut d: Drive, body: Body, gas: f32, wheel: f32, grip: f32, wal
     let mid = a.mix(b, 0.5)
     let half = body.half_wide * 0.8
     let (l, r) = (drive_spot(mid, d.yaw, -half, 0.0), drive_spot(mid, d.yaw, half, 0.0))
-    d.pitch = drive_ease(d.pitch, std.f32.atan2(ha - hb, body.base), 0.22)
-    d.roll = drive_ease(d.roll, std.f32.atan2(height(l.x, l.z) - height(r.x, r.z), half * 2.0), 0.18)
     let stand = hb + (ha - hb) * body.rear / body.base - 0.16 * d.mired
-    d.at.y = drive_ease(k_was, stand, 0.35).clamp(stand - 0.12, stand + 0.12)
+    let climbs = (stand - k_was) / dt
+    if d.air == 0 && d.rises - DRIVE_FALLS * dt > climbs + 0.5 && d.speed.abs() > 4.0 && race_near(d.at.x, d.at.z) { d.air = 1 ; d.from_air = d.at }
+    if d.air > 0 {
+        d.air += 1
+        d.rises -= DRIVE_FALLS * dt
+        d.at.y = k_was + d.rises * dt
+        // the nose follows the way it flies
+        d.pitch = drive_ease(d.pitch, std.f32.atan2(d.rises, d.speed.abs().max(3.0)) * (if d.speed < 0.0 { -0.6f32 } else { 0.6 }), 0.05)
+        d.roll = drive_ease(d.roll, wheel * -0.25, 0.04)
+        if d.at.y <= stand {
+            d.at.y = stand
+            d.flew = d.at.minus(d.from_air).level().length()
+            d.hard = -d.rises
+            d.rises = 0.0
+            d.air = 0
+        }
+    } else {
+        d.pitch = drive_ease(d.pitch, std.f32.atan2(ha - hb, body.base), 0.22)
+        d.roll = drive_ease(d.roll, std.f32.atan2(height(l.x, l.z) - height(r.x, r.z), half * 2.0), 0.18)
+        d.at.y = drive_ease(k_was, stand, 0.35).clamp(stand - 0.12, stand + 0.12)
+        d.rises = drive_ease(d.rises, climbs.clamp(-9.0, 11.0), 0.4)
+    }
     d.nod = drive_ease(d.nod, ((d.speed - before) / dt * 0.006).clamp(-0.035, 0.035), 0.12)
-    d.lean = drive_ease(d.lean, (kit.turn_between(yaw, d.yaw) / dt * d.speed * 0.006).clamp(-0.04, 0.04), 0.12)
+    d.lean = drive_ease(d.lean, (kit.turn_between(yaw, d.yaw) / dt * d.speed * 0.006).clamp(-0.04, 0.04) * body.leans, 0.12)
 
     // the camera comes round a little later
     d.eye_yaw += (kit.turn_between(d.eye_yaw, d.yaw) * 2.7).clamp(-1.7, 1.7) * dt
@@ -335,7 +377,7 @@ fn Drive.keeps_out(mut d: Drive, body: Body, at: kit.Vec3, yaw: f32, walls: [Wal
         let moved = false
         for w in walls {
             // a beam high over the way is no wall
-            if w.at.y - w.half.y >= over { continue }
+            if w.at.y - w.half.y >= over || (d.air > 0 && w.at.y + w.half.y < d.at.y + 0.6) { continue }
             let .Some((n, deep)) = drive_apart(drive_box(d.at, d.yaw, body), drive_flat(w)) else { continue }
             d.at = d.at.plus(n.times(deep + 0.002))
             if !touched { d.brushes(n) ; d.turns_off(body, n, drive_flat(w)) }
@@ -403,6 +445,12 @@ fn DrivePose.mix(a: DrivePose, b: DrivePose, k: f32) -> DrivePose {
 }
 fn drive_turn(yaw: f32, pitch: f32, roll: f32) -> kit.Turn {
     kit.turn_about(kit.AHEAD, roll).then(kit.turn_about(kit.RIGHT, pitch)).then(kit.turn_about(kit.UP, yaw))
+}
+/// A somersault goes about its middle, `high` above the ground.
+pub fn Drive.flipped(d: Drive, o: Place, high: f32, between: f32) -> Place {
+    if !d.flips { return o }
+    let turn = kit.turn_about(kit.RIGHT, drive_ease(d.flip_was, d.flip, between)).then(o.turn)
+    Place { at: o.at.plus(o.turn.apply(kit.UP.times(high))).minus(turn.apply(kit.UP.times(high))), turn }
 }
 /// How it lies on the land. `between` is `p.between`.
 pub fn Drive.turn(d: Drive, between: f32) -> kit.Turn {

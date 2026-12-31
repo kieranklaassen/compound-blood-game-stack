@@ -112,7 +112,7 @@ fn sign_at(mut w: kit.Words, home: bool, on: bool, picture: str, says: str, far:
     if home { cap(mut w, by, .Top, t.x, t.y + SIGN_HIGH - 0.9, "B", "B") } else { cap(mut w, by, .Top, t.x, t.y + SIGN_HIGH - 0.9, "T", "RB") }
 }
 fn kind_picture(k: Kind) -> str {
-    match k { .Paint => "verf", .Rims => "velg", .Tyres => "band", .Front => "voor", .Rear => "achter", .Lights => "lampen", .Load => "lading", .Bed => "kieper", .Pipe => "pijp", .Boom => "giek", .Tracks => "rups", .Roof => "dak", .Eyes => "ogen", .Hat => "hoed", .Jet => "straal", .Nose => "neus", .Wagon => "wagon", .Whistle => "fluit", .Blades => "wieken", .Flag => "vlag", .Flame => "vlam" }
+    match k { .Paint => "verf", .Rims => "velg", .Tyres => "band", .Front => "voor", .Rear => "achter", .Lights => "lampen", .Load => "lading", .Bed => "kieper", .Pipe => "pijp", .Boom => "giek", .Tracks => "rups", .Roof => "dak", .Eyes => "ogen", .Hat => "hoed", .Jet => "straal", .Nose => "neus", .Wagon => "wagon", .Whistle => "fluit", .Blades => "wieken", .Flag => "vlag", .Flame => "vlam", .Rider => "hoed" }
 }
 fn job_picture(j: Job) -> str {
     match j { .Hoot => "toeter", .Load => "laden", .Tip => "storten", .Plough => "ploegen", .Spray => "spuiten", .Mow => "maaien", .Pour => "graan", .Dig => "graven", .Leap => "springen", .Water => "blussen", .Till => "frezen", .Board => "instappen", .Leave => "uitstappen", .Winch => "ophijsen", .Drop => "parachute", .Net => "schepnet", .Unload => "uitladen", .Launch => "raketstart", .Roll => "koprol", .Ring => "klok" }
@@ -307,6 +307,7 @@ fn Play.panel_outside(g: Play, mut p: kit.Picture) {
     let busy = g.work.does != .Idle
     let on = g.work.on || busy
     let (_, says) = if busy { ("", if g.work.pace > 1.0 { "Snel!" } else { "Sneller" }) } else { job_says(job, g.work.on) }
+    let says = if g.drive.air > 0 { "Salto!" } else { says }
     let press = if on { 0.0f32 } else if job != .Hoot { 0.6 * (p.time * 5.0).sin().max(0.0) } else { 0.0 }
     p.words.image(.Bottom, DO_X, DO_Y - press * 0.5, DO_WIDE + press, DO_HIGH + press, if on { "ui/werkknop_aan.webp" } else { "ui/werkknop.webp" }, 1.0)
     picture_at(mut p.words, .Bottom, DO_X, DO_Y + 6.6, 9.6, if g.work.on && !busy { "stop" } else { job_picture(job) }, 1.0)
@@ -364,6 +365,7 @@ fn cargo_picture(c: Cargo) -> str { match c { .Sand => "zand", .Stones => "stene
 fn Play.aims_at(g: Play, home: bool) -> Option<(kit.Vec3, str, Option<Cargo>)> {
     if home { return .Some((if g.drive.at.x.abs() < 6.0 && g.drive.at.z < -7.0 && g.drive.at.z > -20.0 || is_wonder(g.car) { kit.vec3(0.0, 0.0, -3.0) } else { kit.vec3(0.0, 0.0, -5.0) }, "Werkplaats", .None)) }
     if is_wonder(g.car) { return if g.wonder.goal(g.car) is .Some(it) { .Some((it.0, it.1, .None)) } else { .None } }
+    if g.race.goal(g.wreck, g.car, g.drive.at) is .Some(it) { return .Some((it.0, it.1, .None)) }
     if g.work.goal(g.wreck, g.ride(), g.drive.at) is .Some(it) { .Some((it.0, it.1, if g.work.cargo == .Nothing { .None } else { .Some(g.work.cargo) })) }
     // who has no other work can always ring the bells
     else { .Some((kit.vec3(ROPE.0, 0.0, -32.0), "klokken luiden", .None)) }

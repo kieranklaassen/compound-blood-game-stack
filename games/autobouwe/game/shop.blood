@@ -6,7 +6,7 @@ namespace game
 @derive(Copy, Eq, Show)
 pub struct Item { pub car: u32, pub part: u32, pub choice: u32 }
 
-const SHOP_CARS: u32 = 13
+const SHOP_CARS: u32 = 14
 const SHOP_PARTS: u32 = 6
 const SHOP_CHOICES: u32 = 8
 /// No more than this goes into the purse.
@@ -307,7 +307,7 @@ pub fn Shop.draw(s: Shop, mut p: kit.Picture, clock: u32) {
 pub fn Shop.save(s: Shop) -> str {
     let out = "autobouwe1 ${s.money} ${s.bought}"
     for car in 0..SHOP_CARS { for part in 0..SHOP_PARTS { for choice in 1..SHOP_CHOICES {
-        if s.owns(Item { car, part, choice }) && !shop_gift(Item { car, part, choice }) { let c = if car < 10 { "$car" } else { ["a", "b", "c", "d"][(car - 10).to_u64()].clone() } ; out.push(" $c$part$choice") }
+        if s.owns(Item { car, part, choice }) && !shop_gift(Item { car, part, choice }) { let c = if car < 10 { "$car" } else { ["a", "b", "c", "d", "e", "f"][(car - 10).to_u64()].clone() } ; out.push(" $c$part$choice") }
     } } }
     out
 }
@@ -327,7 +327,7 @@ pub fn shop_load(text: str) -> Shop {
         if words[n].len() != 3 { continue }
         let (a, b, c) = (words[n].byte(0), words[n].byte(1), words[n].byte(2))
         let car = if a >= 97 { a - 87 } else if a >= 48 { a - 48 } else { 99 }
-        if a < 48 || (a > 57 && a < 97) || a > 100 || b < 48 || b > 57 || c < 49 || c > 57 { continue }
+        if a < 48 || (a > 57 && a < 97) || a > 102 || b < 48 || b > 57 || c < 49 || c > 57 { continue }
         s.gives(Item { car: car.to_u32(), part: (b - 48).to_u32(), choice: (c - 48).to_u32() })
     }
     s

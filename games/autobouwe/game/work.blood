@@ -99,7 +99,7 @@ pub fn Work.job(k: Work, r: Ride) -> Job {
         2 => if !k.on && (k.much >= 1.0 || k.much > 0.15 && k.at_silo) { .Pour } else { .Mow }
         4 => .Dig
         7 => .Water
-        8 => .Leap
+        8 | 13 => .Leap
         _ => {
             if carries(r) > 0 && k.cargo != .Nothing { return .Tip }
             if carries(r) > 0 { return .Load }
@@ -219,7 +219,7 @@ pub fn Work.step(mut k: Work, press: bool, b: Bully, r: Ride, mut w: Wreck, mut 
         .Tip => if k.does == .Idle { k.starts(.Tips, b, r, walls) ; s.play(.Own(HISS), kit.How { loud: 0.5 }) } else { k.pace = 2.4 }
         .Pour => if k.does == .Idle { k.starts(.Tips, b, r, walls) } else { k.pace = 2.4 }
         .Dig => if k.does == .Idle { k.starts(.Tips, b, r, walls) } else { k.pace = 2.4 }
-        .Leap => if k.hop <= 0.0 { k.up = if b.car == LITTLE { 4.6 } else { 7.4 } ; k.hop = 0.01 ; s.play(.Own(BOING), kit.How { loud: 0.9, pitch: if b.car == LITTLE { 1.4 } else { 0.7 } }) ; if b.car == LITTLE { s.play(.Own(WHEE), kit.How { loud: 0.6 }) } }
+        .Leap => if k.hop <= 0.0 { k.up = if b.car == LITTLE || b.car == MOTO { 4.6 } else { 7.4 } ; k.hop = 0.01 ; s.play(.Own(BOING), kit.How { loud: 0.9, pitch: if b.car == LITTLE { 1.4 } else { 0.7 } }) ; if b.car == LITTLE { s.play(.Own(WHEE), kit.How { loud: 0.6 }) } }
         .Hoot => {}
         _ => { k.on = !k.on ; k.last_strip = b.at ; s.play(.Own(if k.on { CLANK } else { HISS }), kit.How { loud: 0.6 }) }
     } }

@@ -6,7 +6,7 @@ namespace game
 @derive(Copy)
 pub struct Bully { pub at: kit.Vec3, pub yaw: f32, pub speed: f32, pub half: f32, pub ahead: f32, pub behind: f32, pub heavy: f32, pub car: u32 }
 /// How heavy it is, the tractor 1.
-fn heavy_of(car: u32) -> f32 { match car { 0 => 1.0, 1 => 1.5, 2 => 1.6, 3 => 1.4, 4 => 1.7, 5 => 0.55, 6 => 0.12, 7 => 1.6, 8 => 1.45, _ => 1.3 } }
+fn heavy_of(car: u32) -> f32 { match car { 0 => 1.0, 1 => 1.5, 2 => 1.6, 3 => 1.4, 4 => 1.7, 5 => 0.55, 6 => 0.12, 7 => 1.6, 8 => 1.45, 13 => 0.3, _ => 1.3 } }
 pub fn bully_of(d: Drive, body: Body, car: u32) -> Bully { Bully { at: d.at, yaw: d.yaw, speed: d.speed, half: body.half_wide, ahead: body.ahead, behind: body.end(), heavy: heavy_of(car), car } }
 /// A place as the driver sees it: x to the right, z behind.
 pub fn Bully.sees(b: Bully, at: kit.Vec3) -> kit.Vec3 { at.minus(b.at).level().turned(-b.yaw) }

@@ -100,6 +100,8 @@ test "nowhere steeper than 15 degrees" {
         let (x, z) = (i.to_f32() * 1.5 - 170.5, j.to_f32() * 1.5 - 170.5)
         // the island in the lake is for ducks, and nobody drives there
         if world_lake(x, z) < 1.0 { continue }
+        // ramps are there to jump from
+        if race_near(x, z) { continue }
         most = most.max(world_steep(x, z))
     } }
     assert most <= 0.268
