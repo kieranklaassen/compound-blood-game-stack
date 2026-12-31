@@ -29,3 +29,12 @@ test "roads: a wanted road opens only when each part of it has its lines" {
     assert q.open[0]
     assert !q.open[1]
 }
+
+test "roads: a piece laid in the wild land comes back where it was" {
+    let was = Slab { at: kit.vec3(-612.3, 0.0, -271.8), yaw: 0.8, stone: 2, step: 3, since: 0 }
+    let packed = was.packed()
+    assert packed <= SLAB_MOST
+    let now = slab_of(packed)
+    assert flat_off(now.at, was.at) < 0.3
+    assert now.step == 3 && now.stone == 2
+}

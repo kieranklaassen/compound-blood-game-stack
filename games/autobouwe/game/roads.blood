@@ -251,23 +251,30 @@ pub fn Roads.draw(q: Roads, mut p: kit.Picture, building: bool, asks: bool) {
 }
 /// For the save: a piece in one number, and back. Half metres are far too coarse, so a quarter.
 fn Slab.packed(s: Slab) -> i64 {
-    let x = ((s.at.x + 180.0) * 4.0).round().clamp(0.0, 1439.0).to_i64()
-    let z = ((s.at.z + 180.0) * 4.0).round().clamp(0.0, 1439.0).to_i64()
     let turns = s.yaw / std.f32.TAU
     let yaw = ((turns - turns.floor()) * 64.0).floor().clamp(0.0, 63.0).to_i64()
-    (((x * 1440 + z) * 64 + yaw) * 3 + s.stone.to_i64()) * 4 + s.step.to_i64() - 1
+    // the wild land came later: what lies there is counted on from the last number of the old land
+    let wild = s.at.x < -180.0
+    let (x0, z0, most): (f32, f32, f32) = if wild { (780.0, 300.0, 2399.0) } else { (180.0, 180.0, 1439.0) }
+    let x = ((s.at.x + x0) * 4.0).round().clamp(0.0, most).to_i64()
+    let z = ((s.at.z + z0) * 4.0).round().clamp(0.0, most).to_i64()
+    (((x * (if wild { 2400i64 } else { 1440 }) + z) * 64 + yaw) * 3 + s.stone.to_i64()) * 4 + s.step.to_i64() - 1 + (if wild { SLAB_WILD } else { 0i64 })
 }
-fn slab_of(n: i64) -> Slab {
+fn slab_of(packed: i64) -> Slab {
+    let wild = packed >= SLAB_WILD
+    let n = if wild { packed - SLAB_WILD } else { packed }
+    let (x0, z0, wide): (f32, f32, i64) = if wild { (780.0, 300.0, 2400) } else { (180.0, 180.0, 1440) }
     let step = (n % 4).to_u32() + 1
     let rest = n / 4
     let stone = (rest % 3).to_u32()
     let rest = rest / 3
     let yaw = ((rest % 64).to_f32() + 0.5) * std.f32.TAU / 64.0
     let rest = rest / 64
-    let (x, z) = ((rest / 1440).to_f32() / 4.0 - 180.0, (rest % 1440).to_f32() / 4.0 - 180.0)
+    let (x, z) = ((rest / wide).to_f32() / 4.0 - x0, (rest % wide).to_f32() / 4.0 - z0)
     Slab { at: kit.vec3(x, height(x, z), z), yaw, stone, step, since: 0 }
 }
-const SLAB_MOST: i64 = 1592524799
+const SLAB_WILD: i64 = 1592524800
+const SLAB_MOST: i64 = 6016204799
 pub fn Roads.saved(q: Roads) -> Vec<i64> { [s.packed() for s in q.slabs] }
 pub fn Roads.loads(mut q: Roads, all: [i64]) {
     q.slabs = [slab_of(n) for n in all]

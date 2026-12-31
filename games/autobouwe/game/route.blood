@@ -21,6 +21,12 @@ pub fn route_new() -> Route {
     r.line(WORLD_NORTH, 1, mut on)
     r.line(WORLD_INNER, 2, mut on)
     r.line(WORLD_FORD, 3, mut on)
+    for (path, n) in [(WILD_RING[..], 5u32), (WILD_GATE[..], 6), (WILD_LONG[..], 7), (WILD_WOODS[..], 8), (WILD_MOOR[..], 10)] {
+        // every second place is enough, and always the last one
+        let some: Vec<(f32, f32)> = []
+        for k in 0..path.len() { if k % 2 == 0 || k + 1 == path.len() { some.push((path[k].0, path[k].1)) } }
+        r.line(some, n, mut on)
+    }
     r.line([(0.0f32, 0.0f32), (0.0, -5.0), (0.0, -9.0), (0.0, -14.0), (0.0, -20.0), (0.0, -26.6)], 4, mut on)
     // the streets of the town, four places between two crossings; each crossing is one place
     let first = r.nodes.len().to_u32()

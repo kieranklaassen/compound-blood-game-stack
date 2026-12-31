@@ -1,0 +1,595 @@
+/// What stands in the wild land: lighthouse, quarry, castle, windmills, sheepfold, camp, toadstools, megaliths, bones, a wreck, a high seat,
+/// a waterfall and two bridges. What one finds there for the first time brings a word about it and some euros.
+namespace game
+
+/// Each place has a shape for what is of stone, brick, paint, wood and tiles. The last one is for both bridges.
+const SPOT_KINDS: u64 = 5
+const OF_STONE: u64 = 0
+const OF_BRICK: u64 = 1
+const OF_PAINT: u64 = 2
+const OF_WOOD: u64 = 3
+const OF_TILE: u64 = 4
+const SPOTS: u64 = 13
+const WILD_SPOTS: u32 = 456
+/// Then the sails of a mill, a flag and a sheet of falling water.
+const WILD_SAILS: u32 = 521
+/// Windmills: x, z, yaw, and the colour of the cap.
+const MILLS: [(f32, f32, f32, u32); 3] = [(-552.0, 156.0, 2.2, 0x2F6A44), (-647.0, 100.0, 1.9, 0x8E2F24), (-585.0, 77.0, 2.6, 0x2C4F7C)]
+/// The rock where the river comes down.
+const FALLS: (f32, f32) = (-513.0, -121.0)
+
+fn spot_at(n: u64) -> kit.Vec3 { let p = WILD_PLACES[n] ; kit.vec3(p.0, p.3, p.1) }
+/// A gable roof on a house `hx` by `hz` round the middle: its ridge goes along x.
+fn spot_roof(mut w: WorldSet, kind: u64, f: WorldSpot, hx: f32, hz: f32, y: f32, rise: f32, over: f32, color: kit.Vec3, gable: kit.Vec3) {
+    let (x, z) = (hx + over, hz + over)
+    let low = y - over * rise / hz
+    for s in [-1.0f32, 1.0] {
+        let e = s * z
+        let at = if s < 0.0 { [f.p(x, low, e), f.p(-x, low, e), f.p(-x, y + rise, 0.0), f.p(x, y + rise, 0.0)] } else { [f.p(-x, low, e), f.p(x, low, e), f.p(x, y + rise, 0.0), f.p(-x, y + rise, 0.0)] }
+        w.face(kind, at, color.times(0.8), color)
+        // from below
+        w.face(kind, [at[1], at[0], at[3], at[2]], color.times(0.45), color.times(0.45))
+    }
+    w.face(OF_PAINT, [f.p(-hx, y, -hz), f.p(-hx, y, hz), f.p(-hx, y + rise, 0.0), f.p(-hx, y + rise, 0.0)], gable, gable)
+    w.face(OF_PAINT, [f.p(hx, y, hz), f.p(hx, y, -hz), f.p(hx, y + rise, 0.0), f.p(hx, y + rise, 0.0)], gable, gable)
+}
+fn spot_boulder(mut w: WorldSet, at: kit.Vec3, size: kit.Vec3, tone: f32) {
+    let n = w.at + OF_STONE
+    world_lump(mut w.all[n], at, size, 10, 0.16, world_light_of(0x5E5C56).times(0.8 + 0.4 * tone), world_light_of(0xA49E92).times(0.8 + 0.4 * tone))
+}
+fn spot_window(mut w: WorldSet, f: WorldSpot, x: f32, y: f32, z: f32, wide: f32, high: f32) {
+    w.block(OF_PAINT, f, world_v(x - wide - 0.08, y - 0.08, z - 0.05), world_v(x + wide + 0.08, y + high + 0.08, z + 0.02), world_light_of(0xF2EFE6), 0.9)
+    w.block(OF_PAINT, f, world_v(x - wide, y, z - 0.08), world_v(x + wide, y + high, z), world_light_of(0x2E4656), 0.9)
+    w.block(OF_PAINT, f, world_v(x - 0.03, y, z - 0.10), world_v(x + 0.03, y + high, z), world_light_of(0xF2EFE6), 0.9)
+}
+fn spot_light(mut w: WorldSet) {
+    let at = spot_at(PLACE_LIGHT)
+    let (red, white, iron) = (world_light_of(0xB8281E), world_light_of(0xF2EEE4), world_light_of(0x2C3236))
+    w.bar(OF_STONE, at.plus(kit.UP.times(-1.2)), at.plus(kit.UP.times(0.7)), 4.2, 3.9, 28, world_light_of(0x9A968C))
+    for k in 0..6u32 {
+        let (a, b) = (k.to_f32() / 6.0, (k + 1).to_f32() / 6.0)
+        w.bar(OF_PAINT, at.plus(kit.UP.times(0.7 + 17.0 * a)), at.plus(kit.UP.times(0.7 + 17.0 * b)), glide(2.75, 1.75, a), glide(2.75, 1.75, b), 28, if k % 2 == 0 { red } else { white })
+    }
+    // the gallery, its rail, the lamp house and the cap
+    w.bar(OF_PAINT, at.plus(kit.UP.times(17.5)), at.plus(kit.UP.times(17.9)), 2.5, 2.7, 28, iron)
+    for k in 0..16u32 { let a = k.to_f32() * std.f32.TAU / 16.0 ; let o = kit.vec3(a.cos() * 2.55, 17.9, a.sin() * 2.55) ; w.bar(OF_PAINT, at.plus(o), at.plus(o).plus(kit.UP.times(1.0)), 0.035, 0.035, 5, white)
+        let b = a + std.f32.TAU / 16.0
+        for y in [18.4f32, 18.9] { w.bar(OF_PAINT, at.plus(kit.vec3(a.cos() * 2.55, y, a.sin() * 2.55)), at.plus(kit.vec3(b.cos() * 2.55, y, b.sin() * 2.55)), 0.025, 0.025, 4, white) }
+        if k % 2 == 0 { let g = kit.vec3(a.cos() * 1.35, 17.9, a.sin() * 1.35) ; w.bar(OF_PAINT, at.plus(g), at.plus(g).plus(kit.UP.times(2.2)), 0.05, 0.05, 5, iron) }
+    }
+    w.bar(OF_PAINT, at.plus(kit.UP.times(20.1)), at.plus(kit.UP.times(20.35)), 1.75, 1.7, 24, red)
+    w.bar(OF_PAINT, at.plus(kit.UP.times(20.35)), at.plus(kit.UP.times(21.7)), 1.6, 0.12, 24, red)
+    w.bar(OF_PAINT, at.plus(kit.UP.times(21.7)), at.plus(kit.UP.times(23.2)), 0.05, 0.02, 5, iron)
+    let f = world_spot(at.x, at.y, at.z, -1.5708)
+    w.block(OF_PAINT, f, world_v(-0.65, 0.7, -2.95), world_v(0.65, 2.9, -2.2), world_light_of(0x2C5F8A), 0.8)
+    for y in [6.4f32, 10.8, 14.6] { let z = -glide(2.75, 1.75, (y - 0.7) / 17.0) - 0.02 ; w.block(OF_PAINT, f, world_v(-0.34, y, z - 0.03), world_v(0.34, y + 1.0, z + 0.4), world_light_of(0x24343E), 0.9) }
+    // the keeper's house
+    let h = world_spot(at.x + 2.0, at.y, at.z + 7.0, -1.5708)
+    w.block(OF_BRICK, h, world_v(-3.4, -0.5, -2.4), world_v(3.4, 2.7, 2.4), world_light_of(0xEDE8DC), 0.75)
+    spot_roof(mut w, OF_TILE, h, 3.4, 2.4, 2.7, 2.1, 0.35, world_light_of(0xA84B2C), world_light_of(0xEDE8DC))
+    w.block(OF_PAINT, h, world_v(-0.5, 0.0, -2.48), world_v(0.5, 2.1, -2.3), world_light_of(0x2C5F8A), 0.8)
+    for x in [-2.1f32, 2.1] { spot_window(mut w, h, x, 0.9, -2.4, 0.55, 1.0) }
+    for k in 0..15u32 { let a = k.to_f32() * 0.42 + 1.4 ; let d = 10.0 + 2.5 * world_chance(k.to_f32(), 3.0) ; let (x, z) = (at.x + a.cos() * d, at.z + a.sin() * d) ; if x < at.x + 3.0 { spot_boulder(mut w, kit.vec3(x, wild_land(x, z) + 0.2, z), kit.vec3(2.6, 1.9, 2.3).times(0.7 + 0.8 * world_chance(k.to_f32(), 5.0)), world_chance(k.to_f32(), 8.0)) } }
+}
+fn spot_pit(mut w: WorldSet) {
+    let at = spot_at(PLACE_PIT)
+    // a wall of rock cut into steps
+    for k in 0..26u32 {
+        let a = 1.9 + k.to_f32() * 0.105
+        for step in 0..3u32 {
+            let d = 13.0 + step.to_f32() * 2.4 + world_chance(k.to_f32(), step.to_f32())
+            let (x, z) = (at.x + a.sin() * d, at.z - a.cos() * d)
+            spot_boulder(mut w, kit.vec3(x, at.y + 0.8 + step.to_f32() * 2.0, z), kit.vec3(3.4, 3.2, 3.2).times(0.85 + 0.35 * world_chance(k.to_f32() + 9.0, step.to_f32())), world_chance(k.to_f32(), 7.0 + step.to_f32()))
+        }
+    }
+    let iron = world_light_of(0xE0A020)
+    let grey = world_light_of(0x3A3E42)
+    // the belt that carries stones up
+    let (a, b) = (at.plus(kit.vec3(-7.0, 0.5, -4.0)), at.plus(kit.vec3(0.5, 5.4, -5.0)))
+    let way = b.minus(a)
+    let side = way.cross(kit.UP).unit().times(0.55)
+    for s in [-1.0f32, 1.0] { w.bar(OF_PAINT, a.plus(side.times(s)), b.plus(side.times(s)), 0.10, 0.10, 6, iron) }
+    let up = side.cross(way).unit()
+    let up = if up.y < 0.0 { up.times(-1.0) } else { up }
+    w.patch(OF_PAINT, [a.plus(side), a.minus(side), b.minus(side), b.plus(side)], [up, up, up, up], [grey, grey, grey, grey])
+    w.patch(OF_PAINT, [a.minus(side), a.plus(side), b.plus(side), b.minus(side)], [up, up, up, up], [grey, grey, grey, grey])
+    for u in [0.35f32, 0.75] { for s in [-1.0f32, 1.0] { let q = a.mix(b, u).plus(side.times(s)) ; w.bar(OF_PAINT, q, kit.vec3(q.x + s * 0.5, at.y - 0.2, q.z), 0.08, 0.08, 6, iron) } }
+    for k in 0..14u32 { let q = a.mix(b, k.to_f32() / 14.0).plus(up.times(0.15)) ; spot_boulder(mut w, q, kit.vec3(0.5, 0.4, 0.5), world_chance(k.to_f32(), 2.0)) }
+    w.bar(OF_STONE, at.plus(kit.vec3(1.6, -0.3, -5.1)), at.plus(kit.vec3(1.6, 2.5, -5.1)), 3.0, 0.2, 14, world_light_of(0x98948A))
+    let h = world_spot(at.x - 4.0, at.y, at.z + 9.0, 0.6)
+    w.block(OF_WOOD, h, world_v(-1.8, -0.2, -1.3), world_v(1.8, 2.4, 1.3), world_light_of(0xC4702C), 0.8)
+    spot_roof(mut w, OF_TILE, h, 1.8, 1.3, 2.4, 0.7, 0.25, world_light_of(0x4A4E54), world_light_of(0xC4702C))
+    spot_window(mut w, h, 0.8, 1.0, -1.3, 0.4, 0.7)
+    w.block(OF_PAINT, h, world_v(-1.2, 0.0, -1.36), world_v(-0.4, 1.95, -1.2), world_light_of(0x5A3A22), 0.8)
+}
+fn spot_castle(mut w: WorldSet) {
+    let at = spot_at(PLACE_CASTLE)
+    let stone = world_light_of(0x9C968A)
+    let f = world_spot(at.x, at.y, at.z, 0.0)
+    // walls with teeth, one of them fallen in; the gate looks at the road, to +z
+    for side in 0..4u32 {
+        let g = f.side(side)
+        for k in 0..12u32 {
+            let x = -9.0 + k.to_f32() * 1.5
+            if side == 2 && k >= 4 && k <= 7 { continue }
+            let broken = if side == 1 { 0.8 + 3.0 * ((k.to_f32() - 5.0).abs() / 6.0) } else if side == 3 && k > 8 { 2.2 } else { 4.6 + 0.4 * world_chance(k.to_f32(), side.to_f32()) }
+            let tooth = if k % 2 == 0 && broken > 4.0 { 0.8f32 } else { 0.0 }
+            w.block(OF_STONE, g, world_v(x, -0.8, -9.6), world_v(x + 1.52, broken + tooth, -8.4), stone.times(0.85 + 0.25 * world_chance(k.to_f32() + 4.0, side.to_f32())), 0.7)
+        }
+    }
+    // over the gate
+    let g = f.side(2)
+    w.block(OF_STONE, g, world_v(-3.0, 3.6, -9.6), world_v(3.0, 5.2, -8.4), stone, 0.8)
+    w.under(OF_STONE, g, world_v(-3.0, 3.6, -9.6), world_v(3.0, 5.2, -8.4), stone.times(0.6))
+    for (x, z, high, wide) in [(-9.0f32, 9.0f32, 9.5f32, 2.3f32), (9.0, 9.0, 7.0, 2.3), (-9.0, -9.0, 11.5, 2.6), (9.0, -9.0, 3.4, 2.2)] {
+        let q = at.plus(kit.vec3(x, 0.0, z))
+        w.bar(OF_STONE, q.plus(kit.UP.times(-0.9)), q.plus(kit.UP.times(high)), wide + 0.15, wide, 20, stone)
+        if high > 5.0 { for k in 0..8u32 { let a = k.to_f32() * std.f32.TAU / 8.0 ; w.block(OF_STONE, world_spot(q.x + a.cos() * (wide - 0.25), q.y + high, q.z + a.sin() * (wide - 0.25), -a), world_v(-0.25, 0.0, -0.45), world_v(0.25, 0.75, 0.45), stone, 0.9) } }
+        for y in [2.6f32, 5.4] { if y + 1.5 < high { w.block(OF_PAINT, world_spot(q.x, q.y + y, q.z, if x < 0.0 { 2.6 } else { -2.6 }), world_v(-0.13, 0.0, -wide - 0.12), world_v(0.13, 1.1, -wide + 0.5), world_light_of(0x1C1D20), 1.0) } }
+    }
+    // the highest tower still has its roof
+    let q = at.plus(kit.vec3(-9.0, 11.5, -9.0))
+    w.bar(OF_TILE, q, q.plus(kit.UP.times(4.2)), 2.9, 0.06, 20, world_light_of(0x6A3A3E))
+    w.bar(OF_PAINT, q.plus(kit.UP.times(4.1)), q.plus(kit.UP.times(6.0)), 0.05, 0.04, 5, world_light_of(0x3A3228))
+    // stones that fell down
+    for k in 0..12u32 { let (x, z) = (at.x + 7.0 + 5.0 * world_chance(k.to_f32(), 1.0), at.z - 5.0 + 10.0 * world_chance(k.to_f32(), 2.0)) ; spot_boulder(mut w, kit.vec3(x, wild_land(x, z) + 0.2, z), kit.vec3(1.2, 0.9, 1.1).times(0.6 + 0.8 * world_chance(k.to_f32(), 3.0)), 0.6) }
+    // the chest
+    let c = world_spot(at.x - 3.0, at.y, at.z - 5.5, 2.7)
+    w.block(OF_WOOD, c, world_v(-0.8, 0.0, -0.5), world_v(0.8, 0.75, 0.5), world_light_of(0x7A4A24), 0.8)
+    for x in [-0.6f32, 0.0, 0.6] { w.block(OF_PAINT, c, world_v(x - 0.07, 0.0, -0.53), world_v(x + 0.07, 0.78, 0.53), world_light_of(0xC89A30), 0.8) }
+    w.block(OF_WOOD, c, world_v(-0.8, 0.72, 0.42), world_v(0.8, 1.5, 0.62), world_light_of(0x8A5A30), 0.9)
+    for k in 0..30u32 { let n = w.at + OF_PAINT ; world_lump(mut w.all[n], c.p((world_chance(k.to_f32(), 1.0) - 0.5) * 1.4, 0.76 + 0.14 * world_chance(k.to_f32(), 2.0), (world_chance(k.to_f32(), 3.0) - 0.5) * 0.8), kit.vec3(0.22, 0.10, 0.22), 6, 0.0, world_light_of(0xB8861E), world_light_of(0xFFD75A)) }
+}
+fn spot_mills(mut w: WorldSet) {
+    for m in MILLS {
+        let y = wild_land(m.0, m.1)
+        let at = kit.vec3(m.0, y, m.1)
+        let cap = world_light_of(m.3)
+        w.bar(OF_BRICK, at.plus(kit.UP.times(-0.6)), at.plus(kit.UP.times(4.2)), 3.9, 3.55, 8, world_light_of(0x9A5540))
+        // the balcony, then the thatched body
+        w.bar(OF_WOOD, at.plus(kit.UP.times(4.1)), at.plus(kit.UP.times(4.35)), 5.0, 5.1, 16, world_light_of(0xA88458))
+        for k in 0..16u32 { let a = k.to_f32() * std.f32.TAU / 16.0 ; let b = a + std.f32.TAU / 16.0
+            let (p, q) = (kit.vec3(a.cos() * 4.9, 4.3, a.sin() * 4.9), kit.vec3(b.cos() * 4.9, 4.3, b.sin() * 4.9))
+            w.bar(OF_WOOD, at.plus(p), at.plus(p).plus(kit.UP.times(0.95)), 0.05, 0.05, 5, world_light_of(0xEDE8DC))
+            w.bar(OF_WOOD, at.plus(p).plus(kit.UP.times(0.9)), at.plus(q).plus(kit.UP.times(0.9)), 0.04, 0.04, 4, world_light_of(0xEDE8DC))
+            if k % 2 == 0 { w.bar(OF_WOOD, at.plus(p.times(0.72)).plus(kit.UP.times(1.0 - 4.3 * 0.72 + 1.6)), at.plus(p), 0.07, 0.07, 5, world_light_of(0x8A6A45)) }
+        }
+        w.bar(OF_WOOD, at.plus(kit.UP.times(4.3)), at.plus(kit.UP.times(11.0)), 3.35, 2.15, 8, world_light_of(0x8E7A54))
+        w.bar(OF_PAINT, at.plus(kit.UP.times(10.95)), at.plus(kit.UP.times(11.3)), 2.35, 2.35, 16, world_light_of(0xEDE8DC))
+        let n = w.at + OF_TILE
+        world_lump(mut w.all[n], at.plus(kit.UP.times(11.5)), kit.vec3(4.5, 4.0, 4.5), 16, 0.02, cap.times(0.8), cap)
+        let f = world_spot(at.x, at.y, at.z, m.2)
+        w.bar(OF_WOOD, f.p(0.0, 12.0, -1.0), f.p(0.0, 12.2, -3.4), 0.28, 0.22, 10, world_light_of(0x5A4028))
+        w.block(OF_PAINT, f, world_v(-0.65, 0.0, -3.72), world_v(0.65, 2.2, -3.0), cap, 0.8)
+        for k in [1u32, 2, 3] { let g = f.side(k) ; w.block(OF_PAINT, g, world_v(-0.45, 1.5, -3.62), world_v(0.45, 2.6, -3.0), world_light_of(0xF2EFE6), 0.9) ; w.block(OF_PAINT, g, world_v(-0.35, 1.6, -3.66), world_v(0.35, 2.5, -3.0), world_light_of(0x2E4656), 0.9) }
+        for h in [6.2f32, 8.4] { let r = glide(3.35, 2.15, (h - 4.3) / 6.7) * 0.93 ; for k in [0u32, 2] { let g = f.side(k) ; w.block(OF_PAINT, g, world_v(-0.32, h, -r - 0.05), world_v(0.32, h + 0.8, -r + 0.5), world_light_of(0xF2EFE6), 0.9) ; w.block(OF_PAINT, g, world_v(-0.24, h + 0.08, -r - 0.09), world_v(0.24, h + 0.72, -r + 0.5), world_light_of(0x2E4656), 0.9) } }
+    }
+}
+/// Four sails round the middle, in the plane of x and y: a beam, laths, and cloth on one side of it.
+fn spot_sails() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let (wood, cloth) = (world_light_of(0x6A4A2C), world_light_of(0xE9DDC2))
+    for k in 0..4u32 {
+        let a = k.to_f32() * std.f32.PI * 0.5
+        let (u, v) = (kit.vec3(a.cos(), a.sin(), 0.0), kit.vec3(-a.sin(), a.cos(), 0.0))
+        world_bar(mut m, kit.Vec3 {}, u.times(8.6), 0.16, 0.08, 6, wood, wood)
+        for n in 0..14u32 { let d = 1.7 + n.to_f32() * 0.52 ; world_bar(mut m, u.times(d).minus(v.times(0.2)), u.times(d).plus(v.times(1.75)), 0.03, 0.03, 4, wood, wood) }
+        world_bar(mut m, u.times(1.7).plus(v.times(1.75)), u.times(8.5).plus(v.times(1.75)), 0.035, 0.035, 4, wood, wood)
+        for back in [0.0f32, 0.02] {
+            let n = kit.vec3(0.0, 0.0, if back == 0.0 { -1.0 } else { 1.0 })
+            let q = [u.times(2.6).plus(v.times(0.12)), u.times(8.3).plus(v.times(0.12)), u.times(8.3).plus(v.times(1.68)), u.times(2.6).plus(v.times(1.68))]
+            let i = [m.painted(q[0].plus(kit.vec3(0.0, 0.0, back - 0.05)), n, cloth), m.painted(q[1].plus(kit.vec3(0.0, 0.0, back - 0.05)), n, cloth), m.painted(q[2].plus(kit.vec3(0.0, 0.0, back - 0.05)), n, cloth), m.painted(q[3].plus(kit.vec3(0.0, 0.0, back - 0.05)), n, cloth)]
+            if back == 0.0 { m.join(i[0], i[2], i[1]) ; m.join(i[0], i[3], i[2]) } else { m.join(i[0], i[1], i[2]) ; m.join(i[0], i[2], i[3]) }
+        }
+    }
+    m
+}
+/// How far before the rock the water is at a height, 0 the river and 1 the edge above.
+fn fall_line(y: f32) -> f32 { 1.5 - 2.9 * y.max(0.0) * y.max(0.0) }
+/// The water itself: a bent sheet with streaks, from the edge down to the river.
+fn spot_water() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let rows: u32 = 14
+    let wide: u32 = 20
+    for j in 0..=rows { for i in 0..=wide {
+        let (u, v) = (i.to_f32() / wide.to_f32(), j.to_f32() / rows.to_f32())
+        let x = (u - 0.5) * (5.6 - 0.9 * v)
+        let n = world_chance(i.to_f32() * 1.7, 3.0)
+        let c = world_light_of(0x8DB9CC).mix(world_light_of(0xF2F8FB), (n * 0.8 + 0.5 * (1.0 - v) * (1.0 - v)).min(1.0))
+        let _ = m.painted(kit.vec3(x, v * 12.6 - 0.6, fall_line(v) + 0.22 * n - 0.6 * (2.0 * u - 1.0) * (2.0 * u - 1.0)), kit.vec3(0.4 * (n - 0.5), 0.3 + 0.5 * v, 1.0).unit(), c)
+    } }
+    for j in 0..rows { for i in 0..wide { let a = j * (wide + 1) + i ; let b = a + wide + 1 ; m.join(a, a + 1, b + 1) ; m.join(a, b + 1, b) } }
+    // over the edge: where it comes from
+    m
+}
+fn spot_fold(mut w: WorldSet) {
+    let at = spot_at(PLACE_FOLD)
+    let f = world_spot(at.x, at.y, at.z, 1.5708)
+    let (wood, straw) = (world_light_of(0x5A3E28), world_light_of(0x8C7A52))
+    // low walls and a great roof of thatch
+    w.block(OF_WOOD, f, world_v(-7.0, -0.4, 1.0), world_v(7.0, 1.5, 8.0), wood, 0.7)
+    let g = world_spot(f.p(0.0, 0.0, 4.5).x, at.y, f.p(0.0, 0.0, 4.5).z, 1.5708)
+    spot_roof(mut w, OF_WOOD, g, 7.0, 3.5, 1.5, 4.4, 0.5, straw, wood)
+    w.bar(OF_WOOD, g.p(-7.6, 5.85, 0.0), g.p(7.6, 5.85, 0.0), 0.22, 0.22, 8, world_light_of(0x6E5E3C))
+    w.block(OF_PAINT, f, world_v(-1.6, 0.0, 0.86), world_v(1.6, 1.45, 1.1), world_light_of(0x1E1712), 1.0)
+    for k in 0..9u32 { let x = -9.0 + k.to_f32() * 2.4 ; if k == 4 { continue } ; for e in [0.0f32, 2.0] { w.bar(OF_WOOD, f.p(x + e, -0.3, -9.0), f.p(x + e, 1.05, -9.0), 0.07, 0.06, 6, world_light_of(0x8A6A45)) } ; for y in [0.45f32, 0.85] { w.bar(OF_WOOD, f.p(x, y, -9.0), f.p(x + 2.0, y, -9.0), 0.045, 0.045, 5, world_light_of(0x9A7A50)) } }
+    // a trough with hay
+    w.block(OF_WOOD, f, world_v(3.0, 0.0, -4.0), world_v(6.0, 0.6, -3.2), world_light_of(0x8A6A45), 0.7)
+    let n = w.at + OF_WOOD
+    world_lump(mut w.all[n], f.p(4.5, 0.65, -3.6), kit.vec3(2.8, 0.7, 0.9), 10, 0.2, world_light_of(0xA8883A), world_light_of(0xDCC068))
+}
+fn spot_camp(mut w: WorldSet) {
+    let at = spot_at(PLACE_CAMP)
+    for (x, z, yaw, color) in [(-5.0f32, -4.5f32, 2.2f32, 0xE07A24u32), (-6.5, 2.0, 1.5, 0x2F8FB8), (-2.0, 6.5, 0.4, 0x8FB83A)] {
+        let f = world_spot(at.x + x, at.y, at.z + z, yaw + 1.5708)
+        let c = world_light_of(color)
+        spot_roof(mut w, OF_PAINT, f, 1.6, 1.25, 0.05, 1.7, 0.05, c, c.times(0.75))
+        w.block(OF_PAINT, f, world_v(1.58, 0.02, -0.35), world_v(1.63, 1.1, 0.35), world_light_of(0x2A2622), 1.0)
+        for (a, b) in [(2.6f32, 0.0f32), (-2.6, 0.0)] { w.bar(OF_WOOD, f.p(a * 0.62, 1.72, b), f.p(a, 0.0, b), 0.012, 0.012, 3, world_light_of(0xF4F0E4)) }
+    }
+    // a caravan with an awning
+    let f = world_spot(at.x + 4.0, at.y, at.z - 6.5, 3.0)
+    w.block(OF_PAINT, f, world_v(-2.2, 0.55, -1.05), world_v(2.2, 2.5, 1.05), world_light_of(0xF4F0E4), 0.9)
+    w.block(OF_PAINT, f, world_v(-2.23, 1.05, -1.08), world_v(2.23, 1.35, 1.08), world_light_of(0xE07A24), 0.95)
+    for x in [-1.3f32, 0.9] { w.block(OF_PAINT, f, world_v(x - 0.45, 1.5, -1.09), world_v(x + 0.45, 2.1, -1.0), world_light_of(0x2E4656), 0.9) }
+    for x in [-0.5f32, 0.5] { for z in [-1.0f32, 1.0] { w.bar(OF_PAINT, f.p(x, 0.32, z * 0.85), f.p(x, 0.32, z * 1.02), 0.32, 0.32, 14, world_light_of(0x222326)) } }
+    // logs round the fire
+    for k in 0..4u32 { let a = k.to_f32() * 1.5708 + 0.6 ; let (c, s) = (a.cos(), a.sin()) ; let m = at.plus(kit.vec3(c * 2.2, 0.22, s * 2.2)) ; let t = kit.vec3(-s, 0.0, c).times(0.9) ; w.bar(OF_WOOD, m.minus(t), m.plus(t), 0.22, 0.20, 9, world_light_of(0x7A5A38)) }
+    for k in 0..9u32 { let a = k.to_f32() * 0.698 ; spot_boulder(mut w, at.plus(kit.vec3(a.cos() * 0.8, 0.08, a.sin() * 0.8)), kit.vec3(0.4, 0.3, 0.4), 0.4) }
+    for k in 0..5u32 { let a = k.to_f32() * 1.257 ; w.bar(OF_WOOD, at.plus(kit.vec3(a.cos() * 0.55, 0.05, a.sin() * 0.55)), at.plus(kit.UP.times(0.62)), 0.07, 0.05, 6, world_light_of(0x3A2A1E)) }
+}
+fn spot_gnomes(mut w: WorldSet) {
+    let at = spot_at(PLACE_GNOMES)
+    let (red, white) = (world_light_of(0xC4201A), world_light_of(0xF6F1E4))
+    for (x, z, big) in [(-3.5f32, -3.0f32, 1.5f32), (2.5, -5.0, 1.1), (5.0, 0.5, 1.35), (-5.5, 3.0, 0.9), (1.0, 5.5, 0.7), (-1.0, -7.5, 0.55), (6.5, -5.5, 0.5)] {
+        let q = at.plus(kit.vec3(x, 0.0, z))
+        w.bar(OF_PAINT, q.plus(kit.UP.times(-0.2)), q.plus(kit.UP.times(1.7 * big)), 0.85 * big, 0.62 * big, 18, white)
+        let n = w.at + OF_PAINT
+        world_lump(mut w.all[n], q.plus(kit.UP.times(1.95 * big)), kit.vec3(3.9, 2.3, 3.9).times(big), 20, 0.015, red.times(0.55), red)
+        for k in 0..13u32 {
+            // dots all over the cap
+            let (a, e) = (k.to_f32() * 2.4, 0.25 + 1.15 * (k.to_f32() / 13.0))
+            let d = kit.vec3(a.cos() * e.cos() * 1.93, e.sin() * 1.14, a.sin() * e.cos() * 1.93).times(big)
+            world_lump(mut w.all[n], q.plus(kit.UP.times(1.95 * big)).plus(d), kit.vec3(0.5, 0.28, 0.5).times(big), 7, 0.0, white, white)
+        }
+        if big > 0.8 {
+            let f = world_spot(q.x, q.y, q.z, std.f32.atan2(x, z))
+            w.block(OF_WOOD, f, world_v(-0.30 * big, 0.0, -0.90 * big), world_v(0.30 * big, 0.95 * big, -0.5 * big), world_light_of(0x6A4526), 0.8)
+            w.bar(OF_PAINT, f.p(0.50 * big, 1.15 * big, -0.45 * big), f.p(0.62 * big, 1.15 * big, -0.62 * big), 0.16 * big, 0.16 * big, 10, world_light_of(0xFFD46A))
+        }
+    }
+}
+fn spot_stones(mut w: WorldSet) {
+    let at = spot_at(PLACE_STONES)
+    // two rows of great stones, with others on top of them
+    for k in 0..5u32 { for s in [-1.0f32, 1.0] { let z = -5.0 + k.to_f32() * 2.5 ; spot_boulder(mut w, at.plus(kit.vec3(s * 1.75, 0.65, z + 0.3 * s)), kit.vec3(1.4, 2.5, 1.7).times(0.9 + 0.25 * world_chance(k.to_f32(), s)), world_chance(k.to_f32(), s + 4.0)) } }
+    for k in 0..4u32 { let z = -3.9 + k.to_f32() * 2.6 ; if k == 2 { spot_boulder(mut w, at.plus(kit.vec3(1.0, 1.5, z)), kit.vec3(3.4, 1.1, 2.1), 0.5) ; continue } ; spot_boulder(mut w, at.plus(kit.vec3(0.0, 2.25, z)), kit.vec3(4.7, 1.35, 2.5), world_chance(k.to_f32(), 6.0)) }
+    for k in 0..14u32 { let a = k.to_f32() * std.f32.TAU / 14.0 ; spot_boulder(mut w, at.plus(kit.vec3(a.cos() * 5.0, 0.15, a.sin() * 8.2)), kit.vec3(0.9, 0.9, 0.9).times(0.7 + 0.6 * world_chance(k.to_f32(), 9.0)), 0.5) }
+}
+fn spot_bones(mut w: WorldSet) {
+    let at = spot_at(PLACE_BONES)
+    let c = world_light_of(0xEFE6CC)
+    let f = world_spot(at.x, at.y, at.z, 0.9)
+    // from the tail to the neck, a long beast half in the sand
+    let spine: Vec<kit.Vec3> = []
+    for k in 0..=24u32 { let u = k.to_f32() / 24.0 ; let z = 9.0 - 17.0 * u ; spine.push(kit.vec3(0.9 * (u * 5.0).sin(), if u < 0.3 { 0.15 + 5.0 * u * u } else if u < 0.68 { 0.6 + 2.3 * ((u - 0.3) / 0.38 * std.f32.PI).sin().max(0.35) } else { 1.4 + 4.6 * (u - 0.68) }, z)) }
+    for k in 0..24u64 { let (a, b) = (spine[k], spine[k + 1]) ; let r = 0.10 + 0.15 * ((k.to_f32() / 24.0) * std.f32.PI).sin()
+        w.bar(OF_STONE, f.p(a.x, a.y, a.z), f.p(b.x, b.y, b.z), r, r, 7, c)
+        let m = a.mix(b, 0.5) ; w.bar(OF_STONE, f.p(m.x, m.y, m.z), f.p(m.x, m.y + r * 2.6, m.z + 0.12), r * 0.55, 0.03, 5, c)
+        if k >= 8 && k <= 16 { for s in [-1.0f32, 1.0] {
+            let wide = 1.35 - 0.10 * (k.to_f32() - 12.0).abs()
+            let was = m
+            for n in 1..5u32 { let u = n.to_f32() / 4.0 ; let q = kit.vec3(m.x + s * wide * (u * std.f32.PI * 0.62).sin() * 1.1, m.y * (1.0 - u) - 0.3 * u, m.z - 0.3 * u) ; w.bar(OF_STONE, f.p(was.x, was.y, was.z), f.p(q.x, q.y, q.z), 0.085, 0.07, 6, c) ; was = q }
+        } }
+    }
+    // legs in the sand
+    for (x, z) in [(1.5f32, 2.6f32), (-1.7, 2.2), (1.4, -2.6), (-1.5, -2.9)] { w.bar(OF_STONE, f.p(x * 0.4, 1.2, z), f.p(x * 1.3, 0.35, z - 0.9), 0.16, 0.13, 7, c) ; w.bar(OF_STONE, f.p(x * 1.3, 0.35, z - 0.9), f.p(x * 1.7, 0.02, z + 0.5), 0.13, 0.10, 7, c) }
+    // the skull with its teeth
+    let h = spine[24]
+    let n = w.at + OF_STONE
+    world_lump(mut w.all[n], f.p(h.x, h.y + 0.15, h.z - 0.5), kit.vec3(1.0, 0.95, 1.3), 12, 0.05, c.times(0.8), c)
+    world_lump(mut w.all[n], f.p(h.x, h.y - 0.02, h.z - 1.4), kit.vec3(0.72, 0.55, 1.5), 12, 0.04, c.times(0.8), c)
+    w.bar(OF_STONE, f.p(h.x, h.y - 0.42, h.z - 0.5), f.p(h.x, h.y - 0.62, h.z - 2.0), 0.20, 0.12, 8, c)
+    let m = w.at + OF_PAINT
+    for s in [-1.0f32, 1.0] {
+        world_lump(mut w.all[m], f.p(h.x + s * 0.40, h.y + 0.25, h.z - 0.75), kit.vec3(0.30, 0.34, 0.34), 8, 0.0, world_light_of(0x2A221A), world_light_of(0x2A221A))
+        for k in 0..6u32 { let z = h.z - 1.0 - k.to_f32() * 0.17 ; w.bar(OF_PAINT, f.p(h.x + s * 0.26, h.y - 0.20, z), f.p(h.x + s * 0.26, h.y - 0.42, z), 0.045, 0.005, 5, world_light_of(0xFFFDF2)) }
+    }
+}
+/// A point of the hull: along it, and from the keel (0) to the rail on one side (-1 or 1).
+fn spot_hull(f: WorldSpot, z: f32, u: f32) -> kit.Vec3 {
+    let k = z / 7.5
+    let wide = 2.3 * (1.0 - k * k * k.abs()).max(0.0).sqrt()
+    let a = u * 1.45
+    let (x, y) = (a.sin() * wide, 2.3 - a.cos() * 2.3 + 0.9 * k * k)
+    f.p(x * 0.93 + y * 0.37, y * 0.93 - x * 0.37 + 0.5, z)
+}
+fn spot_ship(mut w: WorldSet) {
+    let at = spot_at(PLACE_SHIP)
+    let (wood, dark) = (world_light_of(0x7E5E40), world_light_of(0x4A3524))
+    // a hull on its side in the sand: planks from rib to rib
+    let f = world_spot(at.x, at.y - 0.5, at.z, 0.5)
+    for side in [-1.0f32, 1.0] { for row in 0..8u32 { for k in 0..15u32 {
+        // the sea took some of them
+        if world_chance(row.to_f32() + side * 3.0, k.to_f32()) > 0.80 && row > 2 { continue }
+        let (za, zb) = (-7.5 + k.to_f32(), -6.5 + k.to_f32())
+        let (ua, ub) = (side * row.to_f32() / 8.0, side * (row.to_f32() + 0.93) / 8.0)
+        let q = [spot_hull(f, za, ua), spot_hull(f, zb, ua), spot_hull(f, zb, ub), spot_hull(f, za, ub)]
+        let c = wood.times(0.7 + 0.5 * world_chance(row.to_f32() * 3.0 + side, k.to_f32()))
+        w.face(OF_WOOD, q, c, c)
+        w.face(OF_WOOD, [q[1], q[0], q[3], q[2]], c.times(0.6), c.times(0.6))
+    } } }
+    for k in 0..8u32 { let z = -6.6 + k.to_f32() * 1.9 ; for side in [-1.0f32, 1.0] { for n in 0..5u32 { w.bar(OF_WOOD, spot_hull(f, z, side * n.to_f32() / 5.0), spot_hull(f, z, side * (n + 1).to_f32() / 5.0 * (if n == 4 { 1.12f32 } else { 1.0 })), 0.11, 0.10, 6, dark) } } }
+    w.bar(OF_WOOD, f.p(0.4, 0.6, 0.5), f.p(3.8, 6.8, 0.2), 0.20, 0.13, 9, dark)
+    w.bar(OF_WOOD, f.p(3.3, 5.4, -2.2), f.p(2.7, 5.2, 2.6), 0.09, 0.08, 7, dark)
+    // the torn sail
+    let cloth = world_light_of(0xE2D8C2)
+    for k in 0..6u32 { let (za, zb) = (-2.0 + k.to_f32() * 0.75, -1.27 + k.to_f32() * 0.75) ; let low = 2.6 + 1.6 * world_chance(k.to_f32(), 1.0)
+        let q = [f.p(2.6 + 0.3 * (k % 2).to_f32(), low, za), f.p(2.6 + 0.3 * ((k + 1) % 2).to_f32(), low + 0.4, zb), f.p(3.05, 5.3, zb), f.p(3.1, 5.3, za)]
+        w.face(OF_PAINT, q, cloth, cloth) ; w.face(OF_PAINT, [q[1], q[0], q[3], q[2]], cloth.times(0.8), cloth.times(0.8)) }
+    for (x, z) in [(4.0f32, -4.0f32), (5.2, -2.4), (-4.4, 3.4)] { let q = at.plus(kit.vec3(x, 0.4, z)) ; w.bar(OF_WOOD, q.plus(kit.vec3(-0.5, 0.0, 0.0)), q.plus(kit.vec3(0.5, 0.05, 0.1)), 0.42, 0.42, 12, world_light_of(0x8A6440)) ; for e in [-0.32f32, 0.32] { w.bar(OF_PAINT, q.plus(kit.vec3(e - 0.05, 0.0, 0.0)), q.plus(kit.vec3(e + 0.05, 0.0, 0.0)), 0.45, 0.45, 12, dark) } }
+}
+fn spot_deer(mut w: WorldSet) {
+    let at = spot_at(PLACE_DEER)
+    let wood = world_light_of(0x7E5E3C)
+    let q = at.plus(kit.vec3(9.0, 0.0, -7.0))
+    for (x, z) in [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] { w.bar(OF_WOOD, q.plus(kit.vec3(x * 1.5, -0.3, z * 1.5)), q.plus(kit.vec3(x, 4.4, z)), 0.12, 0.09, 7, wood) }
+    let f = world_spot(q.x, q.y + 4.3, q.z, 0.9)
+    w.block(OF_WOOD, f, world_v(-1.3, 0.0, -1.3), world_v(1.3, 0.15, 1.3), wood, 0.8)
+    w.under(OF_WOOD, f, world_v(-1.3, 0.0, -1.3), world_v(1.3, 0.15, 1.3), wood.times(0.5))
+    for k in 0..4u32 { w.block(OF_WOOD, f.side(k), world_v(-1.3, 0.15, -1.3), world_v(1.3, 1.1, -1.2), wood.times(1.15), 0.8) }
+    for (x, z) in [(-1.2f32, -1.2f32), (1.2, -1.2), (1.2, 1.2), (-1.2, 1.2)] { w.bar(OF_WOOD, f.p(x, 0.1, z), f.p(x, 2.3, z), 0.06, 0.06, 5, wood) }
+    spot_roof(mut w, OF_WOOD, f, 1.3, 1.3, 2.3, 0.8, 0.35, world_light_of(0x4E5A34), wood)
+    for s in [-0.35f32, 0.35] { w.bar(OF_WOOD, f.p(s, -4.3, -2.9), f.p(s, 0.6, -1.35), 0.05, 0.05, 5, wood) }
+    for k in 0..10u32 { let u = (k.to_f32() + 0.5) / 10.0 ; let (y, z) = (glide(-4.3, 0.6, u), glide(-2.9, -1.35, u)) ; w.bar(OF_WOOD, f.p(-0.35, y, z), f.p(0.35, y, z), 0.04, 0.04, 5, wood) }
+    // hay for the winter
+    let c = at.plus(kit.vec3(-4.0, 0.0, -3.0))
+    for s in [-1.0f32, 1.0] { for k in 0..7u32 { let z = -1.2 + k.to_f32() * 0.4 ; w.bar(OF_WOOD, c.plus(kit.vec3(0.0, 0.5, z)), c.plus(kit.vec3(s * 0.7, 1.4, z)), 0.03, 0.03, 4, wood) } }
+    for z in [-1.3f32, 1.3] { for s in [-1.0f32, 1.0] { w.bar(OF_WOOD, c.plus(kit.vec3(s * 0.7, -0.1, z)), c.plus(kit.vec3(s * 0.7, 2.0, z)), 0.06, 0.06, 5, wood) } }
+    let n = w.at + OF_WOOD
+    world_lump(mut w.all[n], c.plus(kit.UP.times(1.15)), kit.vec3(1.2, 0.9, 2.5), 10, 0.18, world_light_of(0x9A8238), world_light_of(0xDCC068))
+    spot_roof(mut w, OF_WOOD, world_spot(c.x, c.y, c.z, 1.5708), 1.4, 0.8, 2.0, 0.6, 0.3, world_light_of(0x6A5232), wood)
+}
+fn spot_falls(mut w: WorldSet) {
+    let (fx, fz) = FALLS
+    // a wall of rock on both sides and behind, and steps in the water
+    for k in 0..46u32 {
+        let (a, b, c) = (world_chance(k.to_f32(), 1.0), world_chance(k.to_f32(), 2.0), world_chance(k.to_f32(), 3.0))
+        let side: f32 = if k % 2 == 0 { -1.0 } else { 1.0 }
+        let level = (k / 2 % 5).to_f32()
+        spot_boulder(mut w, kit.vec3(fx + side * (3.8 + a * 6.5 - level * 0.25), level * 2.6 - 0.5, fz - 1.5 - level * 0.7 - b * 2.5 + a * 4.0), kit.vec3(5.2, 4.4, 4.6).times(0.75 + 0.5 * c), b)
+    }
+    for level in 0..5u32 { for x in [-2.4f32, 0.0, 2.4] { let y = level.to_f32() * 2.5 - 1.0 ; spot_boulder(mut w, kit.vec3(fx + x, y, fz - 3.2 - level.to_f32() * 0.35), kit.vec3(4.0, 3.8, 3.4), 0.25) } }
+    for k in 0..9u32 { let a = k.to_f32() * 0.7 ; spot_boulder(mut w, kit.vec3(fx + (a.sin() * 5.0), -0.8, fz + 4.0 + 3.0 * world_chance(k.to_f32(), 4.0)), kit.vec3(1.6, 1.3, 1.5).times(0.7 + 0.7 * world_chance(k.to_f32(), 5.0)), 0.2) }
+    // where one looks at it from
+    let at = spot_at(PLACE_FALLS)
+    let f = world_spot(at.x - 2.0, at.y, at.z, 1.5708)
+    w.block(OF_WOOD, f, world_v(-1.1, 0.42, -0.25), world_v(1.1, 0.50, 0.25), world_light_of(0x9A7448), 0.8)
+    w.block(OF_WOOD, f, world_v(-1.1, 0.75, 0.25), world_v(1.1, 1.05, 0.32), world_light_of(0x9A7448), 0.8)
+    for x in [-0.9f32, 0.9] { w.block(OF_PAINT, f, world_v(x - 0.06, 0.0, -0.2), world_v(x + 0.06, 0.95, 0.28), world_light_of(0x2C3236), 0.8) }
+}
+/// Rails, beams and piers where a road goes over the river.
+fn spot_bridges(mut w: WorldSet) {
+    for which in 0..2u32 {
+        let many = if which == 0 { WILD_RING.len() } else { WILD_LONG.len() }
+        for k in 0..many - 1 {
+            let (a, b) = if which == 0 { (WILD_RING[k], WILD_RING[k + 1]) } else { (WILD_LONG[k], WILD_LONG[k + 1]) }
+            if !bridge_here(a, b) { continue }
+            let (p, q) = (kit.vec3(a.0, a.2, a.1), kit.vec3(b.0, b.2, b.1))
+            let way = q.minus(p)
+            let long = way.length()
+            let f = world_spot(p.x, p.y, p.z, std.f32.atan2(way.x, way.z))
+            if which == 0 {
+                let stone = world_light_of(0xA89A84)
+                for s in [-1.0f32, 1.0] {
+                    let (l, r) = (if s < 0.0 { -4.45f32 } else { 4.0 }, if s < 0.0 { -4.0f32 } else { 4.45 })
+                    w.block(OF_BRICK, f, world_v(l, -1.1, -0.05), world_v(r, 0.85, long + 0.05), world_light_of(0x8E5440), 0.7)
+                    w.block(OF_STONE, f, world_v(l - 0.08, 0.85, -0.05), world_v(r + 0.08, 1.0, long + 0.05), stone, 0.9)
+                }
+                w.block(OF_STONE, f, world_v(-4.05, -0.75, -0.05), world_v(4.05, -0.04, long + 0.05), stone.times(0.8), 0.7)
+                w.block(OF_STONE, f, world_v(-3.9, -4.0, -0.55), world_v(3.9, -0.7, 0.55), stone, 0.6)
+            } else {
+                let wood = world_light_of(0x8E6C46)
+                for n in 0..8u32 { let z = (n.to_f32() + 0.5) * long / 8.0 ; w.block(OF_WOOD, f, world_v(-3.0, -0.16, z - long / 17.0), world_v(3.0, 0.02, z + long / 17.0), wood.times(0.8 + 0.4 * world_chance(n.to_f32() + a.0, a.1)), 0.8) }
+                for s in [-1.0f32, 1.0] {
+                    for y in [0.55f32, 1.05] { w.bar(OF_WOOD, f.p(s * 2.95, y, 0.0), f.p(s * 2.95, y, long), 0.07, 0.07, 6, wood) }
+                    for z in [0.0f32, long * 0.5] { w.bar(OF_WOOD, f.p(s * 2.95, -3.4, z), f.p(s * 2.95, 1.2, z), 0.13, 0.11, 8, wood.times(0.8)) }
+                }
+            }
+        }
+    }
+}
+fn bridge_here(a: (f32, f32, f32), b: (f32, f32, f32)) -> bool { let (x, z) = ((a.0 + b.0) * 0.5, (a.1 + b.1) * 0.5) ; wild_river(x, z, 15.0) < 14.0 }
+
+/// The shapes of all places, one after another.
+fn spot_meshes() -> Vec<kit.Mesh> {
+    let w = WorldSet { all: [], at: 0, wild: true }
+    for _ in 0..SPOTS * SPOT_KINDS { w.all.push(kit.Mesh.new()) }
+    for n in 0..SPOTS {
+        w.at = n * SPOT_KINDS
+        match n { 0 => spot_light(mut w), 1 => spot_pit(mut w), 2 => spot_castle(mut w), 3 => spot_mills(mut w), 4 => spot_fold(mut w), 5 => spot_camp(mut w), 6 => spot_gnomes(mut w), 7 => spot_stones(mut w), 8 => spot_bones(mut w), 9 => spot_ship(mut w), 10 => spot_deer(mut w), 11 => spot_falls(mut w), _ => spot_bridges(mut w) }
+    }
+    let all = w.all
+    all.push(spot_sails())
+    all.push(spot_water())
+    all
+}
+fn spot_wall(n: u64, x: f32, z: f32, hx: f32, hz: f32, yaw: f32) -> Wall { let p = spot_at(n) ; Wall { at: p.plus(kit.vec3(x, 1.5, z)), half: kit.vec3(hx, 2.5, hz), yaw } }
+/// What of all this is solid.
+fn wild_walls() -> Vec<Wall> {
+    let out: Vec<Wall> = []
+    out.push(spot_wall(PLACE_LIGHT, 0.0, 0.0, 3.2, 3.2, 0.0))
+    out.push(spot_wall(PLACE_LIGHT, 2.0, 7.0, 2.5, 3.5, 0.0))
+    for k in 0..7u32 { let a = 1.9 + 0.2 + k.to_f32() * 0.39 ; out.push(spot_wall(PLACE_PIT, a.sin() * 14.5, -a.cos() * 14.5, 3.0, 2.4, -a)) }
+    out.push(spot_wall(PLACE_PIT, -3.0, -4.5, 4.4, 0.9, 0.0))
+    out.push(spot_wall(PLACE_PIT, 1.6, -5.1, 1.7, 1.7, 0.0))
+    out.push(spot_wall(PLACE_PIT, -4.0, 9.0, 1.8, 1.3, 0.6))
+    // the castle: three walls, one with its gate, and the towers
+    out.push(spot_wall(PLACE_CASTLE, 0.0, -9.0, 9.0, 0.6, 0.0))
+    out.push(spot_wall(PLACE_CASTLE, -9.0, 0.0, 0.6, 9.0, 0.0))
+    out.push(spot_wall(PLACE_CASTLE, 9.0, 0.0, 0.6, 9.0, 0.0))
+    for s in [-1.0f32, 1.0] { out.push(spot_wall(PLACE_CASTLE, s * 6.0, 9.0, 3.0, 0.6, 0.0)) ; for z in [-9.0f32, 9.0] { out.push(spot_wall(PLACE_CASTLE, s * 9.0, z, 1.9, 1.9, 0.0)) } }
+    for m in MILLS { out.push(Wall { at: kit.vec3(m.0, wild_land(m.0, m.1) + 1.5, m.1), half: kit.vec3(3.3, 2.5, 3.3), yaw: 0.0 }) }
+    out.push(spot_wall(PLACE_FOLD, 4.5, 0.0, 3.5, 7.0, 0.0))
+    out.push(spot_wall(PLACE_CAMP, 4.0, -6.5, 2.2, 1.1, 3.0))
+    for (x, z) in [(-5.0f32, -4.5f32), (-6.5, 2.0), (-2.0, 6.5)] { out.push(spot_wall(PLACE_CAMP, x, z, 1.2, 1.2, 0.0)) }
+    for (x, z, big) in [(-3.5f32, -3.0f32, 1.5f32), (2.5, -5.0, 1.1), (5.0, 0.5, 1.35), (-5.5, 3.0, 0.9), (1.0, 5.5, 0.7)] { out.push(spot_wall(PLACE_GNOMES, x, z, 0.8 * big, 0.8 * big, 0.0)) }
+    out.push(spot_wall(PLACE_STONES, 0.0, 0.0, 2.4, 6.2, 0.0))
+    out.push(spot_wall(PLACE_BONES, 0.0, 0.0, 1.2, 7.0, 0.9))
+    out.push(spot_wall(PLACE_SHIP, 0.0, 0.0, 2.2, 6.8, 0.5))
+    out.push(spot_wall(PLACE_DEER, 9.0, -7.0, 1.5, 1.5, 0.0))
+    out.push(spot_wall(PLACE_DEER, -4.0, -3.0, 0.8, 1.3, 0.0))
+    out.push(Wall { at: kit.vec3(FALLS.0, 3.0, FALLS.1 - 3.0), half: kit.vec3(11.0, 6.0, 3.5), yaw: 0.0 })
+    // the rails of the bridges
+    for which in 0..2u32 {
+        let many = if which == 0 { WILD_RING.len() } else { WILD_LONG.len() }
+        for k in 0..many - 1 {
+            let (a, b) = if which == 0 { (WILD_RING[k], WILD_RING[k + 1]) } else { (WILD_LONG[k], WILD_LONG[k + 1]) }
+            if !bridge_here(a, b) { continue }
+            let mid = kit.vec3((a.0 + b.0) * 0.5, a.2 + 0.4, (a.1 + b.1) * 0.5)
+            let way = kit.vec3(b.0 - a.0, 0.0, b.1 - a.1)
+            let long = way.length()
+            let off = kit.vec3(-way.z, 0.0, way.x).times((if which == 0 { 4.22f32 } else { 3.0 }) / long)
+            for s in [-1.0f32, 1.0] { out.push(Wall { at: mid.plus(off.times(s)), half: kit.vec3(0.2, 0.8, long * 0.5), yaw: kit.yaw_of(way) }) }
+        }
+    }
+    out
+}
+
+// ---- drawing -----------------------------------------------------------------------------------------------------------------
+
+/// The places and what moves there: sails, the light of the tower, falling water, a fire, gulls.
+pub fn spots_draw(mut p: kit.Picture, first: u32, dark: f32) {
+    let c = p.camera
+    if c.at.x > 100.0 { return }
+    let own = first + WORLD_WILD + WILD_SPOTS
+    let t = p.time
+    for n in 0..SPOTS {
+        let at = if n == 12 { kit.vec3(-600.0, 0.0, 0.0) } else { spot_at(n) }
+        let wide: f32 = match n { 12 => 120.0, 3 => 60.0, 11 => 45.0, _ => 18.0 }
+        let most: f32 = match n { 0 => 520.0, 2 => 520.0, 3 => 520.0, _ => 260.0 }
+        if !world_seen(c, at, wide, most) { continue }
+        for kind in 0..SPOT_KINDS {
+            let (stuff, rough): (kit.Stuff, f32) = match kind { OF_STONE => (kit.Stuff.Stone, 0.9f32), OF_BRICK => (kit.Stuff.Brick, 0.8), OF_PAINT => (kit.Stuff.Plain, 0.55), OF_WOOD => (kit.Stuff.Wood, 0.8), _ => (kit.Stuff.Tile, 0.75) }
+            p.add(kit.Thing { shape: .Own(own + (n * SPOT_KINDS + kind).to_u32()), at: kit.Vec3 {}, stuff, rough })
+        }
+    }
+    for k in 0..3u64 {
+        let m = MILLS[k]
+        let at = kit.vec3(m.0, 0.9 + 12.15, m.1).plus(kit.way_of(m.2, 0.0).times(3.35))
+        if !world_seen(c, at, 9.0, 520.0) { continue }
+        p.add(kit.Thing { shape: .Own(first + WORLD_WILD + WILD_SAILS), at, turn: kit.turn_about(kit.AHEAD, t * (0.55 + 0.09 * k.to_f32()) + k.to_f32()).then(kit.turn_about(kit.UP, m.2)), stuff: .Plain, rough: 0.8 })
+    }
+    // the light goes round
+    let l = spot_at(PLACE_LIGHT).plus(kit.UP.times(18.9))
+    if world_seen(c, l, 6.0, 620.0) {
+        let a = t * 0.9
+        let shines = (kit.vec3(a.cos(), 0.0, a.sin()).dot(c.at.minus(l).level().unit_or(kit.AHEAD))).max(0.0)
+        p.add(kit.Thing { shape: .Ball, at: l, size: kit.vec3(1.1, 1.3, 1.1), color: kit.rgb(0xFFF0C0), glow: 1.2 + 9.0 * shines * shines * shines * shines, casts: false, lights: false })
+    }
+    // the water comes down in long drops, one behind the other
+    let falls = kit.vec3(FALLS.0, 0.0, FALLS.1)
+    if world_seen(c, falls, 14.0, 330.0) {
+        p.add(kit.Thing { shape: .Own(first + WORLD_WILD + WILD_SAILS + 1), at: falls, stuff: .Plain, rough: 0.2, casts: false })
+        for k in 0..110u32 {
+            let (a, b) = (world_chance(k.to_f32(), 1.0), world_chance(k.to_f32(), 2.0))
+            let u = (t * (0.62 + 0.20 * b) + k.to_f32() * 0.618).fract()
+            let y = 11.9 - 12.6 * (0.35 * u + 0.65 * u * u)
+            let q = fall_line(y / 12.0)
+            p.add(kit.Thing { shape: .Ball, at: falls.plus(kit.vec3((a - 0.5) * 4.9, y, q + 0.10 + 0.15 * b)), size: kit.vec3(0.10 + 0.16 * b, 1.5 + 2.6 * u, 0.12), color: kit.rgb(0xF6FBFD).mix(kit.rgb(0xC2DEEA), a), rough: 0.35, casts: false, shaded: false })
+        }
+        for k in 0..18u32 {
+            let u = (t * 0.7 + k.to_f32() * 0.37).fract()
+            let a = k.to_f32() * 2.4
+            let big = 0.6 + 1.7 * u
+            p.add(kit.Thing { shape: .Ball, at: falls.plus(kit.vec3(a.cos() * (1.2 + 1.8 * u), WORLD_WATER + 0.1 + 0.7 * u, 1.9 + a.sin() * 1.4)), size: kit.vec3(big, big * 0.45 * (1.0 - u * 0.6), big), color: kit.rgb(0xF4FAFC), rough: 0.9, casts: false, shaded: false })
+        }
+    }
+    // the camp fire
+    let fire = spot_at(PLACE_CAMP)
+    if world_seen(c, fire, 3.0, 160.0) {
+        for k in 0..12u32 {
+            let u = (t * (1.1 + 0.3 * world_chance(k.to_f32(), 1.0)) + k.to_f32() * 0.618).fract()
+            let a = k.to_f32() * 2.4
+            let r = 0.24 * (1.0 - u)
+            p.add(kit.Thing { shape: .Ball, at: fire.plus(kit.vec3(a.cos() * r, 0.25 + 1.1 * u, a.sin() * r)), size: kit.vec3(0.30, 0.46, 0.30).times(1.0 - u * 0.75), color: kit.rgb(0xFFC24A).mix(kit.rgb(0xF0501A), u), glow: 2.2, casts: false, lights: k == 0 })
+        }
+    }
+    // gulls over the beach
+    if c.at.x < -520.0 { for k in 0..7u32 {
+        let (a, b) = (world_chance(k.to_f32(), 1.0), world_chance(k.to_f32(), 2.0))
+        let turn = t * (0.16 + 0.08 * a) * (if k % 2 == 0 { 1.0f32 } else { -1.0 }) + k.to_f32() * 1.7
+        let mid = kit.vec3(-738.0 + 26.0 * a, 9.0 + 7.0 * b, -70.0 + 34.0 * k.to_f32())
+        let at = mid.plus(kit.vec3(turn.cos() * (12.0 + 9.0 * b), 1.2 * (t * 0.5 + a * 6.0).sin(), turn.sin() * (12.0 + 9.0 * b)))
+        if !world_seen(c, at, 1.0, 190.0) { continue }
+        let ahead = kit.vec3(-turn.sin(), 0.0, turn.cos()).times(if k % 2 == 0 { 1.0 } else { -1.0 })
+        let o = kit.turn_about(kit.AHEAD, if k % 2 == 0 { -0.35 } else { 0.35 }).then(kit.turn_about(kit.UP, kit.yaw_of(ahead)))
+        // some strokes, and then it sails
+        let beats = world_soft(0.0, 0.4, (t * 0.35 + a * 6.0).sin())
+        let flap = 0.12 + 0.55 * beats * (t * 7.5 + k.to_f32()).sin()
+        let size = kit.vec3(1.7, 1.7, 1.7)
+        p.add(kit.Thing { shape: .Model(F_GULL_BODY), at, turn: o, size })
+        for s in [1.0f32, -1.0] { p.add(kit.Thing { shape: .Model(F_GULL_WING), at: at.plus(o.apply(kit.vec3(s * 0.06, 0.05, 0.0))), turn: (if s > 0.0 { kit.Turn {} } else { kit.turn_about(kit.UP, std.f32.PI) }).then(kit.turn_about(kit.AHEAD, -flap * s)).then(o), size }) }
+    } }
+    let _ = dark
+}
+
+// ---- what one finds ----------------------------------------------------------------------------------------------------------
+
+/// The names as they go behind "zoek", and what one hears there.
+const FOUND_NAMES: [str; 12] = ["de vuurtoren", "de steengroeve", "het kasteel", "de molens", "de schaapskooi", "het kampvuur", "het kabouterdorp", "het hunebed", "de botten", "het wrak", "de herten", "de waterval"]
+const FOUND_WORDS: [str; 12] = [
+    "De vuurtoren! Zijn licht wijst schepen 's nachts de weg.",
+    "De steengroeve! Hier halen ze stenen uit de berg.",
+    "Een kasteel! Ridders woonden hier 700 jaar geleden.",
+    "Molens! De wind draait de wieken en maalt het graan.",
+    "De schaapskooi! Hier slapen de schapen van de heide.",
+    "Een kampvuur! Er liggen nog marshmallows.",
+    "Een kabouterdorp! Ssst, ze doen een dutje.",
+    "Een hunebed! Dat is 5000 jaar oud, ouder dan de piramides.",
+    "Botten van een dino! Hij was zo lang als een bus.",
+    "Een oud schip! De storm gooide het op het strand.",
+    "Sst, herten! Ze horen je van heel ver.",
+    "De waterval! Hier begint de rivier."]
+pub struct Finds { pub seen: [bool; 12], pub at: u32, pub which: u64 }
+pub fn finds_new() -> Finds { Finds { seen: [false; 12], at: 0, which: 99 } }
+pub fn Finds.many(f: Finds) -> u32 { let n: u32 = 0 ; for s in f.seen { if s { n += 1 } } ; n }
+/// Says how many euros a new find brings. `clock` runs on in the game.
+pub fn Finds.step(mut f: Finds, at: kit.Vec3, clock: u32) -> u32 {
+    if at.x > -190.0 { return 0 }
+    for n in 0..12u64 {
+        if f.seen[n] { continue }
+        let p = WILD_PLACES[n]
+        let reach = p.2 + 9.0
+        if (at.x - p.0) * (at.x - p.0) + (at.z - p.1) * (at.z - p.1) > reach * reach { continue }
+        f.seen[n] = true
+        f.at = clock
+        f.which = n
+        return 5
+    }
+    0
+}
+pub fn Finds.says(f: Finds, clock: u32) -> str { if f.which < 12 && clock - f.at < 420 { FOUND_WORDS[f.which] } else { "" } }
+/// The nearest place that nobody has seen yet.
+pub fn Finds.goal(f: Finds, at: kit.Vec3) -> Option<(kit.Vec3, str)> {
+    let best: f32 = 1.0e9
+    let out: Option<(kit.Vec3, str)> = .None
+    for n in 0..12u64 {
+        if f.seen[n] { continue }
+        let p = kit.vec3(WILD_PLACES[n].0, 0.0, WILD_PLACES[n].1)
+        let d = p.minus(at).level().length()
+        if d < best { best = d ; out = .Some((p, "zoek ${FOUND_NAMES[n]}")) }
+    }
+    out
+}
+/// Coins beside the roads out there, and a few for who looks further.
+const WILD_COINS: [(f32, f32, u32); 21] = [(-455.0, -262.0, 10), (-352.0, -100.0, 5), (-374.0, 146.0, 5), (-478.0, -103.0, 5), (-726.0, -72.0, 5), (-338.0, 212.0, 5), (-521.0, -38.0, 2), (-584.0, 115.0, 2), (-604.0, 130.0, 2), (-262.0, -160.0, 5), (-705.0, 112.0, 5), (-436.0, 156.0, 2), (-636.0, -106.0, 2),
+    (-300.0, -270.0, 10), (-250.0, 250.0, 10), (-430.0, -170.0, 5), (-560.0, 262.0, 5), (-715.0, 200.0, 5), (-470.0, 60.0, 2), (-340.0, 20.0, 2), (-560.0, 30.0, 2)]
+fn wild_coins() -> Vec<Coin> {
+    let out: Vec<Coin> = []
+    for k in 0..WILD_RING.len() { if k % 9 == 4 { let p = WILD_RING[k] ; out.push(Coin { at: kit.vec3(p.0, p.2 + 1.0, p.1), euros: if k % 27 == 4 { 2 } else { 1 } }) } }
+    for k in 0..WILD_LONG.len() { if k % 11 == 5 { let p = WILD_LONG[k] ; out.push(Coin { at: kit.vec3(p.0, p.2 + 1.0, p.1), euros: 2 }) } }
+    for k in 0..WILD_WOODS.len() { if k % 11 == 5 { let p = WILD_WOODS[k] ; out.push(Coin { at: kit.vec3(p.0, p.2 + 1.0, p.1), euros: 2 }) } }
+    for (x, z, euros) in WILD_COINS { out.push(Coin { at: kit.vec3(x, height(x, z).max(WORLD_WATER) + 1.0, z), euros }) }
+    out
+}

@@ -42,7 +42,9 @@ test "the road goes on from the yard to the main road" {
 }
 test "the road starts as high as the yard" { assert height(0.0, -9.2).abs() <= 0.01 }
 test "one can drive out of the gate" { assert world_narrowest([(0.0, 6.0), (0.0, -30.0)]) >= 3.5 }
-test "about sixty coins" { let n = coins().len() ; assert n >= 55 && n <= 65 }
+/// The coins of the land one begins in, without those of the wild land.
+fn home_coins() -> Vec<Coin> { let out: Vec<Coin> = [] ; for c in coins() { if c.at.x > -170.0 { out.push(c) } } ; out }
+test "about sixty coins" { let n = home_coins().len() ; assert n >= 55 && n <= 65 }
 test "coins are of 1, 2, 5 or 10 euros" {
     let odd: u32 = 0
     for c in coins() { if c.euros != 1 && c.euros != 2 && c.euros != 5 && c.euros != 10 { odd += 1 } }
@@ -56,12 +58,12 @@ test "a wide vehicle gets to each coin" {
 }
 test "coins hang a little above the ground" {
     let worst = 0.0f32
-    for c in coins() { worst = worst.max((c.at.y - height(c.at.x, c.at.z) - 1.0).abs()) }
+    for c in home_coins() { worst = worst.max((c.at.y - height(c.at.x, c.at.z) - 1.0).abs()) }
     assert worst <= 0.001
 }
 test "coins lie within the land" {
     let far = 0.0f32
-    for c in coins() { far = far.max(c.at.x.abs().max(c.at.z.abs())) }
+    for c in home_coins() { far = far.max(c.at.x.abs().max(c.at.z.abs())) }
     assert far <= 165.0
 }
 test "all that a combine wants to reach can be reached from the yard" {
@@ -69,7 +71,7 @@ test "all that a combine wants to reach can be reached from the yard" {
     let all = walls()
     let n: u64 = 229
     let free: Vec<bool> = []
-    for j in 0..n { for i in 0..n { let _ = i ; free.push(true) } }
+    for j in 0..n { for i in 0..n { free.push(i > 2 && j > 0) } }
     for w in all {
         let (rx, rz) = (w.half.x + 1.9, w.half.z + 1.9)
         for j in 0..n { let z = j.to_f32() * 1.5 - 171.0 ; if (z - w.at.z).abs() > rz { continue }
@@ -86,7 +88,7 @@ test "all that a combine wants to reach can be reached from the yard" {
         for to in [at - 1, at + 1, at - n, at + n] { if to < n * n && free[to] { free[to] = false ; seen[to] = true ; queue.push(to) } }
     }
     let missed: u32 = 0
-    for c in coins() {
+    for c in home_coins() {
         let (i, j) = (((c.at.x + 171.0) / 1.5).round().to_u64(), ((c.at.z + 171.0) / 1.5).round().to_u64())
         let hit = false
         for a in 0..3u64 { for b in 0..3u64 { if seen[(j + a - 1) * n + i + b - 1] { hit = true } } }
@@ -149,14 +151,14 @@ test "mud lies lower than its rim" {
     for m in WORLD_MUD { least = least.min(world_base(m.0, m.1) - height(m.0, m.1)) }
     assert least >= 0.35
 }
-test "the edge of the land is closed" { let all = walls() ; assert world_nearest(all, 171.5, 40.0) <= 0.01 && world_nearest(all, -60.0, -171.5) <= 0.01 && world_nearest(all, -171.5, 0.0) <= 0.01 && world_nearest(all, 0.0, 171.5) <= 0.01 }
+test "the edge of the land is closed" { let all = walls() ; assert world_nearest(all, 171.5, 40.0) <= 0.01 && world_nearest(all, -60.0, -171.5) <= 0.01 && world_nearest(all, 0.0, 171.5) <= 0.01 }
 test "few shapes and few triangles" {
     let sum: u64 = 0
     let used: u64 = 0
     let all = world_meshes()
     for k in 0..all.len() { sum += all[k].triangles() ; if all[k].triangles() > 0 { used += 1 } }
-    assert used <= 180
-    assert sum <= 330000
+    assert used <= 640
+    assert sum <= 900000
 }
 test "nobody of the village starts in a wall" {
     let all = walls()
@@ -176,4 +178,42 @@ test "who is in a wall can go out and not deeper" {
 test "sand that was delivered isn't sold twice" {
     let there = delivered(Heap { at: kit.vec3(104.0, 0.0, 5.0), what: .Sand, much: 1.0, yaw: 0.0 })
     assert there == true
+}
+
+test "the wild land has coins of its own" { let n = coins().len() - home_coins().len() ; assert n >= 50 && n <= 110 }
+/// The narrowest place along a road of the wild land, without the trees, which can be knocked over.
+fn wild_narrowest(path: [(f32, f32, f32)]) -> f32 {
+    let all = walls()
+    let best = 999.0f32
+    for p in path { best = best.min(world_nearest(all, p.0, p.1)) }
+    best
+}
+test "the ring road is wide enough all the way" { assert wild_narrowest(WILD_RING) >= 3.0 }
+test "the gate to the wild land is open" { assert wild_narrowest(WILD_GATE) >= 3.0 }
+test "the long track is wide enough all the way" { assert wild_narrowest(WILD_LONG) >= 2.6 }
+test "the track through the woods is wide enough" { assert wild_narrowest(WILD_WOODS) >= 2.6 }
+test "the track over the moor is wide enough" { assert wild_narrowest(WILD_MOOR) >= 2.6 }
+test "the ring road is no steeper than 14 degrees" {
+    let most = 0.0f32
+    for k in 0..WILD_RING.len() - 1 { let (a, b) = (WILD_RING[k], WILD_RING[k + 1]) ; let d = kit.vec3(b.0 - a.0, 0.0, b.1 - a.1).length() ; if d > 0.1 { most = most.max((b.2 - a.2).abs() / d) } }
+    assert most <= 0.25
+}
+test "each road of the wild land bears a wheel" {
+    // on the bridges too: what one drives on is as high as the plan says
+    let worst = 0.0f32
+    for p in WILD_RING { worst = worst.max((height(p.0, p.1) - p.2).abs()) }
+    assert worst <= 0.35
+}
+test "each place can be found" {
+    let f = finds_new()
+    let euros: u32 = 0
+    for k in 0..12u64 { let p = WILD_PLACES[k] ; euros += f.step(kit.vec3(p.0 + p.2 + 5.0, 0.0, p.1), 10) }
+    assert euros == 60 && f.many() == 12
+}
+test "a place is found once" {
+    let f = finds_new()
+    let p = WILD_PLACES[0]
+    let _ = f.step(kit.vec3(p.0, 0.0, p.1), 1)
+    let again = f.step(kit.vec3(p.0, 0.0, p.1), 2)
+    assert again == 0
 }

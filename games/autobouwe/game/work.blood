@@ -10,15 +10,16 @@ fn cargo_name(c: Cargo) -> str { match c { .Sand => "zand", .Stones => "stenen",
 fn cargo_color(c: Cargo) -> kit.Color { match c { .Sand => kit.rgb(0xD9BE84), .Stones => kit.rgb(0x9A968C), .Pumpkins => kit.rgb(0xE8761E), .Ducks => kit.rgb(0xFFD52E), .Grain => kit.rgb(0xE2B64A), _ => kit.rgb(0xD9BC6E) } }
 
 /// Where there is always more of it: x, z, what, how wide it lies.
-const STORES: [(f32, f32, u32, f32); 9] = [(4.0, -43.5, 1, 3.2), (17.0, -43.5, 2, 3.0), (-33.0, -54.0, 3, 2.6), (133.0, 5.0, 4, 2.4), (126.5, 77.5, 1, 3.2), (112.0, 90.5, 2, 3.2), (-46.0, 94.0, 6, 0.0), (9.0, 42.0, 6, 0.0), (16.0, 76.0, 6, 0.0)]
+const STORES: [(f32, f32, u32, f32); 11] = [(4.0, -43.5, 1, 3.2), (17.0, -43.5, 2, 3.0), (-33.0, -54.0, 3, 2.6), (133.0, 5.0, 4, 2.4), (126.5, 77.5, 1, 3.2), (112.0, 90.5, 2, 3.2), (-634.0, -112.0, 2, 3.2), (-706.0, 22.0, 1, 3.2), (-46.0, 94.0, 6, 0.0), (9.0, 42.0, 6, 0.0), (16.0, 76.0, 6, 0.0)]
 /// Where it is wanted: x, z, what, euros, and what the place is called.
-const WANTED: [(f32, f32, u32, u32); 9] = [(104.0, 5.0, 1, 6), (24.0, -23.0, 2, 4), (62.0, -43.0, 3, 6), (-105.0, -44.0, 4, 6), (-77.0, 11.0, 5, 5), (-75.0, -10.0, 6, 5), (118.0, 66.0, 2, 6), (-21.0, -20.0, 1, 3), (-77.0, -14.0, 3, 5)]
-fn wanted_name(n: u64) -> str { match n { 0 => "de zandbak", 1 => "de weg", 2 => "de markt", 3 => "de beek", 4 => "de silo", 5 => "de boer", 6 => "de bouw", 7 => "de weide", _ => "de boerderij" } }
+const WANTED: [(f32, f32, u32, u32); 13] = [(104.0, 5.0, 1, 6), (24.0, -23.0, 2, 4), (62.0, -43.0, 3, 6), (-105.0, -44.0, 4, 6), (-77.0, 11.0, 5, 5), (-75.0, -10.0, 6, 5), (118.0, 66.0, 2, 6), (-21.0, -20.0, 1, 3), (-77.0, -14.0, 3, 5), (-700.0, 78.0, 2, 12), (-524.0, -24.0, 1, 9), (-458.0, 150.0, 6, 10), (-346.0, -92.0, 3, 10)]
+fn wanted_name(n: u64) -> str { match n { 0 => "de zandbak", 1 => "de weg", 2 => "de markt", 3 => "de beek", 4 => "de silo", 5 => "de boer", 6 => "de bouw", 7 => "de weide", 9 => "de dijk", 10 => "de camping", 11 => "de schaapskooi", 12 => "de kabouters", _ => "de boerderij" } }
 const NEAR_WANTED: f32 = 7.5
 /// Things that burn, until somebody comes with water.
-const FIRES: [(f32, f32, f32, str); 9] = [(-40.0, -47.0, 0.0, "het kampvuur"), (58.0, -92.0, 0.0, "de tuin"), (-26.0, 28.0, 0.0, "het veld"), (92.0, 24.0, 0.0, "de tuin"),
-    (94.2, -52.0, 9.0, "de kerk"), (52.7, -5.0, 4.1, "het huis"), (95.0, 33.0, 7.5, "het dak"), (61.0, -51.7, 4.9, "de winkel"), (-86.4, -3.0, 7.1, "de schuur")]
-const FIRES_ALL: u64 = 9
+const FIRES: [(f32, f32, f32, str); 12] = [(-40.0, -47.0, 0.0, "het kampvuur"), (58.0, -92.0, 0.0, "de tuin"), (-26.0, 28.0, 0.0, "het veld"), (92.0, 24.0, 0.0, "de tuin"),
+    (94.2, -52.0, 9.0, "de kerk"), (52.7, -5.0, 4.1, "het huis"), (95.0, 33.0, 7.5, "het dak"), (61.0, -51.7, 4.9, "de winkel"), (-86.4, -3.0, 7.1, "de schuur"),
+    (-300.0, -62.0, 0.0, "het bos"), (-548.5, 153.5, 5.0, "de molen"), (-443.0, -248.0, 7.0, "het kasteel")]
+const FIRES_ALL: u64 = 12
 fn fire_at(n: u64) -> kit.Vec3 { kit.vec3(FIRES[n].0, height(FIRES[n].0, FIRES[n].1) + FIRES[n].2, FIRES[n].1) }
 
 @derive(Copy)
@@ -44,7 +45,7 @@ pub struct Work {
     holes: Vec<Hole>
     /// Each two metres of land, whether the work there is done.
     done: Vec<bool>, fresh: u32
-    pub fires: [f32; 9], wetted: [u32; 9]
+    pub fires: [f32; 12], wetted: [u32; 12]
     clock: u32
     line: str, line_at: u32, good: bool
     /// How high it leaps, and how fast.
@@ -66,7 +67,7 @@ pub struct Work {
     heap_n: u64, heap_was: f32, lies: f32, aid: Option<Aid>, apex: kit.Vec3, tray_at: kit.Vec3, side: f32
     /// How far the springs give when a load falls in.
     pub dip: f32
-    falls: Vec<Fall>, given: [u32; 9], silo: f32, auger: kit.Vec3, auger_was: kit.Vec3
+    falls: Vec<Fall>, given: [u32; 13], silo: f32, auger: kit.Vec3, auger_was: kit.Vec3
     eye: (kit.Vec3, kit.Vec3), eye_was: (kit.Vec3, kit.Vec3), eye_new: bool
     /// Something was brought or found: then there may be a question about it.
     pub riddle: Option<Cargo>
@@ -75,11 +76,11 @@ pub fn work_new(r: Ride) -> Work {
     let load = cargo_of(r.has(.Load))
     let heaps: Vec<Heap> = []
     for s in STORES { if s.3 > 0.0 && s.3 < 4.0 { heaps.push(Heap { at: kit.vec3(s.0, height(s.0, s.1), s.1), what: cargo_of(s.2), much: 1.6, yaw: s.0 }) } }
-    Work { cargo: load, much: if load == .Nothing { 0.0 } else { 1.0 }, does: .Idle, since: 0, from: kit.Vec3 {}, on: false, heaps, snows: false, strips: [], next_strip: 0, last_strip: kit.Vec3 {}, holes: [], done: [false for _ in 0..28900], fresh: 0, fires: [1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0], wetted: [0; 9], clock: 0, line: "", line_at: 0, good: true, hop: 0.0, hop_was: 0.0, up: 0.0, earned: 0, oops: 0, alarm: (kit.Vec3 {}, 0), chime: 0, at_silo: false, round: 0.0, round_was: 0.0,
+    Work { cargo: load, much: if load == .Nothing { 0.0 } else { 1.0 }, does: .Idle, since: 0, from: kit.Vec3 {}, on: false, heaps, snows: false, strips: [], next_strip: 0, last_strip: kit.Vec3 {}, holes: [], done: [false for _ in 0..28900], fresh: 0, fires: [1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0], wetted: [0; 12], clock: 0, line: "", line_at: 0, good: true, hop: 0.0, hop_was: 0.0, up: 0.0, earned: 0, oops: 0, alarm: (kit.Vec3 {}, 0), chime: 0, at_silo: false, round: 0.0, round_was: 0.0,
         t: 0.0, pace: 1.0, bites: 0, pose: Pose {}, pose_from: Pose {}, stand_from: (kit.Vec3 {}, 0.0), stand: (kit.Vec3 {}, 0.0), now: (kit.Vec3 {}, 0.0), heap_n: 9999, heap_was: 0.0, lies: 0.0, aid: .None, apex: kit.Vec3 {}, tray_at: kit.Vec3 {}, side: 1.0, dip: 0.0,
-        falls: [], given: [3, 3, 9, 4, 3, 2, 3, 3, 8], silo: 0.30, auger: on_ground(AUGER_HOME), auger_was: on_ground(AUGER_HOME), eye: (kit.Vec3 {}, kit.Vec3 {}), eye_was: (kit.Vec3 {}, kit.Vec3 {}), eye_new: true, riddle: .None }
+        falls: [], given: [3, 3, 9, 4, 3, 2, 3, 3, 8, 2, 2, 4, 5], silo: 0.30, auger: on_ground(AUGER_HOME), auger_was: on_ground(AUGER_HOME), eye: (kit.Vec3 {}, kit.Vec3 {}), eye_was: (kit.Vec3 {}, kit.Vec3 {}), eye_new: true, riddle: .None }
 }
-const OWN_HEAPS: u64 = 6
+const OWN_HEAPS: u64 = 8
 fn Work.tells(mut k: Work, line: str, good: bool) { k.line = line.clone() ; k.line_at = k.clock ; k.good = good ; if !good { k.oops += 1 } }
 
 /// Whether it can carry something, and what: 1 loose things, 2 bales, 0 nothing.
@@ -196,6 +197,7 @@ fn Work.heaps_up(mut k: Work, at: kit.Vec3, what: Cargo, much: f32) {
 fn Work.strips_at(mut k: Work, s: Strip) { if k.strips.len() < 420 { k.strips.push(s) } else { k.strips[k.next_strip % 420] = s } ; k.next_strip += 1 }
 /// Counts the land that was worked for the first time, on a line across.
 fn Work.covers(mut k: Work, at: kit.Vec3) -> bool {
+    if at.x < -170.0 { return false }
     let (i, j) = (((at.x + 170.0) * 0.5).floor().clamp(0.0, 169.0).to_u64(), ((at.z + 170.0) * 0.5).floor().clamp(0.0, 169.0).to_u64())
     if k.done[j * 170 + i] { return false }
     k.done[j * 170 + i] = true

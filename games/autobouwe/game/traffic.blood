@@ -70,12 +70,18 @@ pub fn traffic_new() -> Traffic {
     country.push((44.0, -26.0))
     let back: Vec<(f32, f32)> = []
     for k in 0..country.len() { back.push(country[country.len() - 1 - k]) }
-    let rounds: Vec<Round> = [round_of(country, 1.75), round_of(back, 1.75), round_of([(44.0f32, -74.0f32), (124.0, -74.0), (124.0, 14.0), (44.0, 14.0)], 2.0), round_of([(84.0f32, -118.0f32), (84.0, 58.0), (164.0, 58.0), (164.0, -118.0)], 2.0), round_of([(44.0f32, -30.0f32), (44.0, 58.0), (124.0, 58.0), (124.0, -30.0)], 2.0)]
+    // the ring road through the wild land, both ways
+    let ring: Vec<(f32, f32)> = []
+    for k in 0..WILD_RING.len() - 1 { if k % 2 == 0 { ring.push((WILD_RING[k].0, WILD_RING[k].1)) } }
+    let gnir: Vec<(f32, f32)> = []
+    for k in 0..ring.len() { gnir.push(ring[ring.len() - 1 - k]) }
+    let rounds: Vec<Round> = [round_of(country, 1.75), round_of(back, 1.75), round_of([(44.0f32, -74.0f32), (124.0, -74.0), (124.0, 14.0), (44.0, 14.0)], 2.0), round_of([(84.0f32, -118.0f32), (84.0, 58.0), (164.0, 58.0), (164.0, -118.0)], 2.0), round_of([(44.0f32, -30.0f32), (44.0, 58.0), (124.0, 58.0), (124.0, -30.0)], 2.0), round_of(ring, 1.75), round_of(gnir, 1.75)]
     let cars: Vec<Auto> = []
     for (kind, route, share, color) in [(Wheels.Tractor, 0u64, 0.965f32, 0x2C7A32u32), (.Small, 0, 0.35, 0xB8442E), (.Bus, 1, 0.10, 0xFFFFFF), (.Small, 1, 0.55, 0x3A6EA5), (.Small, 1, 0.86, 0xD9D6CC),
         (.Ice, 2, 0.02, 0xFFFFFF), (.Small, 2, 0.40, 0xE0B53A), (.Small, 2, 0.72, 0x55606A), (.Small, 3, 0.12, 0x2F7D6B), (.Bus, 3, 0.5, 0xFFFFFF), (.Small, 3, 0.8, 0xA83246), (.Small, 4, 0.2, 0xE8E4DA), (.Small, 4, 0.65, 0x4A5C9C),
         // the animals have cars of their own
-        (.Mini, 0, 0.985, 0xE83A2E), (.Mini, 1, 0.02, 0xF2B81E), (.Mini, 1, 0.30, 0x2F9ADF), (.Mini, 0, 0.62, 0xE86AA8), (.Mini, 2, 0.22, 0x3FB54A), (.Mini, 3, 0.33, 0xF07A1C), (.Mini, 4, 0.42, 0x8A5AD0), (.Mini, 2, 0.88, 0x20B8A8)] {
+        (.Mini, 0, 0.985, 0xE83A2E), (.Mini, 1, 0.02, 0xF2B81E), (.Mini, 1, 0.30, 0x2F9ADF), (.Mini, 0, 0.62, 0xE86AA8), (.Mini, 2, 0.22, 0x3FB54A), (.Mini, 3, 0.33, 0xF07A1C), (.Mini, 4, 0.42, 0x8A5AD0), (.Mini, 2, 0.88, 0x20B8A8),
+        (.Small, 5, 0.10, 0x3A6EA5), (.Bus, 5, 0.36, 0xFFFFFF), (.Mini, 5, 0.55, 0xF2B81E), (.Small, 5, 0.80, 0xA83246), (.Ice, 6, 0.48, 0xFFFFFF), (.Small, 6, 0.15, 0xE8E4DA), (.Mini, 6, 0.70, 0x3FB54A), (.Tractor, 6, 0.90, 0x2C7A32)] {
         let far = rounds[route].long * share
         let at = rounds[route].at(far)
         at.y = height(at.x, at.z)

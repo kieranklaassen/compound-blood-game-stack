@@ -303,8 +303,7 @@ fn Play.hovers(mut g: Play, mut w: Wonder, gas: f32, wheel: f32, press: bool, jo
     w.pitch = drive_ease(w.pitch, -0.017 * w.speed - 0.05 * gas, 0.06)
     w.roll = drive_ease(w.roll, -wheel * (0.10 + 0.012 * w.speed.abs()), 0.07)
     w.at = w.at.plus(kit.way_of(w.yaw, 0.0).times(w.speed * dt))
-    w.at.x = w.at.x.clamp(-DRIVE_LAND, DRIVE_LAND)
-    w.at.z = w.at.z.clamp(-DRIVE_LAND, DRIVE_LAND)
+    w.at = land_holds(w.at)
     for (x, z, wide) in [(104.0f32, -40.5f32, 7.5f32), (113.0, 70.0, 6.0)] {
         let off = kit.vec3(w.at.x - x, 0.0, w.at.z - z)
         if off.length() < wide { w.at = w.at.plus(off.unit_or(kit.RIGHT).times(wide - off.length())) ; w.speed *= 0.9 }

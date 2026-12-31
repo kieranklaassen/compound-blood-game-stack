@@ -154,8 +154,9 @@ fn world_field(x: f32, z: f32) -> Option<(u64, f32, f32)> {
     }
     .None
 }
-/// The land without the pools of mud.
-fn world_base(x: f32, z: f32) -> f32 {
+/// The land without the pools of mud. From x = -180 on the wild land begins.
+fn world_base(x: f32, z: f32) -> f32 { if x < WILD_X1 { wild_base(x, z) } else { world_old(x, z) } }
+fn world_old(x: f32, z: f32) -> f32 {
     let off = world_outside(x, z, WORLD_TOWN)
     if off <= 0.0 {
         let b = world_block(x, z)
@@ -195,8 +196,13 @@ fn world_base(x: f32, z: f32) -> f32 {
     }
     // the jumping ground is level; its ramps are in `height`
     if x < 6.0 && z > 105.0 { h *= world_soft(0.0, 26.0, world_outside(x, z, RACE_BOX)) }
-    let rim = x.abs().max(z.abs()) - WORLD_EDGE
+    // the bank round it, open to the west
+    let rim = x.max(z.abs()) - WORLD_EDGE
     if rim > 0.0 { h += 3.2 * world_soft(0.0, 10.0, rim) }
+    if x < -156.0 && x > -300.0 && z > 0.0 && z < 40.0 {
+        let road = wild_road(x, z, 14.0)
+        if road.0 < 14.0 { h = glide(road.1, h, 1.0 - (1.0 - world_soft(4.6, 13.0, road.0)) * world_soft(-157.0, -164.0, x)) }
+    }
     h
 }
 /// How far from the middle of the nearest pool, as a share of its size: below 1 one is in it.
@@ -220,6 +226,8 @@ pub fn height(x: f32, z: f32) -> f32 {
 }
 /// What it is made of. Farm tracks are dust, as the building site is.
 pub fn ground(x: f32, z: f32) -> Ground {
+    if x < WILD_X1 { return wild_ground(x, z) }
+    if x < -159.0 && wild_road(x, z, 5.0).0 < WILD_LANE { return .Road }
     if world_outside(x, z, (-11.0, -9.0, 11.0, 13.0)) <= 0.0 { return .Yard }
     if world_outside(x, z, WORLD_TOWN) <= 0.0 {
         let b = world_block(x, z)
@@ -271,7 +279,10 @@ pub fn walls() -> Vec<Wall> {
     // the low hedge round the yard, open towards the road, and the edge of the land
     for (x, z, hx, hz) in [(-12.0f32, 2.0f32, 0.5f32, 11.5f32), (0.0, 14.0, 12.5, 0.5), (12.0, 2.0, 0.5, 11.5), (-8.25, -9.9, 4.0, 0.5), (8.25, -9.9, 4.0, 0.5)] { world_wall(mut out, x, z, hx, hz, 1.0) }
     let e = WORLD_EDGE + 1.0
-    for (x, z, hx, hz) in [(-e, 0.0f32, 1.0f32, e), (e, 0.0, 1.0, e), (0.0, -e, e, 1.0), (0.0, e, e, 1.0)] { world_wall(mut out, x, z, hx, hz, 8.0) }
+    for (x, z, hx, hz) in [(e, 0.0f32, 1.0f32, e), (4.0, -e, e - 4.0, 1.0), (4.0, e, e - 4.0, 1.0)] { world_wall(mut out, x, z, hx, hz, 8.0) }
+    for w in wild_walls() { out.push(w) }
+    // and room for the trees of the wild land, those that are near
+    for _ in 0..WOOD_NEAR { out.push(Wall { at: kit.vec3(9000.0, 0.0, 9000.0), half: kit.vec3(0.3, 2.0, 0.3), yaw: 0.0 }) }
     out
 }
 fn world_wall(mut out: Vec<Wall>, x: f32, z: f32, hx: f32, hz: f32, high: f32) { out.push(Wall { at: kit.vec3(x, height(x, z) + high * 0.5, z), half: kit.vec3(hx, high * 0.5 + 0.5, hz), yaw: 0.0 }) }
@@ -290,6 +301,7 @@ fn world_lamps() -> Vec<(f32, f32)> {
 pub fn coins() -> Vec<Coin> {
     let out: Vec<Coin> = []
     for (x, z, euros) in WORLD_COINS { out.push(Coin { at: kit.vec3(x, height(x, z) + 1.0, z), euros }) }
+    for c in wild_coins() { out.push(c) }
     out
 }
 
@@ -327,10 +339,12 @@ const WORLD_SNOW: u32 = 188
 const WORLD_SNOW_TREE: u32 = 204
 const WORLD_SNOW_FAR: u32 = 222
 const WORLD_BELL: u32 = 223
+/// Then the jumping ground, and from here on the wild land.
+const WORLD_WILD: u32 = 225
 
-struct WorldSet { all: Vec<kit.Mesh>, at: u64 }
+struct WorldSet { all: Vec<kit.Mesh>, at: u64, wild: bool }
 fn world_piece(x: f32, z: f32) -> u64 { ((z + 180.0) / 90.0).floor().clamp(0.0, 3.0).to_u64() * 4 + ((x + 180.0) / 90.0).floor().clamp(0.0, 3.0).to_u64() }
-fn WorldSet.here(mut w: WorldSet, x: f32, z: f32) { w.at = world_piece(x, z) * WORLD_KINDS }
+fn WorldSet.here(mut w: WorldSet, x: f32, z: f32) { w.at = if w.wild { wild_piece(x, z) * WILD_KINDS } else { world_piece(x, z) * WORLD_KINDS } }
 /// Four corners against the clock, a normal and a colour (as light) for each.
 fn WorldSet.patch(mut w: WorldSet, kind: u64, at: [kit.Vec3; 4], up: [kit.Vec3; 4], c: [kit.Vec3; 4]) {
     let n = w.at + kind
@@ -425,6 +439,7 @@ fn world_sunk(x: f32, z: f32) -> f32 {
     let off = world_outside(x, z, WORLD_TOWN)
     if off <= 0.0 { return 0.25 }
     let s = 0.0f32
+    if x < -150.0 { let gate = wild_road(x, z, 8.0).0 ; if gate < 8.0 { s = 0.14 * (1.0 - world_soft(WORLD_TAR, WORLD_TAR + 2.6, gate)) } }
     let tar = world_far(x, z, WORLD_MAIN, 8.0)
     if tar < 8.0 { s = 0.11 * (1.0 - world_soft(WORLD_TAR, WORLD_TAR + 2.6, tar)) }
     if z > -30.0 && z < -7.0 { s = s.max(0.09 * (1.0 - world_soft(WORLD_TAR, WORLD_TAR + 2.6, x.abs()))) }
@@ -1336,6 +1351,10 @@ fn world_far_land() -> kit.Mesh {
     } }
     for r in 0..5u32 { for k in 0..96u32 {
         let (a, b, c, d) = (r * 96 + k, r * 96 + (k + 1) % 96, (r + 1) * 96 + (k + 1) % 96, (r + 1) * 96 + k)
+        // the wild land lies in the west
+        let inside = 0u32
+        for q in [a, b, c, d] { let v = m.corners[q.to_u64()] ; if v[0] < -172.0 && v[2].abs() < 330.0 { inside += 1 } }
+        if inside > 0 { continue }
         m.join(a, b, c) ; m.join(a, c, d)
     } }
     // rows of trees on them
@@ -1344,6 +1363,7 @@ fn world_far_land() -> kit.Mesh {
         let (c, s) = (a.cos(), a.sin())
         let deep = world_chance(k.to_f32(), 7.0)
         let d = 178.0 / c.abs().max(s.abs()) + 12.0 + deep * 34.0
+        if c * d < -170.0 { continue }
         let big = 7.0 + 6.0 * world_chance(k.to_f32(), 3.0)
         world_lump(mut m, kit.vec3(c * d, 2.6 + big * 0.36, s * d), kit.vec3(big * 1.15, big, big * 1.15), 10, 0.17, world_light_of(0x24371F), world_light_of(0x5C7A3C).mix(world_light_of(0x6F8A50), deep))
     }
@@ -1484,7 +1504,7 @@ fn world_snowed(m: kit.Mesh, mut out: kit.Mesh, steep: f32, lift: f32) {
     }
 }
 pub fn world_meshes() -> Vec<kit.Mesh> {
-    let w = WorldSet { all: [], at: 0 }
+    let w = WorldSet { all: [], at: 0, wild: false }
     for _ in 0..WORLD_PIECES { w.all.push(kit.Mesh.new()) }
     world_land(mut w)
     world_roads(mut w)
@@ -1534,6 +1554,7 @@ pub fn world_meshes() -> Vec<kit.Mesh> {
     all.push(coat)
     all.push(world_bell())
     all.push(race_ground())
+    all.append_move(wild_meshes())
     all
 }
 
@@ -1562,6 +1583,43 @@ fn world_seen(c: kit.Camera, at: kit.Vec3, wide: f32, most: f32) -> bool {
     let far = most + wide
     d.x * d.x + d.z * d.z < far * far && d.dot(c.ahead) > -wide - 12.0
 }
+/// One tree: near by with all its leaves, farther off as a shape or two. `n`: its number in the Wreck, which knows whether it fell.
+fn tree_draw(mut p: kit.Picture, first: u32, n: u64, t: (f32, f32, u32, f32), w: Wreck, snow: f32, most: f32) {
+    let c = p.camera
+    let white = snow > 0.02
+    let at = kit.vec3(t.0, 0.0, t.1)
+    let size = t.3 * (if t.2 == 3 { 0.52f32 } else { 1.0 })
+    if !world_seen(c, at, 9.0 * size, most) { return }
+    at.y = height(t.0, t.1)
+    let (dx, dz) = (at.x - c.at.x, at.z - c.at.z)
+    let kind = match t.2 { 0 => 0u32, 3 => 0, 1 => 1, _ => 2 }
+    let shape = first + WORLD_TREE + kind * 6
+    let turn = kit.turn_about(kit.UP, n.to_f32() * 2.4)
+    // one that was hit leans about its foot, or lies there
+    if w.fallen[n] > 0 {
+        let f = w.felled[w.fallen[n].to_u64() - 1]
+        let lean = glide(f.was, f.lean, p.between)
+        turn = turn.then(kit.turn_from_to(kit.UP, kit.UP.times(lean.cos()).plus(kit.way_of(f.way, 0.0).times(lean.sin()))))
+        at.y += 0.12 * lean
+    } else if w.shaken.1 > 0 && w.shaken.0 == n.to_u32() { turn = turn.then(kit.turn_about(kit.RIGHT, springs(w.since_shaken()) * 0.05)) }
+    let size = kit.vec3(size, size * (0.92 + 0.16 * world_chance(t.0, t.1)), size)
+    let tone = kit.rgb(0xFFFFFF).mix(kit.rgb(0xD8D0A0), world_chance(t.1, t.0))
+    let far = (dx * dx + dz * dz).sqrt()
+    if white && snow > 0.3 {
+        let cap = kit.Thing { shape: .Own(0), at: at.plus(kit.UP.times((snow - 1.0) * 0.5)), turn, size, stuff: .Snow, rough: 0.85, casts: false, opens: far < 26.0 }
+        let on = first + WORLD_SNOW_TREE + kind * 6
+        p.add(kit.Thing { shape: .Own(on + (if far < 34.0 { 2u32 } else if far < 85.0 && kind != 2 { 4 } else { 5 })), ..cap })
+    }
+    let leaves = kit.Thing { shape: .Own(shape + 1), at, turn, size, opens: far < 26.0, color: tone, stuff: .Leaves, thin: true, casts: false, rough: 0.75 }
+    if far < 34.0 {
+        p.add(kit.Thing { shape: .Own(shape), at, turn, size, opens: far < 26.0, stuff: .Wood, rough: 0.9 })
+        p.add(kit.Thing { shape: .Own(shape + 2), at, turn, size, opens: far < 26.0, color: if kind == 2 { kit.rgb(0x35502F) } else if kind == 1 { kit.rgb(0x5B7A38) } else { kit.rgb(0x466A2E) }, stuff: .Leaves, rough: 0.9 })
+        p.add(leaves)
+    } else if far < 85.0 && kind != 2 {
+        p.add(kit.Thing { shape: .Own(shape + 4), at, turn, size, opens: far < 26.0, color: tone, stuff: .Leaves, rough: 0.85 })
+        p.add(kit.Thing { shape: .Own(shape + 3), ..leaves })
+    } else { p.add(kit.Thing { shape: .Own(shape + 5), at, turn, size, opens: far < 26.0, color: tone, stuff: .Leaves, rough: 0.85, casts: far < 110.0 }) }
+}
 /// The whole world as it is seen from `p.camera`, which has to be set before. `first`: the number of `world_meshes()[0]` among the game's
 /// own shapes. What is far away or behind the camera is left out.
 pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32, w: Wreck, snow: f32, slabs: [Slab]) {
@@ -1585,41 +1643,7 @@ pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32, w: Wreck, snow: f3
     }
     p.add(kit.Thing { shape: .Own(first + WORLD_FAR_LAND), at: kit.Vec3 {}, stuff: .Leaves, rough: 0.9, casts: false, shaded: false })
     if white { p.add(kit.Thing { shape: .Own(first + WORLD_SNOW_FAR), shaded: false, ..coat }) }
-    for n in 0..WORLD_TREES.len() {
-        let t = WORLD_TREES[n]
-        let at = kit.vec3(t.0, 0.0, t.1)
-        let size = t.3 * (if t.2 == 3 { 0.52f32 } else { 1.0 })
-        if !world_seen(c, at, 9.0 * size, 260.0) { continue }
-        at.y = height(t.0, t.1)
-        let (dx, dz) = (at.x - c.at.x, at.z - c.at.z)
-        let kind = match t.2 { 0 => 0u32, 3 => 0, 1 => 1, _ => 2 }
-        let shape = first + WORLD_TREE + kind * 6
-        let turn = kit.turn_about(kit.UP, n.to_f32() * 2.4)
-        // one that was hit leans about its foot, or lies there
-        if w.fallen[n] > 0 {
-            let f = w.felled[w.fallen[n].to_u64() - 1]
-            let lean = glide(f.was, f.lean, p.between)
-            turn = turn.then(kit.turn_from_to(kit.UP, kit.UP.times(lean.cos()).plus(kit.way_of(f.way, 0.0).times(lean.sin()))))
-            at.y += 0.12 * lean
-        } else if w.shaken.1 > 0 && w.shaken.0 == n.to_u32() { turn = turn.then(kit.turn_about(kit.RIGHT, springs(w.since_shaken()) * 0.05)) }
-        let size = kit.vec3(size, size * (0.92 + 0.16 * world_chance(t.0, t.1)), size)
-        let tone = kit.rgb(0xFFFFFF).mix(kit.rgb(0xD8D0A0), world_chance(t.1, t.0))
-        let far = (dx * dx + dz * dz).sqrt()
-        if white && snow > 0.3 {
-            let cap = kit.Thing { shape: .Own(0), at: at.plus(kit.UP.times((snow - 1.0) * 0.5)), turn, size, stuff: .Snow, rough: 0.85, casts: false, opens: far < 26.0 }
-            let on = first + WORLD_SNOW_TREE + kind * 6
-            p.add(kit.Thing { shape: .Own(on + (if far < 34.0 { 2u32 } else if far < 85.0 && kind != 2 { 4 } else { 5 })), ..cap })
-        }
-        let leaves = kit.Thing { shape: .Own(shape + 1), at, turn, size, opens: far < 26.0, color: tone, stuff: .Leaves, thin: true, casts: false, rough: 0.75 }
-        if far < 34.0 {
-            p.add(kit.Thing { shape: .Own(shape), at, turn, size, opens: far < 26.0, stuff: .Wood, rough: 0.9 })
-            p.add(kit.Thing { shape: .Own(shape + 2), at, turn, size, opens: far < 26.0, color: if kind == 2 { kit.rgb(0x35502F) } else if kind == 1 { kit.rgb(0x5B7A38) } else { kit.rgb(0x466A2E) }, stuff: .Leaves, rough: 0.9 })
-            p.add(leaves)
-        } else if far < 85.0 && kind != 2 {
-            p.add(kit.Thing { shape: .Own(shape + 4), at, turn, size, opens: far < 26.0, color: tone, stuff: .Leaves, rough: 0.85 })
-            p.add(kit.Thing { shape: .Own(shape + 3), ..leaves })
-        } else { p.add(kit.Thing { shape: .Own(shape + 5), at, turn, size, opens: far < 26.0, color: tone, stuff: .Leaves, rough: 0.85, casts: far < 110.0 }) }
-    }
+    for n in 0..WORLD_TREES.len() { tree_draw(mut p, first, n, WORLD_TREES[n], w, snow, 260.0) }
     // trees on the bank behind the edge
     for k in 0..148u32 {
         let t = (k / 4).to_f32() * 9.4 - 172.0 + 5.0 * world_chance(k.to_f32(), 2.0)
@@ -1627,6 +1651,7 @@ pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32, w: Wreck, snow: f3
         let (x, z): (f32, f32) = match k % 4 { 0 => (-d, t), 1 => (d, t), 2 => (t, -d), _ => (t, d) }
         let at = kit.vec3(x, 1.8, z)
         if !world_seen(c, at, 9.0, 300.0) { continue }
+        if x < -168.0 { continue }
         let big = 0.9 + 0.5 * world_chance(k.to_f32(), 4.0)
         let kind = (world_chance(k.to_f32(), 6.0) * 3.0).to_u32()
         let shape = first + WORLD_TREE + std.num.min(kind, 2) * 6
@@ -1657,10 +1682,10 @@ pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32, w: Wreck, snow: f3
         // not through a road that somebody laid
         if close.len() > 0 { let covered = false ; for q in close { if (q.x - x).abs() < 2.9 && (q.z - z).abs() < 2.9 { covered = true } } ; if covered { continue } }
         at.y = world_base(x, z)
-        p.add(kit.Thing { shape: .Own(first + WORLD_TUFTS), at, turn: kit.turn_about(kit.UP, (chance * 4.0).floor() * std.f32.PI * 0.5).then(kit.turn_from_to(kit.UP, world_up(x, z))), size: kit.vec3(1.0, grown.max(0.02), 1.0), stuff: .Leaves, thin: true, casts: false, sway: 0.10, rough: 0.8 })
+        p.add(kit.Thing { shape: .Own(if x < WILD_X1 && wild_kind(x, z, at.y) is .Heath { first + WORLD_WILD + WILD_HEATHER } else { first + WORLD_TUFTS }), at, turn: kit.turn_about(kit.UP, (chance * 4.0).floor() * std.f32.PI * 0.5).then(kit.turn_from_to(kit.UP, world_up(x, z))), size: kit.vec3(1.0, grown.max(0.02), 1.0), stuff: .Leaves, thin: true, casts: false, sway: 0.10, rough: 0.8 })
     } }
     }
-    if c.at.x < 0.0 || (c.at.z > 60.0 && c.at.x > 30.0) || c.at.y > 14.0 { p.sea = .Some(kit.Sea { level: WORLD_WATER, color: kit.rgb(0x35503C), waves: 0.10, clear: 0.8, foam: 0.0 }) }
+    if c.at.x < 0.0 || (c.at.z > 60.0 && c.at.x > 30.0) || c.at.y > 14.0 { let sea = world_soft(-520.0, -660.0, c.at.x) ; p.sea = .Some(kit.Sea { level: WORLD_WATER, color: kit.rgb(0x35503C).mix(kit.rgb(0x1C6276), sea), waves: 0.10 + 0.22 * sea, clear: 0.8 + 0.8 * sea, foam: 0.7 * sea }) }
     let signs: [(f32, f32, f32, f32, f32, f32, str); 9] = [(-18.0, 3.1, 17.6, 0.0, 4.4, 0.55, "WERKPLAATS"), (-27.0, 3.1, 84.4, 2.0, 3.2, 0.55, "WEIDE"), (55.0, 3.16, -51.76, 0.0, 3.6, 0.5, "KAPPER"), (61.0, 3.16, -51.76, 0.0, 3.6, 0.5, "BOEKEN"), (67.0, 3.16, -51.76, 0.0, 3.6, 0.5, "GROENTE"), (73.0, 3.16, -51.76, 0.0, 3.6, 0.5, "BAKKER"), (102.0, 3.40, -8.96, 0.0, 4.4, 0.6, "SCHOOL"), (144.0, 5.45, -6.9, 0.0, 7.0, 0.8, "BRANDWEER"), (18.86, 4.77, 1.0, 1.0, 3.0, 0.42, "ARON")]
     for (x, y, z, west, wide, high, text) in signs {
         let at = kit.vec3(x, y, z)

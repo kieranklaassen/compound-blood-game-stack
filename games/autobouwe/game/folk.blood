@@ -3,7 +3,7 @@
 namespace game
 
 @derive(Copy, Eq)
-pub enum Who { Farmer, Granny, Worker, Jogger, Girl, Sitter, Cow, Sheep, Hen, Mother, Duckling, Dog, Monk }
+pub enum Who { Farmer, Granny, Worker, Jogger, Girl, Sitter, Cow, Sheep, Hen, Mother, Duckling, Dog, Monk, Deer, Fox, Hare, Seal }
 @derive(Copy, Eq)
 pub enum Does { Walks, Stands, Leaps, Runs, Scolds, Laughs, Waves, Shakes }
 
@@ -28,10 +28,10 @@ pub struct Folk {
     /// Its umbrella is open.
     shelter: f32
 }
-fn Who.is_beast(w: Who) -> bool { match w { .Cow => true, .Sheep => true, .Hen => true, .Mother => true, .Duckling => true, .Dog => true, _ => false } }
+fn Who.is_beast(w: Who) -> bool { match w { .Cow => true, .Sheep => true, .Hen => true, .Mother => true, .Duckling => true, .Dog => true, .Deer => true, .Fox => true, .Hare => true, .Seal => true, _ => false } }
 /// How wide it is round, how high, and how fast it walks and runs.
 fn who_is(w: Who) -> (f32, f32, f32, f32) {
-    match w { .Cow => (0.85, 1.7, 0.45, 4.2), .Sheep => (0.50, 0.9, 0.4, 4.6), .Hen => (0.16, 0.55, 0.5, 4.4), .Mother => (0.18, 0.45, 0.55, 2.6), .Duckling => (0.10, 0.25, 0.8, 3.4), .Dog => (0.35, 0.8, 1.6, 8.0), .Jogger => (0.30, 1.75, 2.6, 5.0), .Granny => (0.32, 1.7, 0.7, 3.6), .Girl => (0.26, 1.25, 1.2, 4.4), .Sitter => (0.3, 1.3, 0.0, 0.0), _ => (0.32, 1.75, 1.1, 4.2) }
+    match w { .Deer => (0.55, 1.5, 0.6, 8.5), .Fox => (0.28, 0.55, 0.9, 6.5), .Hare => (0.16, 0.35, 0.9, 7.5), .Seal => (0.5, 0.6, 0.25, 1.6), .Cow => (0.85, 1.7, 0.45, 4.2), .Sheep => (0.50, 0.9, 0.4, 4.6), .Hen => (0.16, 0.55, 0.5, 4.4), .Mother => (0.18, 0.45, 0.55, 2.6), .Duckling => (0.10, 0.25, 0.8, 3.4), .Dog => (0.35, 0.8, 1.6, 8.0), .Jogger => (0.30, 1.75, 2.6, 5.0), .Granny => (0.32, 1.7, 0.7, 3.6), .Girl => (0.26, 1.25, 1.2, 4.4), .Sitter => (0.3, 1.3, 0.0, 0.0), _ => (0.32, 1.75, 1.1, 4.2) }
 }
 const NOTHING: u32 = 9999
 fn somebody(who: Who, x: f32, z: f32, to_x: f32, to_z: f32, seed: u32) -> Folk {
@@ -73,6 +73,14 @@ pub fn village_new() -> Village {
         n += 1
     }
     let _ = mother
+    // the wild land: herds in the clearing and on the heath, foxes, hares, seals on the beach, and who lives or walks there
+    for (who, x, z, tx, tz) in [(Who.Deer, -264.0f32, -168.0f32, -258.0f32, -162.0f32), (.Deer, -268.0, -160.0, -262.0, -156.0), (.Deer, -258.0, -172.0, -252.0, -169.0), (.Deer, -271.0, -170.0, -266.0, -174.0), (.Deer, -340.0, -130.0, -330.0, -124.0), (.Deer, -345.0, -127.0, -336.0, -120.0), (.Deer, -400.0, 170.0, -392.0, 160.0), (.Deer, -396.0, 176.0, -388.0, 166.0),
+        (.Fox, -300.0, -98.0, -285.0, -108.0), (.Fox, -420.0, -100.0, -405.0, -92.0), (.Fox, -360.0, 100.0, -345.0, 112.0),
+        (.Hare, -248.0, 22.0, -243.0, 28.0), (.Hare, -252.0, 27.0, -246.0, 22.0), (.Hare, -330.0, 78.0, -322.0, 84.0), (.Hare, -384.0, 120.0, -379.0, 115.0), (.Hare, -480.0, 214.0, -474.0, 208.0), (.Hare, -560.0, 205.0, -552.0, 200.0), (.Hare, -515.0, -20.0, -510.0, -12.0),
+        (.Seal, -729.0, -12.0, -727.5, -10.0), (.Seal, -731.0, -6.0, -729.0, -5.0), (.Seal, -728.0, 2.0, -727.0, 3.5), (.Seal, -730.5, -18.0, -729.0, -20.0),
+        (.Farmer, -722.0, -58.0, -716.0, -64.0), (.Worker, -634.0, -104.0, -640.0, -108.0), (.Farmer, -436.0, 143.0, -435.0, 160.0), (.Dog, -446.0, 140.0, -436.0, 150.0), (.Farmer, -560.0, 150.0, -563.0, 142.0), (.Girl, -530.0, -35.5, -528.5, -34.0), (.Girl, -533.5, -28.5, -535.0, -30.0), (.Granny, -604.0, 114.0, -604.0, 148.0),
+        (.Jogger, -686.0, -46.0, -689.0, 10.0), (.Girl, -716.0, 96.0, -712.0, 90.0), (.Farmer, -476.0, -112.0, -474.0, -106.0)] { all.push(somebody(who, x, z, tx, tz, n)) ; n += 1 }
+    for k in 0..9u32 { let a = k.to_f32() * 2.4 ; let (x, z) = (-430.0 + 6.0 * a.cos() * (0.4 + 0.07 * k.to_f32()), 152.0 + 9.0 * a.sin() * (0.4 + 0.07 * k.to_f32())) ; all.push(somebody(.Sheep, x, z, x + 4.0 * a.sin(), z + 3.0, n)) ; n += 1 }
     Village { folk: all, clock: 0, hoot: 0, laughs: 0, rain: 0.0, food: .None }
 }
 
@@ -99,7 +107,7 @@ fn Folk.voice(f: Folk, what: u32, mut s: kit.Sound, loud: f32) {
 }
 fn Folk.cries(f: Folk, mut s: kit.Sound, loud: f32) {
     let own = 0.9 + 0.2 * (f.seed.to_f32() * 0.618).fract()
-    let (what, pitch): (u32, f32) = match f.who { .Cow => (MOO + f.seed % 2, 1.0), .Sheep => (BAA, 1.0), .Hen => (SQUAWK, 1.0), .Mother => (QUACK, 1.0), .Duckling => (QUACK, 1.8), .Dog => (WOOF, 1.0), _ => (OOPS, 1.0) }
+    let (what, pitch): (u32, f32) = match f.who { .Cow => (MOO + f.seed % 2, 1.0), .Sheep => (BAA, 1.0), .Hen => (SQUAWK, 1.0), .Mother => (QUACK, 1.0), .Duckling => (QUACK, 1.8), .Dog => (WOOF, 1.0), .Deer => (BAA, 0.62), .Fox => (WOOF, 1.5), .Hare => (SQUAWK, 1.7), .Seal => (WOOF, 0.6), _ => (OOPS, 1.0) }
     if !f.who.is_beast() { f.voice(OOPS, mut s, loud) ; return }
     s.play(.Own(what), kit.How { loud, pitch: pitch * own, at: .Some(f.at), reach: 65.0 })
 }
@@ -247,7 +255,7 @@ pub fn Village.step(mut v: Village, b: Bully, mut w: Wreck, walls: [Wall], hoots
                 f.yaw = kit.turn_towards(f.yaw, kit.yaw_of(away), 5.0 * dt)
                 f.steps(walls, runs, wide)
                 if f.who == .Hen && f.since % 40 < 14 { f.at.y = height(f.at.x, f.at.z) + 0.30 * ((f.since % 40).to_f32() / 14.0 * std.f32.PI).sin() }
-                if f.since > 70 && far > (if f.who == .Cow { 9.0f32 } else { 7.0 }) || f.since > 260 { f.begins(.Stands) }
+                if f.since > 70 && far > (match f.who { .Cow => 9.0f32, .Deer => 24.0, .Fox => 20.0, .Hare => 18.0, _ => 7.0 }) || f.since > 260 { f.begins(.Stands) }
             }
             .Shakes => {
                 // like a wet dog
@@ -276,7 +284,7 @@ pub fn Village.step(mut v: Village, b: Bully, mut w: Wreck, walls: [Wall], hoots
                         f.b = f.a.plus(kit.vec3(1.0, 0.0, 0.7))
                     } }
                     // small beasts keep away from big wheels, and the dog runs after them
-                    if (f.who == .Hen || f.who == .Sheep) && far < b.ahead + 3.5 && quick > 0.8 { f.begins(.Runs) ; if f.seed % 2 == 0 { f.cries(mut s, 0.6) } }
+                    if (f.who == .Hen || f.who == .Sheep) && far < b.ahead + 3.5 && quick > 0.8 || (f.who == .Deer || f.who == .Fox || f.who == .Hare) && far < b.ahead + 13.0 && quick > 1.0 || f.who == .Seal && far < b.ahead + 4.0 && quick > 0.8 { f.begins(.Runs) ; if f.seed % 2 == 0 { f.cries(mut s, 0.6) } }
                     if f.who == .Dog && far < 24.0 && far > b.half + 2.5 && quick > 1.5 && f.at.minus(f.a).level().length() < 40.0 {
                         let beside = b.at.plus(kit.vec3(if q.x < 0.0 { -b.half - 2.0 } else { b.half + 2.0 }, 0.0, 1.0).turned(b.yaw)).minus(f.at).level()
                         f.yaw = kit.turn_towards(f.yaw, kit.yaw_of(beside), 7.0 * dt)
@@ -333,7 +341,7 @@ fn Folk.steps(mut f: Folk, walls: [Wall], speed: f32, wide: f32) -> bool {
     let next = f.at.plus(kit.way_of(f.yaw, 0.0).times(speed * kit.STEP))
     let (_, high, _, _) = who_is(f.who)
     f.phase += speed * kit.STEP * 5.4 / high.max(0.3)
-    if next.x.abs() > DRIVE_LAND || next.z.abs() > DRIVE_LAND { return false }
+    if land_holds(next) != next { return false }
     f.goes(walls, next.x, next.z, wide * 0.7)
 }
 
@@ -443,6 +451,31 @@ fn Folk.draw_beast(f: Folk, mut p: kit.Picture, o: Puppet, phase: f32, looks: ki
     let goes = f.does == .Walks || f.does == .Runs
     let step = if goes { phase.sin() * (if f.does == .Runs { 0.75f32 } else { 0.38 }) } else { 0.0 }
     match f.who {
+        .Deer => {
+            // it bounds when it runs
+            let up = kit.vec3(0.0, if f.does == .Runs { 0.42 * (phase * 0.5).sin().abs() } else { 0.0 }, 0.0)
+            let lean = if f.does == .Runs { swing(0.16 * (phase).cos()) } else { kit.Turn {} }
+            let grazes = if f.does == .Stands { world_soft(0.0, 0.4, (t * 0.35 + f.seed.to_f32()).sin()) } else { 0.0 }
+            let neck = up.plus(kit.vec3(0.0, 1.46, -0.76))
+            o.part(mut p, F_DEER_BODY, up, lean, white)
+            o.part(mut p, if f.seed % 3 == 0 { F_STAG_HEAD } else { F_DEER_HEAD }, neck, swing(-0.05 - 0.35 * grazes + 0.05 * (t * 1.3 + f.seed.to_f32()).sin()).then(looks), white)
+            for (x, z, s) in [(0.10f32, -0.34f32, 1.0f32), (-0.10, -0.34, -1.0), (0.11, 0.38, -1.0), (-0.11, 0.38, 1.0)] { o.part(mut p, F_DEER_LEG, up.plus(kit.vec3(x, 0.87, z)), swing(if f.does == .Runs { (phase * 0.5).sin() * (if z < 0.0 { 0.9f32 } else { -0.9 }) } else if leaps { s * 0.7 } else { step * s }), white) }
+        }
+        .Fox => {
+            let up = kit.vec3(0.0, if f.does == .Runs { 0.10 * phase.sin().abs() } else { 0.0 }, 0.0)
+            o.part(mut p, F_FOX_BODY, up, kit.Turn {}, white)
+            o.part(mut p, F_FOX_HEAD, up.plus(kit.vec3(0.0, 0.50, -0.34)), swing(0.05 * (t * 2.0).sin()).then(looks), white)
+            for (x, z, s) in [(0.06f32, -0.20f32, 1.0f32), (-0.06, -0.20, -1.0), (0.06, 0.22, -1.0), (-0.06, 0.22, 1.0)] { o.part(mut p, F_FOX_LEG, up.plus(kit.vec3(x, 0.29, z)), swing(if leaps { s } else { step * s * 1.3 }), white) }
+            o.part(mut p, F_FOX_TAIL, up.plus(kit.vec3(0.0, 0.40, 0.30)), swing(if goes { -0.1 } else { 0.35 }).then(aside(0.25 * (t * 2.4 + f.seed.to_f32()).sin())), white)
+        }
+        .Hare => {
+            let hop = if goes { (phase * 0.6).sin().abs() } else { 0.0 }
+            o.part(mut p, F_HARE, kit.vec3(0.0, hop * (if f.does == .Runs { 0.30f32 } else { 0.12 }), 0.0), swing(if goes { 0.35 * (phase * 1.2).cos() } else { 0.0 }), white)
+        }
+        .Seal => {
+            let heave = if goes || leaps { (phase * 0.8).sin() } else { 0.2 * (t * 1.1 + f.seed.to_f32()).sin() }
+            o.part(mut p, F_SEAL, kit.vec3(0.0, 0.05 * heave.abs(), 0.0), swing(0.09 * heave), if f.seed % 2 == 0 { white } else { kit.rgb(0xC8BFB0) })
+        }
         .Cow => {
             let bob = if f.does == .Runs { 0.10 * phase.sin().abs() } else { 0.0 }
             let up = kit.vec3(0.0, bob, 0.0)

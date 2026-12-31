@@ -62,7 +62,7 @@ pub struct Play {
     left: bool
     drive: Drive
     friend: Friend
-    walls: Vec<Wall>
+    walls: Vec<Wall>, finds: Finds
     /// What gives way, who lives here, and who else drives.
     wreck: Wreck
     village: Village
@@ -472,6 +472,7 @@ fn Play.outside(mut g: Play, i: kit.Input, mut s: kit.Sound) {
     let brought: u32 = 0
     if flies { brought = g.wonders(gas, wheel, works, mut s) ; r = g.ride() }
     else {
+        g.wreck.near_wood(g.drive.at, mut g.walls, false)
         g.drive.speed *= g.wreck.fells(bully_of(g.drive, body, g.car), mut g.walls, mut s)
         g.drive.step(body, gas, wheel, grip, g.walls)
         g.wonder.clock += 1
@@ -541,6 +542,9 @@ fn Play.outside(mut g: Play, i: kit.Input, mut s: kit.Sound) {
     if !flies { sound_ground(mut s, g.car, on, g.drive.speed, g.drive.slip) }
     // big ones beep when they go back
     if ((g.car >= TRUCK && g.car <= DIGGER) || g.car == FIRE) && gas < -0.1 && g.drive.speed < -0.2 && g.clock % 50 == 0 { s.play(.Own(BEEP), kit.How { loud: 0.35 }) }
+    // a place that nobody saw before
+    let new = g.finds.step(g.drive.at, g.clock)
+    if new > 0 { g.shop.earn(new) ; g.found = new ; g.found_at = g.clock ; s.play(.Own(SHINES), kit.How { loud: 0.9 }) }
     // the coins: near the vehicle's middle line
     let way = kit.turn_about(kit.UP, g.drive.yaw).apply(kit.AHEAD)
     for k in 0..g.coins.len() {
@@ -599,7 +603,7 @@ impl kit.Game for Play {
     fn start(_seed: u64, _detail: u32) -> Self {
         let drive = drive_from(kit.vec3(0.0, 0.0, 0.0), 0.0)
         let none: [u32; 6] = [0, 0, 0, 0, 0, 0]
-        let g = Play { mode: .Workshop, turned: 0, home_at: .None, left: false, drive, friend: friend_from(kit.vec3(3.0, 0.0, 6.0), 0.0), walls: walls(), wreck: wreck_new(walls()), village: village_new(), traffic: traffic_new(), abbey: abbey_new(), work: work_new(fresh(0)), race: race_new(), roads: roads_new(), stalls: stalls_new(), wonder: wonder_new(0), was_on: .Yard, coins: coins(), taken: [],
+        let g = Play { mode: .Workshop, turned: 0, home_at: .None, left: false, drive, friend: friend_from(kit.vec3(3.0, 0.0, 6.0), 0.0), finds: finds_new(), walls: walls(), wreck: wreck_new(walls()), village: village_new(), traffic: traffic_new(), abbey: abbey_new(), work: work_new(fresh(0)), race: race_new(), roads: roads_new(), stalls: stalls_new(), wonder: wonder_new(0), was_on: .Yard, coins: coins(), taken: [],
             found: 0, found_at: 0, shop: shop_new(), quiz: quiz_new(), quiz_at: 0, fitted: [none; 15], down: 0,
             clock: 1000, rides: [fresh(0), fresh(1), fresh(2), fresh(3), fresh(4), fresh(5), fresh(6), fresh(7), fresh(8), fresh(9), fresh(10), fresh(11), fresh(12), fresh(13), fresh(14)], car: 0, came: 0, side: 1.0, changed: [0, 0, 0, 0, 0, 0], yaw: 0.72, tilt: 0.20, away: 1.0, yaw_was: 0.72, tilt_was: 0.20, away_was: 1.0,
             fit: 11.0, fit_was: 11.0, middle: -1.5, middle_was: -1.5,
@@ -762,6 +766,7 @@ impl kit.Game for Play {
         s.count("car", g.car.to_i64())
         s.count("music", if g.music { 1 } else { 0 })
         s.counts("roads", g.roads.saved())
+        s.counts("finds", [if q { 1i64 } else { 0 } for q in g.finds.seen])
         for k in 0..CARS.to_u64() {
             let on = g.stays(k.to_u32())
             s.counts("fitted$k", [on[n].to_i64() for n in 0..6u64])
@@ -776,6 +781,7 @@ impl kit.Game for Play {
         g.stalls.x_was = g.stalls.x
         g.music = (s.count("music", 0, 1) ?? 1) == 1
         if s.counts("roads", SLABS, 0, SLAB_MOST) is .Some(all) { g.roads.loads(all) }
+        if s.counts("finds", 12, 0, 1) is .Some(all) { for n in 0..std.num.min(all.len(), 12) { g.finds.seen[n] = all[n] == 1 } }
         for k in 0..CARS.to_u64() {
             let car = k.to_u32()
             let all = kinds(car)
@@ -811,6 +817,8 @@ impl kit.Game for Play {
         if wet > 0.0 { p.wet = .Some(kit.Wet { level: 0.0, much: wet }) }
 
         world_draw(mut p, 0, p.time, g.wreck, if out { g.weather.lies } else { 0.0 }, g.roads.slabs)
+        spots_draw(mut p, 0, g.weather.dull)
+        wild_draw(mut p, 0, g.wreck, if out { g.weather.lies } else { 0.0 })
         g.wreck.draw(mut p)
         // the vehicle: it rolls in, dips when something is put on it, and when it hoots
         let shake: f32 = 0.0
@@ -965,6 +973,7 @@ impl kit.Game for Play {
         n.number("flew", g.race.best)
         n.count("air", g.drive.air.to_i64())
         n.count("bells", g.abbey.rung.to_i64())
+        n.count("finds", g.finds.many().to_i64())
         let aside: i64 = 0
         for a in g.traffic.cars { if a.aside > 0.6 { aside += 1 } }
         n.count("aside", aside)

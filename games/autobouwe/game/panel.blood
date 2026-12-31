@@ -357,6 +357,7 @@ fn Play.panel_outside(g: Play, mut p: kit.Picture) {
     // help for the first seconds, one line at a time
     let t = g.clock - g.turned
     let tip = if g.drive.stuck_for > 0.7 { "Je zit vast in de modder! Little E komt helpen." }
+        else if !g.finds.says(g.clock).is_empty() { g.finds.says(g.clock) }
         else if g.unpaid && t < 260 { "Nog niet gekocht? Dan blijft het in de werkplaats." }
         else if g.car == MAKER && t < 420 { "Eerst zand, dan asfalt, dan walsen, dan strepen. Overal waar jij wilt!" }
         else if t < 300 { "Volg de gele streep op de weg." }
@@ -376,6 +377,8 @@ fn Play.aims_at(g: Play, home: bool) -> Option<(kit.Vec3, str, Option<Cargo>)> {
     if g.car == MAKER { return if g.roads.aims() is .Some(it) { .Some((it.0, it.1, .None)) } else { .None } }
     if g.race.goal(g.wreck, g.car, g.drive.at) is .Some(it) { return .Some((it.0, it.1, .None)) }
     if g.work.goal(g.wreck, g.ride(), g.drive.at) is .Some(it) { .Some((it.0, it.1, if g.work.cargo == .Nothing { .None } else { .Some(g.work.cargo) })) }
+    // out in the wild there is always something that nobody has seen yet
+    else if (g.drive.at.x < -150.0 || g.abbey.rung > 0) && g.finds.goal(g.drive.at) is .Some(it) { .Some((it.0, it.1, .None)) }
     // who has no other work can always ring the bells
     else { .Some((kit.vec3(ROPE.0, 0.0, -32.0), "klokken luiden", .None)) }
 }

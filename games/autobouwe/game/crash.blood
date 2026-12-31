@@ -95,9 +95,7 @@ fn Loose.step(mut l: Loose) -> f32 {
             if l.vel.length() < 0.25 && up.dot(goal) > 0.999 { l.flies = false ; l.vel = kit.Vec3 {} }
         }
     }
-    let edge = DRIVE_LAND
-    l.mid.x = l.mid.x.clamp(-edge, edge)
-    l.mid.z = l.mid.z.clamp(-edge, edge)
+    l.mid = land_holds(l.mid)
     hit
 }
 pub fn Loose.foot(l: Loose, k: f32) -> (kit.Vec3, kit.Turn) {
@@ -159,6 +157,8 @@ pub struct Wreck {
     pub felled: Vec<Felled>
     /// For each tree 0, or its place in `felled` and 1.
     pub fallen: Vec<u32>
+    /// The trees and boulders of the wild land, and whether none of them is a wall now.
+    pub wood: Wood, near_none: bool
     /// A tree that was only shaken, and when.
     pub shaken: (u32, u32)
     first_tree: u64
@@ -184,7 +184,9 @@ pub struct Wreck {
 pub fn wreck_new(walls: [Wall]) -> Wreck {
     let first: u64 = 0
     while first < walls.len() && (walls[first].at.x != WORLD_TREES[0].0 || walls[first].at.z != WORLD_TREES[0].1) { first += 1 }
-    Wreck { felled: [], fallen: [0u32 for _ in 0..WORLD_TREES.len()], shaken: (0, 0), first_tree: first, things: all_loose(), next_thing: 0, pies: [0u32 for _ in 0..PIES.len()], clods: [], marks: [], next_mark: 0, smears: [], clock: 0, count: 0, bang: (kit.Vec3 {}, 0.0), opened: .None, hit_by: PEAT, flat: [false for _ in 0..WORLD_CARS.len()] }
+    let wood = wood_new()
+    let many = WORLD_TREES.len() + wood.all.len()
+    Wreck { wood, near_none: false, felled: [], fallen: [0u32 for _ in 0..many], shaken: (0, 0), first_tree: first, things: all_loose(), next_thing: 0, pies: [0u32 for _ in 0..PIES.len()], clods: [], marks: [], next_mark: 0, smears: [], clock: 0, count: 0, bang: (kit.Vec3 {}, 0.0), opened: .None, hit_by: PEAT, flat: [false for _ in 0..WORLD_CARS.len()] }
 }
 fn Wreck.since_shaken(w: Wreck) -> u32 { w.clock - w.shaken.1 }
 /// How hard one has to come for a tree of this size: metres a second for the tractor.
@@ -195,9 +197,9 @@ pub fn Wreck.fells(mut w: Wreck, b: Bully, mut walls: Vec<Wall>, mut s: kit.Soun
     let keeps: f32 = 1.0
     let quick = b.speed.abs()
     if quick < 0.4 { return keeps }
-    for n in 0..WORLD_TREES.len() {
-        let t = WORLD_TREES[n]
-        if (t.0 - b.at.x).abs() > 12.0 || (t.1 - b.at.z).abs() > 12.0 || w.fallen[n] != 0 { continue }
+    for n in w.trees_near(b.at) {
+        let t = w.tree(n)
+        if w.fallen[n] != 0 { continue }
         let at = kit.vec3(t.0, height(t.0, t.1), t.1)
         if !b.touches(at, 0.33 * t.3, quick * 0.05 + 0.04) { continue }
         let q = b.sees(at)
@@ -208,7 +210,7 @@ pub fn Wreck.fells(mut w: Wreck, b: Bully, mut walls: Vec<Wall>, mut s: kit.Soun
             let way = kit.yaw_of(b.moves()) - off * 0.75
             w.felled.push(Felled { tree: n.to_u32(), way, lean: 0.03, was: 0.0, fast: 0.65 + 0.05 * quick, since: 0, down: 0 })
             w.fallen[n] = w.felled.len().to_u32()
-            walls[w.first_tree + n].at.x = 9000.0
+            if n < WORLD_TREES.len() { walls[w.first_tree + n].at.x = 9000.0 } else { w.near_wood(b.at, mut walls, true) }
             keeps = keeps.min(1.0 - 0.32 / b.heavy.max(0.4))
             w.count += 1
             w.bang = (at, 1.0)
@@ -309,7 +311,7 @@ pub fn Wreck.step(mut w: Wreck, b: Bully, mut s: kit.Sound) {
     let dice = kit.dice(w.clock.to_u64(), "wreck")
     for k in 0..w.felled.len() {
         if w.felled[k].step() {
-            let t = WORLD_TREES[w.felled[k].tree.to_u64()]
+            let t = w.tree(w.felled[k].tree.to_u64())
             let way = kit.way_of(w.felled[k].way, 0.0)
             // the ground answers
             for n in 0..14u32 { let at = kit.vec3(t.0, 0.0, t.1).plus(way.times(dice.range_f32(1.5, 6.0) * t.3)) ; w.throws(kit.vec3(at.x, height(at.x, at.z) + 0.1, at.z), kit.vec3(dice.range_f32(-2.5, 2.5), dice.range_f32(1.5, 4.5), dice.range_f32(-2.5, 2.5)), dice.range_f32(0.02, 0.06), LOAM) }

@@ -425,10 +425,11 @@ fn Drive.turns_off(mut d: Drive, body: Body, n: kit.Vec3, b: DriveBox) {
     d.yaw += turn * kit.STEP
 }
 fn Drive.stays_on_land(mut d: Drive) {
-    for n in [kit.vec3(1.0, 0.0, 0.0), kit.vec3(-1.0, 0.0, 0.0), kit.vec3(0.0, 0.0, 1.0), kit.vec3(0.0, 0.0, -1.0)] {
-        let out = -DRIVE_LAND - d.at.dot(n)
-        if out > 0.0 { d.at = d.at.plus(n.times(out)) ; d.brushes(n) }
-    }
+    let held = land_holds(d.at)
+    let (x, z) = (held.x - d.at.x, held.z - d.at.z)
+    d.at = held
+    if x != 0.0 { d.brushes(kit.vec3(if x > 0.0 { 1.0 } else { -1.0 }, 0.0, 0.0)) }
+    if z != 0.0 { d.brushes(kit.vec3(0.0, 0.0, if z > 0.0 { 1.0 } else { -1.0 })) }
 }
 /// The walls round here, for Little E, who comes near no others.
 fn Drive.keeps_near(mut d: Drive, walls: [Wall]) {
@@ -565,9 +566,7 @@ pub fn Friend.step(mut f: Friend, mut d: Drive, body: Body) {
         }
         .Pulls => f.pulls(mut d, body)
     }
-    let edge = DRIVE_LAND + 4.0
-    f.at.x = f.at.x.clamp(-edge, edge)
-    f.at.z = f.at.z.clamp(-edge, edge)
+    f.at = land_holds(f.at)
 
     // small wheels, big bounces
     let quick = (f.speed.abs() / 5.0).min(1.0)
@@ -670,7 +669,7 @@ fn Friend.finds_way(mut f: Friend, d: Drive, body: Body) {
         if far >= 26.0 || costs >= best { continue }
         // room for Little E and the rope too
         let end = d.at.plus(way.times(far + (if tail { body.end() } else { body.ahead }) + 4.0))
-        if end.x.abs() > DRIVE_LAND || end.z.abs() > DRIVE_LAND { continue }
+        if land_holds(end) != end { continue }
         let free = true
         for k in 0..d.near_many { if drive_meets(kit.vec3(d.at.x, -1000.0, d.at.z), kit.vec3(end.x, -1000.0, end.z), d.near[k], body.half_wide + 0.3) < 1.0 { free = false } }
         if free { best = costs ; f.way = way ; f.far = far ; f.tail = tail }
