@@ -1,0 +1,341 @@
+/// The shop: what parts cost, which are owned, and the sum that is asked when one is bought. It is a panel over the workshop.
+/// Nobody can lose here: a wrong answer costs nothing, there is no clock, and the panel can always be closed.
+namespace game
+
+/// One thing to buy: car 0 to 6, part 0 to 5 (paint, rims, tyres, then tools and trailers), choice 0 to 7.
+@derive(Copy, Eq, Show)
+pub struct Item { pub car: u32, pub part: u32, pub choice: u32 }
+
+const SHOP_CARS: u32 = 7
+const SHOP_PARTS: u32 = 6
+const SHOP_CHOICES: u32 = 8
+/// No more than this goes into the purse.
+const SHOP_MOST: u32 = 999
+
+@derive(Copy, Eq, Show)
+enum ShopPage { Closed, Short, Sum, Paid }
+
+/// A sum: a - b or a + b. `paid` is what goes out of the purse. `change`: one pays with a round part of the money and gets some back.
+@derive(Copy, Eq, Show)
+struct ShopSum { plus: bool, change: bool, a: u32, b: u32, right: u32, paid: u32, answers: [u32; 3] }
+
+pub struct Shop {
+    pub money: u32
+    /// For each car and part, one bit for each choice that is owned.
+    owned: Vec<u32>
+    /// How many were bought: minus and plus take turns by it.
+    bought: u32
+    page: ShopPage
+    item: Item
+    name: str
+    sum: ShopSum
+    /// Which answers were tried and are dim now.
+    tried: [bool; 3]
+    /// The clock when it was opened, and when the money was last laid out.
+    opened: u32
+    shown: u32
+}
+
+const SHOP_NO_SUM: ShopSum = ShopSum { plus: false, change: false, a: 0, b: 0, right: 0, paid: 0, answers: [0, 1, 2] }
+
+/// 40 euros to begin with.
+pub fn shop_new() -> Shop {
+    let owned: Vec<u32> = []
+    for _ in 0..SHOP_CARS * SHOP_PARTS { owned.push(0) }
+    Shop { money: 40, owned, bought: 0, page: .Closed, item: Item { car: 0, part: 0, choice: 0 }, name: "", sum: SHOP_NO_SUM, tried: [false, false, false], opened: 0, shown: 0 }
+}
+
+fn shop_real(i: Item) -> bool { i.car < SHOP_CARS && i.part < SHOP_PARTS && i.choice < SHOP_CHOICES }
+fn shop_slot(i: Item) -> u64 { (i.car * SHOP_PARTS + i.part).to_u64() }
+
+/// In whole euros. Choice 0 is free, and so is what isn't there.
+pub fn price(i: Item) -> u32 {
+    if !shop_real(i) || i.choice == 0 { return 0 }
+    match i.part {
+        0 => 5 + (i.car * 3 + i.choice * 5) % 8
+        1 => 8 + (i.car * 4 + i.choice * 3) % 11
+        2 => 15 + (i.car * 5 + i.choice * 8) % 21
+        _ => 12 + (i.car * 7 + i.part * 11 + i.choice * 13) % 34
+    }
+}
+/// What fitting it costs in a plus sum: 2 to 9 euros.
+fn shop_fitting(i: Item) -> u32 { 2 + (i.car % 8 + (i.part % 8) * 3 + (i.choice % 8) * 5) % 8 }
+
+/// Whether these are three different answers, and none over 100.
+fn shop_fits(have: Vec<u32>, n: u32) -> bool {
+    if n > 100 { return false }
+    for h in have { if h == n { return false } }
+    true
+}
+/// The sum for an item that the money is enough for. A plus sum only where the money is enough for part and fitting together.
+fn shop_sum(money: u32, i: Item, bought: u32) -> ShopSum {
+    let cost = price(i)
+    let r = kit.dice((((bought * 8 + i.car) * 8 + i.part) * 8 + i.choice).to_u64() * 1000 + money.to_u64(), "shop")
+    let plus = bought % 2 == 1 && cost + shop_fitting(i) <= money
+    let change = !plus && money > 100
+    let (a, b) = if plus { (cost, shop_fitting(i)) } else if change { (if r.below(3) == 0 { 100u32 } else { 50 }, cost) } else { (money, std.num.min(cost, money)) }
+    let right = if plus { a + b } else { a - b }
+    let have: Vec<u32> = [right]
+    // the mistake that one makes with tens and ones: the ten forgotten, or the smaller figure taken from the larger one
+    let (at, ao, bt, bo) = (a / 10, a % 10, b / 10, b % 10)
+    let slip = if plus { (at + bt) * 10 + (ao + bo) % 10 } else if at >= bt { (at - bt) * 10 + (if bo > ao { bo - ao } else { ao - bo }) } else { right }
+    if shop_fits(have, slip) { have.push(slip) }
+    // one or ten beside it, now on this side and now on that
+    let near: [u32; 4] = if r.below(2) == 0 { [right + 1, right + 10, if right > 0 { right - 1 } else { 2 }, right + 2] }
+        else { [if right > 0 { right - 1 } else { 1 }, if right >= 10 { right - 10 } else { right + 10 }, right + 1, right + 2] }
+    let first = r.below(2)
+    for k in 0..4u64 {
+        let n = near[if k < 2 { (k + first) % 2 } else { k }]
+        if have.len() < 3 && shop_fits(have, n) { have.push(n) }
+    }
+    let place = r.below(3)
+    let turned = r.below(2)
+    let answers: [u32; 3] = [0, 0, 0]
+    answers[place] = have[0]
+    answers[(place + 1 + turned) % 3] = have[1]
+    answers[(place + 2 - turned) % 3] = have[2]
+    ShopSum { plus, change, a, b, right, paid: if plus { right } else { b }, answers }
+}
+
+pub fn Shop.owns(s: Shop, i: Item) -> bool {
+    shop_real(i) && (i.choice == 0 || (s.owned[shop_slot(i)] >> i.choice) & 1 == 1)
+}
+fn Shop.gives(mut s: Shop, i: Item) { if shop_real(i) { s.owned[shop_slot(i)] = s.owned[shop_slot(i)] | (1u32 << i.choice) } }
+
+pub fn Shop.earn(mut s: Shop, euros: u32) { s.money = std.num.min(std.num.min(s.money, SHOP_MOST) + std.num.min(euros, SHOP_MOST), SHOP_MOST) }
+
+/// Opens the panel for one item. `name` is what it is called, such as "modderbanden" or "rode lak". Nothing happens when it is owned.
+pub fn Shop.offer(mut s: Shop, i: Item, name: str, clock: u32) {
+    if s.is_open() || !shop_real(i) || s.owns(i) { return }
+    s.item = i
+    s.name = shop_capital(name)
+    s.opened = clock
+    s.shown = 0
+    s.tried = [false, false, false]
+    if s.money < price(i) { s.page = .Short ; return }
+    s.sum = shop_sum(s.money, i, s.bought)
+    s.page = .Sum
+}
+pub fn Shop.is_open(s: Shop) -> bool { s.page != .Closed }
+
+/// Where the buttons are, from the middle of the picture: x, y, width, height.
+const SHOP_CLOSE: [f32; 4] = [40.5, -39.5, 12.0, 12.0]
+const SHOP_ANSWER: [[f32; 4]; 3] = [[-31.0, 32.5, 28.0, 19.0], [0.0, 32.5, 28.0, 19.0], [31.0, 32.5, 28.0, 19.0]]
+const SHOP_FINE: [f32; 4] = [0.0, 34.5, 50.0, 15.0]
+
+/// Whether the pointer is on a button. In a picture that is higher than wide, words are measured by its width and the pointer by its
+/// height, and a step can't know which it is. So a button also counts nearer to the middle, along the line on which it then lies.
+/// No two buttons of one page lie on the same line (there is a test for it).
+fn shop_over(now: kit.Moves, at: [f32; 4]) -> bool {
+    if kit.over_at(now, .Middle, at[0], at[1], at[2], at[3]) { return true }
+    // so far to the side there is something only in a picture that is wider than high
+    if now.point_x.abs() > 1.0 { return false }
+    for n in 0..56u32 {
+        let k = 0.45 + n.to_f32() * 0.01
+        // only a telephone held upright is as narrow as that: there the button counts a little smaller
+        let part = if k < 0.62 { k * 0.6 } else { k }
+        if kit.over_at(now, .Middle, at[0] * k, at[1] * k, at[2] * part, at[3] * part) { return true }
+    }
+    false
+}
+
+/// One step of the panel. It gives the item in the step in which it is bought.
+pub fn Shop.step(mut s: Shop, i: kit.Input, click: u32, clock: u32, mut sound: kit.Sound) -> Option<Item> {
+    // the press that opened it isn't an answer
+    if !s.is_open() || !i.pressed(click) || clock == s.opened { return .None }
+    match s.page {
+        .Sum => {
+            for n in 0..3u64 {
+                if s.tried[n] || !shop_over(i.now, SHOP_ANSWER[n]) { continue }
+                if s.sum.answers[n] != s.sum.right {
+                    s.tried[n] = true
+                    s.shown = clock
+                    sound.play(.Click, kit.How { pitch: 0.6, loud: 0.7 })
+                    return .None
+                }
+                s.money -= std.num.min(s.sum.paid, s.money)
+                s.gives(s.item)
+                s.bought = (s.bought + 1) % 10000
+                s.page = .Paid
+                for k in 0..3u32 { sound.note(.Pass, kit.How { pitch: kit.semitones(k.to_f32() * 4.0), late: k.to_f32() * 0.045, loud: 0.6 }) }
+                return .Some(s.item)
+            }
+            if shop_over(i.now, SHOP_CLOSE) { s.page = .Closed ; sound.play(.Click, kit.How {}) }
+        }
+        _ => if shop_over(i.now, SHOP_FINE) { s.page = .Closed ; sound.play(.Click, kit.How {}) }
+    }
+    .None
+}
+
+// ---- what is said
+
+fn shop_capital(name: str) -> str {
+    let out = ""
+    let first = true
+    for c in name.chars() {
+        std.text.push_scalar(mut out, if first && c >= 97 && c <= 122 { c - 32 } else { c })
+        first = false
+    }
+    out
+}
+/// "Banden kosten", but "Kipkar kost" and "Balenwagen kost".
+fn shop_costs(name: str) -> str { if name.ends_with("en") && !name.ends_with("wagen") { "kosten" } else { "kost" } }
+/// Paint isn't screwed on.
+fn shop_work(part: u32) -> str { if part == 0 { "verven" } else { "monteren" } }
+/// The question, in three lines.
+fn Shop.asks(s: Shop) -> [str; 3] {
+    let q = s.sum
+    if q.plus { ["${s.name} ${shop_costs(s.name)} ${q.a} euro.", "${shop_capital(shop_work(s.item.part))} kost ${q.b} euro.", "Hoeveel is dat samen?"] }
+    else if q.change { ["${s.name} ${shop_costs(s.name)} ${q.b} euro.", "Je betaalt met ${q.a} euro.", "Hoeveel krijg je terug?"] }
+    else { ["Je hebt ${q.a} euro.", "${s.name} ${shop_costs(s.name)} ${q.b} euro.", "Hoeveel houd je over?"] }
+}
+/// A hard word in plain ones, or nothing.
+fn Shop.explains(s: Shop) -> str {
+    if s.sum.plus && s.item.part != 0 { "monteren = vastmaken" } else if s.item.part == 1 { "velg = het metalen wiel in de band" } else { "" }
+}
+fn Shop.missing(s: Shop) -> u32 { let cost = price(s.item) ; if cost > s.money { cost - s.money } else { 0 } }
+
+// ---- what is seen
+
+const SHOP_BACK: kit.Color = kit.Color { r: 24, g: 38, b: 54 }
+const SHOP_WHITE: kit.Color = kit.Color { r: 246, g: 244, b: 238 }
+const SHOP_SUN: kit.Color = kit.Color { r: 255, g: 204, b: 84 }
+const SHOP_BLUE: kit.Color = kit.Color { r: 30, g: 108, b: 168 }
+const SHOP_DIM: kit.Color = kit.Color { r: 50, g: 62, b: 76 }
+const SHOP_NOTE: kit.Color = kit.Color { r: 186, g: 74, b: 62 }
+const SHOP_GOLD: kit.Color = kit.Color { r: 214, g: 158, b: 48 }
+const SHOP_SILVER: kit.Color = kit.Color { r: 134, g: 142, b: 148 }
+
+/// Pictures on a field of 100 by 100.
+const SHOP_CROSS: str = "M22 10 L50 38 L78 10 L90 22 L62 50 L90 78 L78 90 L50 62 L22 90 L10 78 L38 50 L10 22 Z"
+const SHOP_BRUSH: str = "M8 12 H80 V22 H92 V56 H56 V64 H60 V94 H42 V64 H46 V46 H82 V32 H80 V40 H8 Z"
+const SHOP_RIM: str = "M50 4 A46 46 0 1 0 50.1 4 Z M50 14 A36 36 0 1 1 49.9 14 Z M50 20 L58 40 L78 38 L62 52 L68 74 L50 60 L32 74 L38 52 L22 38 L42 40 Z"
+const SHOP_TYRE: str = "M46 8 L47 2 L53 2 L54 8 L59 9 L62 3 L68 5 L67 11 L71 14 L75 9 L81 13 L78 18 L82 22 L87 19 L91 25 L86 29 L89 33 L95 32 L97 38 L91 41 L92 46 L98 47 L98 53 L92 54 L91 59 L97 62 L95 68 L89 67 L86 71 L91 75 L87 81 L82 78 L78 82 L81 87 L75 91 L71 86 L67 89 L68 95 L62 97 L59 91 L54 92 L53 98 L47 98 L46 92 L41 91 L38 97 L32 95 L33 89 L29 86 L25 91 L19 87 L22 82 L18 78 L13 81 L9 75 L14 71 L11 67 L5 68 L3 62 L9 59 L8 54 L2 53 L2 47 L8 46 L9 41 L3 38 L5 32 L11 33 L14 29 L9 25 L13 19 L18 22 L22 18 L19 13 L25 9 L29 14 L33 11 L32 5 L38 3 L41 9 Z M50 22 A28 28 0 1 0 50.1 22 Z M50 28 A22 22 0 1 0 50.1 28 Z M50 41 A9 9 0 1 0 50.1 41 Z"
+const SHOP_TRAILER: str = "M4 22 H78 V58 H98 V66 H4 Z M22 62 A15 15 0 1 0 22.1 62 Z M58 62 A15 15 0 1 0 58.1 62 Z"
+const SHOP_SPANNER: str = "M64 6 A27 27 0 0 0 42 44 L8 78 A9 9 0 0 0 22 92 L56 58 A27 27 0 0 0 94 36 L78 48 L62 44 L54 28 Z"
+
+/// Text in the middle, made smaller when it is wider than `most`.
+fn shop_line(mut w: kit.Words, x: f32, y: f32, size: f32, most: f32, color: kit.Color, says: str) {
+    let wide = w.width(size, says) ?? most
+    w.text(.Middle, x, y, if wide > most { size * most / wide } else { size }, color, says)
+}
+fn shop_button(mut w: kit.Words, at: [f32; 4], back: kit.Color, ink: kit.Color, size: f32, says: str) {
+    w.box(.Middle, at[0], at[1] + 0.9, at[2], at[3], 3.0, back.mix(kit.Color { r: 0, g: 0, b: 0 }, 0.45))
+    w.box(.Middle, at[0], at[1], at[2], at[3], 3.0, back)
+    w.text(.Middle, at[0], at[1], size, ink, says)
+}
+/// Notes of ten and coins of one, five in a row. `x` is the middle, `y` the first row.
+fn shop_cash(mut w: kit.Words, x: f32, y: f32, euros: u32, seen: f32) {
+    let (tens, ones) = (euros / 10, euros % 10)
+    for n in 0..tens {
+        let (cx, cy) = (x + ((n % 5).to_f32() - (std.num.min(tens, 5) - 1).to_f32() * 0.5) * 8.2, y + (n / 5).to_f32() * 4.9)
+        w.box(.Middle, cx, cy, 7.6, 4.4, 0.6, SHOP_NOTE.faded(seen))
+        w.text(.Middle, cx, cy, 3.4, SHOP_WHITE.faded(seen), "10")
+    }
+    let below = y + ((tens + 4) / 5).to_f32() * 4.9
+    for n in 0..ones {
+        let (cx, cy) = (x + ((n % 5).to_f32() - (std.num.min(ones, 5) - 1).to_f32() * 0.5) * 5.4, below + (n / 5).to_f32() * 4.9)
+        w.box(.Middle, cx, cy, 4.6, 4.6, 2.3, SHOP_GOLD.faded(seen))
+        w.box(.Middle, cx, cy, 3.5, 3.5, 1.75, SHOP_SILVER.faded(seen))
+        w.text(.Middle, cx, cy, 3.0, SHOP_WHITE.faded(seen), "1")
+    }
+}
+fn shop_icon(part: u32) -> str { match part { 0 => SHOP_BRUSH, 1 => SHOP_RIM, 2 => SHOP_TYRE, 4 => SHOP_TRAILER, _ => SHOP_SPANNER } }
+
+/// The money, above on the right. Not while a sum is asked: the panel would cover half of it on an iPad.
+pub fn shop_purse(s: Shop, mut p: kit.Picture) {
+    if s.page == .Sum || s.page == .Short { return }
+    let says = "€ ${s.money}"
+    let wide = p.words.width(5.6, says) ?? 14.0
+    p.words.box(.TopRight, 2.5, 3.0, wide + 11.2, 9.4, 4.7, SHOP_BACK.faded(0.88))
+    let x = 2.5 + wide + 3.0
+    p.words.box(.TopRight, x, 4.2, 7.0, 7.0, 3.5, SHOP_GOLD)
+    p.words.box(.TopRight, x + 0.9, 5.1, 5.2, 5.2, 2.6, SHOP_SUN)
+    p.words.text(.TopRight, 6.2, 4.9, 5.6, SHOP_WHITE, says)
+}
+
+/// The panel, over everything else. Nothing when it is closed.
+pub fn Shop.draw(s: Shop, mut p: kit.Picture, clock: u32) {
+    if !s.is_open() { return }
+    let q = s.sum
+    if s.page == .Paid {
+        // low, so that one sees what is new on the vehicle
+        p.words.box(.Middle, 0.0, 22.5, 84.0, 47.0, 4.0, SHOP_BACK.faded(0.93))
+        shop_line(mut p.words, 0.0, 6.0, 8.0, 76.0, SHOP_SUN, "Goed gerekend!")
+        shop_line(mut p.words, 0.0, 14.0, 5.6, 76.0, SHOP_WHITE, "${q.a} ${if q.plus { "+" } else { "−" }} ${q.b} = ${q.right}")
+        shop_line(mut p.words, 0.0, 20.2, 4.4, 76.0, SHOP_WHITE, "Je betaalt ${q.paid} euro. Je hebt nog ${s.money} euro.")
+        shop_button(mut p.words, SHOP_FINE, SHOP_BLUE, SHOP_WHITE, 6.4, "Klaar")
+        return
+    }
+    p.words.box(.Middle, 0.0, 0.0, 96.0, 96.0, 5.0, SHOP_BACK.faded(0.96))
+    p.words.icon(.Middle, -40.0, -39.5, 10.0, SHOP_SUN, shop_icon(s.item.part))
+    shop_line(mut p.words, 0.0, -39.5, 6.6, 62.0, SHOP_SUN, s.name)
+    if s.page == .Short {
+        shop_line(mut p.words, 0.0, -27.0, 5.0, 88.0, SHOP_WHITE, "Je hebt ${s.money} euro.")
+        shop_line(mut p.words, 0.0, -20.5, 5.0, 88.0, SHOP_WHITE, "${s.name} ${shop_costs(s.name)} ${price(s.item)} euro.")
+        shop_line(mut p.words, 0.0, -9.0, 7.6, 88.0, SHOP_SUN, "Je mist nog ${s.missing()} euro.")
+        shop_cash(mut p.words, 0.0, -0.5, s.missing(), 1.0)
+        shop_line(mut p.words, 0.0, 17.0, 5.6, 88.0, SHOP_WHITE, "Ga munten zoeken!")
+        shop_button(mut p.words, SHOP_FINE, SHOP_BLUE, SHOP_WHITE, 6.4, "Oké")
+        return
+    }
+    p.words.box(.Middle, SHOP_CLOSE[0], SHOP_CLOSE[1], SHOP_CLOSE[2], SHOP_CLOSE[3], 3.0, SHOP_DIM)
+    p.words.icon(.Middle, SHOP_CLOSE[0], SHOP_CLOSE[1], 6.0, SHOP_WHITE, SHOP_CROSS)
+    let lines = s.asks()
+    for n in 0..3u64 { shop_line(mut p.words, 0.0, -30.5 + n.to_f32() * 5.8, 5.0, 88.0, SHOP_WHITE, lines[n]) }
+    let hard = s.explains()
+    if !hard.is_empty() {
+        let half = (p.words.width(4.0, hard) ?? 60.0) * 0.5
+        p.words.icon(.Middle, -half - 1.0, -12.8, 4.6, SHOP_SUN, if q.plus { SHOP_SPANNER } else { SHOP_RIM })
+        p.words.text(.Middle, 3.0, -12.8, 4.0, SHOP_SUN, hard)
+    }
+    if s.shown == 0 {
+        shop_line(mut p.words, 0.0, 6.0, 11.0, 88.0, SHOP_WHITE, "${q.a} ${if q.plus { "+" } else { "−" }} ${q.b} = ?")
+    } else {
+        // the sum with money: what is paid moves away to the side
+        let t = (if clock > s.shown { clock - s.shown } else { 0 }).to_f32() * kit.STEP
+        let gone = (1.0 - t / 0.7).clamp(0.0, 1.0)
+        let (left, right, one, two) = if q.plus { (q.a, q.b, s.name.clone(), shop_work(s.item.part)) }
+            else if q.change { (q.right, q.b, "Dit krijg je terug", "Dit betaal je") } else { (q.right, q.b, "Dit houd je over", "Dit betaal je") }
+        shop_line(mut p.words, -24.0, -7.0, 4.2, 42.0, SHOP_WHITE, one)
+        shop_line(mut p.words, 24.0, -7.0, 4.2, 42.0, SHOP_WHITE, two)
+        shop_cash(mut p.words, -24.0, -1.6, left, 1.0)
+        shop_cash(mut p.words, 24.0 - 18.0 * gone * gone, -1.6, right, if q.plus { 1.0 } else { 0.62 })
+        shop_line(mut p.words, 0.0, 19.0, 4.2, 88.0, SHOP_SUN,
+            if !q.plus && q.a % 10 < q.b % 10 { "Kijk: 1 briefje = 10 munten. Tel maar na." } else { "Nog niet. Tel het geld maar na." })
+    }
+    for n in 0..3u64 {
+        shop_button(mut p.words, SHOP_ANSWER[n], if s.tried[n] { SHOP_DIM.faded(0.6) } else { SHOP_BLUE }, if s.tried[n] { SHOP_WHITE.faded(0.3) } else { SHOP_WHITE }, 10.0, "${q.answers[n]}")
+    }
+}
+
+// ---- what is kept
+
+/// One line: "autobouwe1", the money, how many were bought, and three figures for each item: car, part, choice.
+pub fn Shop.save(s: Shop) -> str {
+    let out = "autobouwe1 ${s.money} ${s.bought}"
+    for car in 0..SHOP_CARS { for part in 0..SHOP_PARTS { for choice in 1..SHOP_CHOICES {
+        if s.owns(Item { car, part, choice }) { out.push(" $car$part$choice") }
+    } } }
+    out
+}
+/// What isn't such a line gives a new shop. Money is held to what fits into the purse, and items that aren't there are left out.
+pub fn shop_load(text: str) -> Shop {
+    let s = shop_new()
+    if text.len() > 2000 { return s }
+    let words = text.trim().split(" ")
+    if words.len() < 3 || words[0] != "autobouwe1" { return s }
+    let most = std.u64.MAX
+    let money = std.num.parse_u64(words[1]) ?? most
+    let bought = std.num.parse_u64(words[2]) ?? most
+    if money == most || bought == most { return s }
+    s.money = std.num.min(money, SHOP_MOST.to_u64()).to_u32()
+    s.bought = (bought % 10000).to_u32()
+    for n in 3..words.len() {
+        if words[n].len() != 3 { continue }
+        let (a, b, c) = (words[n].byte(0), words[n].byte(1), words[n].byte(2))
+        if a < 48 || a > 57 || b < 48 || b > 57 || c < 49 || c > 57 { continue }
+        s.gives(Item { car: (a - 48).to_u32(), part: (b - 48).to_u32(), choice: (c - 48).to_u32() })
+    }
+    s
+}

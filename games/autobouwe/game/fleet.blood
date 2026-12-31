@@ -368,7 +368,7 @@ pub fn ride_draw(mut p: kit.Picture, r: Ride, o: Place, d: Grime, look: Look) {
         let mud = d.tyres[car][n]
         let spin = kit.turn_about(kit.RIGHT, look.rolled / w.radius * -w.side)
         let side = if w.side > 0.0 { 0.0f32 } else { std.f32.PI }
-        let steer = if w.steers { look.steer * (if r.car == COMBINE { 1.0f32 } else { -1.0 }) } else if w.behind { r.trail } else { 0.0 }
+        let steer = if w.steers { look.steer * (if r.car == COMBINE { -1.0f32 } else { 1.0 }) } else if w.behind { r.trail } else { 0.0 }
         let turn = spin.then(kit.turn_about(kit.UP, side + steer)).then(o.turn)
         let at = o.point(w.at)
         let grown = if w.behind { 1.0 } else { look.grown }

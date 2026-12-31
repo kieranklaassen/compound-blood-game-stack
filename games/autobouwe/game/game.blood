@@ -5,8 +5,10 @@ namespace game
 const CLICK: u32 = 0
 const LEFT: u32 = 1
 const RIGHT: u32 = 2
+const AHEAD: u32 = 3
+const BACK: u32 = 4
 /// The buttons above.
-const DIRTY: u64 = 0
+const GO: u64 = 0
 const HOSE: u64 = 1
 const PORTAL: u64 = 2
 
@@ -25,14 +27,43 @@ const ARROW_Y: f32 = -8.0
 const ARROW: f32 = 14.0
 /// Where the portal waits. Metres; the front of the vehicle is at -z.
 const HOME: f32 = 10.4
+/// The button that sells what is shown.
+const BUY_Y: f32 = 17.6
+const BUY_WIDE: f32 = 40.0
+const BUY_HIGH: f32 = 10.5
 /// How deep a patch sinks until it is gone.
 const SINK: f32 = 0.046
 /// Seconds that the portal takes for one way.
 const WAY: f32 = 8.0
+/// Steps of the dark between outside and the workshop.
+const NIGHT: u32 = 36
 /// Steps that a vehicle takes to roll in.
 const ROLL: u32 = 40
 
+@derive(Copy, Eq)
+enum Mode { Workshop, Outside }
+
 pub struct Play {
+    mode: Mode
+    /// When the mode last changed, and whether one is on the way in: then it gets dark first.
+    turned: u32
+    home_at: Option<u32>
+    /// Whether one has been away from the yard: only then does coming there mean coming home.
+    left: bool
+    drive: Drive
+    friend: Friend
+    walls: Vec<Wall>
+    coins: Vec<Coin>
+    /// For each coin when it was taken, 0 for not.
+    taken: Vec<u32>
+    /// What was last found, and when.
+    found: u32
+    found_at: u32
+    shop: Shop
+    /// What is really on each vehicle: what is shown and not paid for goes off again.
+    fitted: [[u32; 6]; 7]
+    /// When the finger came down, for a tap that hoots.
+    down: u32
     clock: u32
     rides: [Ride; 7]
     car: u32
@@ -120,7 +151,209 @@ fn button(mut p: kit.Picture, corner: kit.Corner, x: f32, back: kit.Color, ink: 
     p.words.text(corner, x, b, if large.len() > 9 { 3.1f32 } else { 4.3 }, ink, large)
 }
 
+/// The vehicle for the driving: metres, and metres a second.
+fn body_of(r: Ride) -> Body {
+    let half_wide = if r.car == COMBINE { 2.5 } else { half_wide(r) }
+    let ahead = ahead_of(r)
+    let behind = if r.long() { 1.3 } else { behind_of(r) }
+    match r.car {
+        0 => Body { half_wide, ahead, behind, base: 2.78, quick: 9.5 },
+        1 => Body { half_wide, ahead, behind, base: 4.55, quick: 13.0 },
+        2 => Body { half_wide, ahead, behind, base: 3.9, quick: 7.0, rear: 2.0 },
+        3 => Body { half_wide, ahead, behind, base: 2.9, quick: 9.0, rear: 1.45 },
+        4 => Body { half_wide, ahead, behind, base: 2.4, quick: 5.5, rear: 1.2 },
+        5 => Body { half_wide, ahead, behind, base: 1.67, quick: 8.0 },
+        _ => Body { half_wide, ahead, behind: 0.6, base: 0.95, quick: 7.0 },
+    }
+}
+/// What stands on a button can be bought: it is shown, but it isn't paid for yet.
+fn Play.wants_to_buy(g: Play) -> Option<Item> {
+    let c = g.car.to_u64()
+    let all = kinds(g.car)
+    let best: Option<Item> = .None
+    let late: u32 = 0
+    for k in 0..all.len() {
+        let it = Item { car: g.car, part: k.to_u32(), choice: g.rides[c].chosen[k] }
+        if !is_free(all[k]) && !g.shop.owns(it) && g.changed[k] >= late { best = .Some(it) ; late = g.changed[k] }
+    }
+    best
+}
+/// What isn't paid for goes off again.
+fn Play.put_back(mut g: Play) {
+    let c = g.car.to_u64()
+    let all = kinds(g.car)
+    for k in 0..all.len() {
+        let choice = g.rides[c].chosen[k]
+        if !is_free(all[k]) && !g.shop.owns(Item { car: g.car, part: k.to_u32(), choice }) { g.rides[c].chosen[k] = g.fitted[c][k] } else { g.fitted[c][k] = choice }
+    }
+}
+/// What the shop calls it: "Banden: modder".
+fn name_of(it: Item) -> str {
+    let kind = kinds(it.car)[it.part.to_u64()]
+    let what = names(it.car, kind)[it.choice.to_u64()].clone()
+    match kind { .Paint => "$what lak", .Rims => "$what velgen", .Tyres => match what { "weg" => "wegbanden", "akker" => "akkerbanden", "modder" => "modderbanden", _ => "dubbele banden" }, .Tracks => "$what rupsbanden", .Boom => "$what giek", _ => what }
+}
+/// Out of the gate, with all coins back in their places.
+fn Play.go_out(mut g: Play) {
+    g.put_back()
+    g.mode = .Outside
+    g.turned = g.clock
+    g.left = false
+    g.hose = false
+    g.home_at = .None
+    g.drive = drive_from(kit.vec3(0.0, 0.0, 0.0), 0.0)
+    g.friend = friend_beside(g.drive, body_of(g.ride()))
+    g.coins = coins()
+    g.taken = [0u32 for _ in 0..g.coins.len()]
+}
+fn Play.come_home(mut g: Play) {
+    g.mode = .Workshop
+    g.turned = g.clock
+    g.came = g.clock
+    g.home_at = .None
+    g.was_dirty = true
+    g.yaw = 0.72
+    g.yaw_was = 0.72
+    g.spin = 0.0
+    let c = g.car.to_u64()
+    g.rides[c].trail = 0.0
+}
+/// The dirt that the wheels throw up: more low down, and each patch in its own time.
+fn Play.gets_dirty(mut g: Play, r: Ride, on: Ground) {
+    let c = r.car.to_u64()
+    let (mud, tyre, dust): (f32, f32, f32) = match on {
+        .Mud => (0.28f32, 1.4f32, 0.0f32), .Field => (0.07, 0.5, 0.01), .Grass => (0.010, 0.05, 0.0), .Dust => (0.012, 0.08, 0.12), .Sand => (0.015, 0.10, 0.05), .Water => (-0.10, -0.9, -0.03), .Road => (0.0, -0.01, 0.004), .Yard => (0.0, 0.0, 0.0),
+    }
+    let much = (g.drive.speed.abs() / 5.0 + g.drive.slip).min(1.3) * kit.STEP
+    if much < 0.0005 { return }
+    for it in groups(r) { if it.skin is .Some(n) { for q in SKIN[n].first..SKIN[n].first + SKIN[n].many {
+        let low = (1.15 - it.point(PATCH[q].at).y * 0.42).clamp(0.12, 1.0)
+        let own = 0.35 + 1.3 * (q.to_f32() * 0.618).fract()
+        g.grime.mud[q] = (g.grime.mud[q] + mud * much * low * own).clamp(0.0, 1.0)
+    } } }
+    for k in 0..wheels(r).len() { g.grime.tyres[c][k] = (g.grime.tyres[c][k] + tyre * much).clamp(0.0, 1.0) }
+    g.grime.dust[c] = (g.grime.dust[c] + dust * much).clamp(0.0, 0.8)
+}
+
 fn horn_of(car: u32) -> f32 { match car { 1 => 0.75, 2 => 0.65, 3 => 0.9, 4 => 0.8, 5 => 1.25, 6 => 2.0, _ => 1.0 } }
+
+fn night(mut p: kit.Picture, dark: f32) { if dark > 0.0 { p.words.box(.Middle, 0.0, 0.0, 400.0, 400.0, 0.0, kit.rgb(0x101418).faded(dark)) } }
+
+/// What there is only outside: the coins, Little E with its rope, and what the wheels throw up.
+fn Play.draw_outside(g: Play, mut p: kit.Picture, r: Ride, o: Place) {
+    let k = p.between
+    for n in 0..g.coins.len() {
+        if g.taken[n] == 0 && g.coins[n].at.minus(p.camera.at).length() < 110.0 { coin_draw(mut p, 0, g.coins[n], p.time) }
+        else if g.taken[n] > 0 && g.clock - g.taken[n] < 50 {
+            p.burst(n + 1, "coin", g.coins[n].at.plus(kit.vec3(0.0, 1.0, 0.0)), (g.clock - g.taken[n]).to_f32() * kit.STEP, kit.Burst { count: 16, speed: 2.6, life: 0.8, size: 0.05, color: SUN, bright: 5.0, falls: 5.0 })
+        }
+    }
+    if r.car != LITTLE {
+        let little = Ride { car: LITTLE, chosen: g.fitted[LITTLE.to_u64()] }
+        let at = Place { at: g.friend.place(k), turn: g.friend.turn(k) }
+        ride_draw(mut p, little, at, g.grime, Look { rolled: g.friend.rolled, sees: o.at.plus(kit.vec3(0.0, 1.6, 0.0)), clock: p.time })
+        if g.friend.rope(g.drive, body_of(r), k) is .Some(ends) {
+            let line = ends.1.minus(ends.0)
+            let far = line.length()
+            p.add(kit.Thing { shape: .Cylinder, at: ends.0.plus(line.times(0.5)), size: kit.vec3(0.05, far, 0.05), turn: kit.turn_from_to(kit.UP, line.times(1.0 / far.max(0.01))), color: kit.rgb(0xD9A441) })
+        }
+        if g.friend.says() is .Some(words) { p.label(at.at.plus(kit.vec3(0.0, 2.1, 0.0)), 5.0, WHITE, words) }
+    }
+    let on = ground(g.drive.at.x, g.drive.at.z)
+    let quick = g.drive.speed.abs() / 6.0 + g.drive.slip
+    if quick > 0.12 {
+        let (color, falls, size): (kit.Color, f32, f32) = match on { .Mud => (kit.rgb(0x5A4028), 9.0f32, 0.09f32), .Field => (kit.rgb(0x6E5236), 8.0, 0.07), .Water => (kit.rgb(0xD5ECF8), 7.0, 0.09), .Dust => (kit.rgb(0xC9B08A), -0.3, 0.55), .Sand => (kit.rgb(0xD8C08E), 1.0, 0.35), _ => (WHITE, 0.0, 0.0) }
+        if size > 0.0 {
+            let round = wheels(r)
+            for n in 0..round.len() {
+                if n % 3 == 2 && round.len() > 6 { continue }
+                let w = round[n]
+                p.stream(n + 20, "wheel", o.point(kit.vec3(w.at.x, 0.12, w.at.z + w.radius * 0.7)), kit.Burst { look: .Smoke, count: 12, speed: 1.2 + 2.2 * quick.min(1.5), life: if falls < 2.0 { 1.4 } else { 0.7 }, size, color, bright: 0.9, falls, way: o.turn.apply(kit.vec3(0.0, 0.55, 0.85)), spread: 0.35 })
+            }
+        }
+    }
+}
+/// A corner of the arrow, turned the way (x, y).
+fn turned_at(x: f32, y: f32, u: f32, v: f32) -> str { "${50.0 + (x * u - y * v)} ${50.0 + (y * u + x * v)}" }
+fn Play.words_outside(g: Play, mut p: kit.Picture) {
+    shop_purse(g.shop, mut p)
+    button(mut p, .Top, upper_x(0), INK, WHITE, "Terug naar", "werkplaats")
+    // an arrow that points home
+    let to = kit.vec3(0.0, 0.0, 0.0).minus(g.drive.at)
+    let far = to.length()
+    if far > 25.0 {
+        let c = p.camera
+        let (a, b) = (to.dot(c.right()), to.dot(kit.vec3(c.ahead.x, 0.0, c.ahead.z).unit()))
+        let l = (a * a + b * b).sqrt().max(0.01)
+        let (x, y) = (a / l, -b / l)
+        p.words.box(.Top, upper_x(1), UP, WIDE, HIGH, 2.5, INK.faded(0.86))
+        p.words.icon(.Top, upper_x(1) - 5.0, UP + 2.5, 8.0, SUN, "M${turned_at(x, y, 42.0, 0.0)} L${turned_at(x, y, -30.0, 30.0)} L${turned_at(x, y, -14.0, 0.0)} L${turned_at(x, y, -30.0, -30.0)} Z")
+        p.words.text(.Top, upper_x(1) + 4.5, UP + 4.4, 4.0, WHITE, "${far.to_u32()} m")
+    }
+    let age = g.clock - g.found_at
+    if g.found_at > 0 && age < 80 { p.words.text(.Middle, 0.0, -20.0 - age.to_f32() * 0.12, 8.0, SUN.faded((2.0 - age.to_f32() / 40.0).min(1.0)), "+ € ${g.found}") }
+    if g.clock - g.turned < 420 && !g.left { p.words.text(.Bottom, 0.0, 6.0, 4.2, WHITE, "Houd je vinger op het scherm en stuur. Zoek de munten!") }
+    if g.drive.stuck_for > 0.7 { p.words.text(.Bottom, 0.0, 12.0, 5.0, WHITE, "Je zit vast in de modder! Little E komt helpen.") }
+    drive_stick(g.drive, mut p)
+}
+
+/// One step outside: driving, dirt, coins, and the way home.
+fn Play.outside(mut g: Play, i: kit.Input, mut s: kit.Sound) {
+    let c = g.car.to_u64()
+    let r = g.ride()
+    let body = body_of(r)
+    if g.home_at is .Some(since) {
+        if g.clock - since >= NIGHT { g.come_home() ; return }
+    }
+    let on_button = i.pressed(CLICK) && kit.over_at(i.now, .Top, upper_x(0), UP, WIDE, HIGH)
+    if on_button && g.home_at.is_none() { g.home_at = .Some(g.clock) ; s.play(.Own(1), kit.How {}) }
+    let (gas, wheel) = wants(mut g.drive, i, CLICK, [AHEAD, BACK, LEFT, RIGHT])
+    if on_button || g.home_at.is_some() { g.drive.let_go() ; gas = 0.0 ; wheel = 0.0 }
+    // a tap hoots
+    if i.pressed(CLICK) { g.down = g.clock ; g.point = (i.now.point_x, i.now.point_y) ; g.on_button = on_button }
+    if i.let_go(CLICK) && !g.on_button && g.clock - g.down < 14 && (i.now.point_x - g.point.0).abs() + (i.now.point_y - g.point.1).abs() < 0.04 {
+        g.horn = g.clock
+        s.play(.Own(0), kit.How { pitch: horn_of(g.car) })
+    }
+    let grip = g.drive.grip(body, r.tyre())
+    // the smallest one is too light to sink
+    if r.car == LITTLE { grip = grip.max(0.45) }
+    let yaw = g.drive.yaw
+    let speed = g.drive.speed
+    g.drive.step(body, gas, wheel, grip, g.walls)
+    if r.car != LITTLE { g.friend.step(mut g.drive, body) }
+    if g.drive.bump > 0.8 { s.play(.Own(8), kit.How { loud: (g.drive.bump / 6.0).clamp(0.2, 0.9) }) }
+    // what hangs behind follows its hook
+    if r.long() {
+        let turn = kit.turn_between(yaw, g.drive.yaw)
+        let long = if r.car == LITTLE { 1.7f32 } else { 4.6 }
+        g.rides[c].trail = (r.trail - turn - speed * kit.STEP / long * r.trail.sin()).clamp(-1.1, 1.1)
+    }
+    let on = ground(g.drive.at.x, g.drive.at.z)
+    let before = g.grime.tyres[c][0]
+    g.gets_dirty(r, on)
+    if before < 0.3 && g.grime.tyres[c][0] >= 0.3 { s.play(.Own(2), kit.How {}) }
+    s.hold(.Own(6), kit.How { loud: 0.28 + 0.25 * gas.abs(), pitch: horn_of(g.car).min(1.4) * (0.8 + 0.7 * (g.drive.speed.abs() / body.quick) + 0.35 * g.drive.slip) })
+    if on == .Water && g.drive.speed.abs() > 0.5 { s.hold(.Own(3), kit.How { loud: 0.4 }) }
+    // the coins: near the vehicle's middle line
+    let way = kit.turn_about(kit.UP, g.drive.yaw).apply(kit.AHEAD)
+    for k in 0..g.coins.len() {
+        if g.taken[k] != 0 { continue }
+        let to = g.coins[k].at.minus(g.drive.at)
+        let along = to.dot(way).clamp(-body.behind, body.ahead)
+        let off = to.minus(way.times(along))
+        if off.x * off.x + off.z * off.z < (body.half_wide + 0.7) * (body.half_wide + 0.7) {
+            g.taken[k] = g.clock
+            g.shop.earn(g.coins[k].euros)
+            g.found = g.coins[k].euros
+            g.found_at = g.clock
+            s.play(.Own(7), kit.How { pitch: 1.0 + g.coins[k].euros.to_f32() * 0.02 })
+        }
+    }
+    let far = g.drive.at.x * g.drive.at.x + g.drive.at.z * g.drive.at.z
+    if far > 30.0 * 30.0 { g.left = true }
+    if g.left && g.home_at.is_none() && is_home(g.drive.at) { g.home_at = .Some(g.clock) }
+}
 
 impl kit.Game for Play {
     fn about() -> kit.About {
@@ -128,6 +361,9 @@ impl kit.Game for Play {
             .action("tap", ["Mouse0"])
             .action("left", ["KeyA", "ArrowLeft"])
             .action("right", ["KeyD", "ArrowRight"])
+            .action("ahead", ["KeyW", "ArrowUp"])
+            .action("back", ["KeyS", "ArrowDown"])
+            .saves("autobouwe", 1)
             .mouse(.Point).even().touch()
             .add_models(FILES)
             .add_models(mud_files())
@@ -138,27 +374,18 @@ impl kit.Game for Play {
             .recipe("water", kit.loop_of(2.0).rush(kit.Rush { hz: 2600.0, loud: 0.5 }))
             .recipe("brushes", kit.loop_of(2.0).hum(kit.Hum { hz: 70.0, rich: 0.5 }).rush(kit.Rush { hz: 700.0, loud: 0.5, beat: 7.0 }))
             .recipe("clean", kit.once(1.4).strike(kit.Strike { of: .Glass, hz: 1046.0, ring: 0.9, bright: 0.4 }).strike(kit.Strike { of: .Glass, at: 0.12, hz: 1318.0, ring: 0.9, bright: 0.4 }).strike(kit.Strike { of: .Glass, at: 0.24, hz: 1568.0, ring: 1.0, bright: 0.4 }).room(0.3))
+            .recipe("motor", kit.loop_of(2.0).hum(kit.Hum { hz: 55.0, rich: 0.8 }).rush(kit.Rush { hz: 240.0, loud: 0.25, beat: 13.0 }))
+            .recipe("coin", kit.once(0.6).strike(kit.Strike { of: .Metal, hz: 1480.0, ring: 0.35, bright: 0.5 }).strike(kit.Strike { of: .Metal, at: 0.07, hz: 1975.0, ring: 0.45, bright: 0.5 }).room(0.2))
+            .recipe("bump", kit.once(0.35).strike(kit.Strike { of: .Wood, hz: 90.0, ring: 0.12, bright: 0.2 }).air(kit.Air { hz: 260.0, down: 0.08, loud: 0.4 }))
     }
-    fn meshes(_level: u32) -> Vec<kit.Mesh> {
-        let r = kit.dice(5, "grass")
-        let grass = kit.Mesh.new()
-        for _ in 0..2200u32 {
-            let a = r.range_f32(0.0, std.f32.TAU)
-            let far = r.range_f32(15.5, 34.0)
-            let tall = r.range_f32(0.10, 0.34)
-            kit.tuft(mut grass, mut r, kit.vec3(a.sin() * far, 0.0, a.cos() * far), tall, 6, kit.rgb(0x3E6B2C), kit.rgb(0x93A850))
-        }
-        let bush = kit.ball_mesh(28)
-        for n in 0..bush.corners.len() {
-            let c = bush.corners[n]
-            let d = 1.0 + 0.09 * (c[0] * 17.0 + c[1] * 11.0).sin() + 0.07 * (c[2] * 21.0 - c[1] * 15.0).sin() + 0.05 * (c[0] * 37.0 + c[2] * 31.0).sin()
-            bush.corners[n] = [c[0] * d, c[1] * d, c[2] * d, c[3], c[4], c[5]]
-        }
-        [grass, bush]
-    }
+    fn meshes(_level: u32) -> Vec<kit.Mesh> { world_meshes() }
 
     fn start(_seed: u64, _detail: u32) -> Self {
-        let g = Play { clock: 1000, rides: [fresh(0), fresh(1), fresh(2), fresh(3), fresh(4), fresh(5), fresh(6)], car: 0, came: 0, side: 1.0, changed: [0, 0, 0, 0, 0, 0], yaw: 0.72, tilt: 0.20, away: 1.0, yaw_was: 0.72, tilt_was: 0.20, away_was: 1.0,
+        let drive = drive_from(kit.vec3(0.0, 0.0, 0.0), 0.0)
+        let none: [u32; 6] = [0, 0, 0, 0, 0, 0]
+        let g = Play { mode: .Workshop, turned: 0, home_at: .None, left: false, drive, friend: friend_from(kit.vec3(3.0, 0.0, 6.0), 0.0), walls: walls(), coins: coins(), taken: [],
+            found: 0, found_at: 0, shop: shop_new(), fitted: [none, none, none, none, none, none, none], down: 0,
+            clock: 1000, rides: [fresh(0), fresh(1), fresh(2), fresh(3), fresh(4), fresh(5), fresh(6)], car: 0, came: 0, side: 1.0, changed: [0, 0, 0, 0, 0, 0], yaw: 0.72, tilt: 0.20, away: 1.0, yaw_was: 0.72, tilt_was: 0.20, away_was: 1.0,
             fit: 11.0, fit_was: 11.0, middle: -1.5, middle_was: -1.5,
             spin: 0.0, point: (0.0, 0.0), moved: 0.0, on_button: false, touched: false, horn: 0,
             grime: grime_new(), hose: false, jet: .None, portal: .None, at_portal: HOME, at_portal_was: HOME, shone: 0, was_dirty: true }
@@ -176,6 +403,16 @@ impl kit.Game for Play {
         g.at_portal_was = g.at_portal
         let c = g.car.to_u64()
         let r = g.ride()
+        if g.mode == .Outside { g.outside(i, mut s) ; return }
+        if g.shop.is_open() {
+            if g.shop.step(i, CLICK, g.clock, mut s) is .Some(it) {
+                g.fitted[c][it.part.to_u64()] = it.choice
+                g.changed[it.part.to_u64()] = g.clock
+            }
+            g.point = (i.now.point_x, i.now.point_y)
+            g.on_button = true
+            return
+        }
         let (fit, middle) = view_of(r)
         g.fit = glide(g.fit, fit, 0.06)
         g.middle = glide(g.middle, middle, 0.06)
@@ -199,6 +436,11 @@ impl kit.Game for Play {
                     s.play(.Own(1), kit.How { pitch: kit.semitones(k.to_f32() * 2.0) })
                 }
             }
+            if g.wants_to_buy() is .Some(it) && kit.over_at(i.now, .Bottom, 0.0, BUY_Y, BUY_WIDE, BUY_HIGH) {
+                g.on_button = true
+                g.shop.offer(it, name_of(it), g.clock)
+                s.play(.Own(1), kit.How {})
+            }
             for side in [-1.0f32, 1.0] {
                 if kit.over_at(i.now, .Middle, side * ARROW_X, ARROW_Y, ARROW, ARROW * 1.4) { g.on_button = true ; go = if side > 0.0 { 1 } else { -1 } }
             }
@@ -206,7 +448,7 @@ impl kit.Game for Play {
                 if kit.over_at(i.now, .Top, upper_x(k), UP, WIDE, HIGH) {
                     g.on_button = true
                     match k {
-                        DIRTY => { g.grime.all(r, 1.0) ; g.changed[2] = g.clock ; s.play(.Own(2), kit.How {}) }
+                        GO => if g.portal.is_none() { g.go_out() ; s.play(.Own(0), kit.How { pitch: horn_of(g.car) }) ; return }
                         HOSE => { g.hose = !g.hose ; s.play(.Own(1), kit.How {}) }
                         _ => if g.portal.is_none() { g.portal = .Some(g.clock) ; s.play(.Own(1), kit.How { pitch: 0.7 }) }
                     }
@@ -232,6 +474,7 @@ impl kit.Game for Play {
         g.away = (g.away * (1.0 - i.now.wheel * 0.06)).clamp(0.45, 1.35)
         if go != 0 && g.portal.is_none() {
             g.touched = true
+            g.put_back()
             g.car = (g.car + (if go > 0 { 1 } else { CARS - 1 })) % CARS
             g.came = g.clock
             g.side = go.to_f32()
@@ -278,47 +521,60 @@ impl kit.Game for Play {
         }
     }
 
+    fn save(g: Self, mut s: kit.Save) {
+        s.text("shop", g.shop.save())
+        s.count("car", g.car.to_i64())
+        for k in 0..7u64 {
+            s.counts("fitted$k", [g.fitted[k][n].to_i64() for n in 0..6u64])
+            s.number("dirt$k", g.grime.much(Ride { car: k.to_u32(), chosen: g.fitted[k] }))
+        }
+    }
+    fn load(mut g: Self, s: kit.Saved) -> bool {
+        g.shop = shop_load(s.text("shop", 2000) ?? "")
+        g.car = (s.count("car", 0, 6) ?? 0).to_u32()
+        for k in 0..7u64 {
+            let car = k.to_u32()
+            let all = kinds(car)
+            if s.counts("fitted$k", 6, 0, 7) is .Some(row) {
+                for n in 0..all.len() {
+                    let choice = row[n].to_u32()
+                    if choice.to_u64() < names(car, all[n]).len() && (is_free(all[n]) || g.shop.owns(Item { car, part: n.to_u32(), choice })) { g.fitted[k][n] = choice ; g.rides[k].chosen[n] = choice }
+                }
+            }
+            g.grime.all(g.rides[k], s.number("dirt$k", 0.0, 1.0) ?? 1.0)
+        }
+        true
+    }
+
     fn draw(g: Self, mut p: kit.Picture) {
         let k = p.between
-        p.camera = eye(glide(g.yaw_was, g.yaw, k), glide(g.tilt_was, g.tilt, k), glide(g.away_was * g.fit_was, g.away * g.fit, k), glide(g.middle_was, g.middle, k))
+let out = g.mode == .Outside
+        let r = g.ride()
+        let body = body_of(r)
+        p.camera = if out { g.drive.camera(body, k) } else { eye(glide(g.yaw_was, g.yaw, k), glide(g.tilt_was, g.tilt, k), glide(g.away_was * g.fit_was, g.away * g.fit, k), glide(g.middle_was, g.middle, k)) }
         p.time = g.clock.to_f32() * kit.STEP
-        p.sun = kit.vec3(0.55, 0.62, -0.50)
-        p.sun_color = kit.rgb(0xFFE6BE)
-        p.sky = kit.rgb(0x3F78B8)
-        p.horizon = kit.rgb(0xD6DFDD)
-        p.shade = 0.50
-        p.haze = 160.0
-        p.wind = kit.Wind { strong: 0.35 }
+        world_light(mut p)
+        p.sun = kit.vec3(0.60, 0.60, -0.12)
         p.wet = .Some(kit.Wet { level: 0.0, much: 0.36 })
 
-        // the yard: concrete slabs, grass round them, a hedge
-        p.add(kit.Thing { shape: .Box, at: kit.vec3(0.0, -0.56, 0.0), size: kit.vec3(140.0, 1.0, 140.0), color: kit.rgb(0x5E7F38), stuff: .Grass })
-        for a in 0..5u32 { for b in 0..5u32 {
-            p.add(kit.Thing { shape: .Box, at: kit.vec3(a.to_f32() * 4.5 - 9.0, -0.25, b.to_f32() * 4.5 - 7.0), size: kit.vec3(4.46, 0.5, 4.46), color: kit.rgb(0xA9A59B), stuff: .Limestone, old: true, seed: a * 5 + b })
-        } }
-        p.add(kit.Thing { shape: .Own(0), at: kit.vec3(0.0, -0.06, 2.0), stuff: .Leaves, thin: true, casts: false, sway: 0.10 })
-        for n in 0..44u32 {
-            let a = n.to_f32() * std.f32.TAU / 44.0
-            let big = 3.0 + 1.5 * (n.to_f32() * 2.7).sin()
-            let far = 38.0 + 5.0 * (n.to_f32() * 4.1).sin()
-            p.add(kit.Thing { shape: .Own(1), at: kit.vec3(a.sin() * far, big * 0.30, a.cos() * far), size: kit.vec3(7.6, big * 1.8, 6.0),
-                turn: kit.turn_about(kit.UP, a + n.to_f32()), color: kit.rgb(0x466B34), stuff: .Leaves, seed: n, casts: false })
-        }
-
+        world_draw(mut p, 0, p.time)
         // the vehicle: it rolls in, dips when something is put on it, and when it hoots
-        let r = g.ride()
         let shake: f32 = 0.0
         for n in 0..6u64 { shake += springs(g.clock - g.changed[n]) * (if n == 0 { 0.0f32 } else { 0.035 }) }
         shake += springs(g.clock - g.horn) * 0.018
         let nod = kit.turn_about(kit.RIGHT, springs(g.clock - g.changed[3]) * -0.02 + springs(g.clock - g.horn) * 0.008)
         let age = ((g.clock - g.came).to_f32() / ROLL.to_f32()).min(1.0)
-        let in_from = (1.0 - age) * (1.0 - age) * 13.0
-        let o = Place { at: kit.vec3(0.0, shake * (if r.car == LITTLE { 0.5f32 } else { 1.0 }), in_from), turn: nod }
-        ride_draw(mut p, r, o, g.grime, Look { lit: r.has(.Lights) == 1 || (g.horn > 0 && g.clock - g.horn < 24), rolled: -in_from, grown: 1.0 + springs(g.clock - g.changed[2]) * 0.06, sees: p.camera.at, clock: p.time })
+        let in_from = if out { 0.0f32 } else { (1.0 - age) * (1.0 - age) * 13.0 }
+        let sway = shake * (if r.car == LITTLE { 0.5f32 } else { 1.0 })
+        let o = if out { Place { at: g.drive.place(k).plus(kit.vec3(0.0, sway, 0.0)), turn: nod.then(g.drive.turn(k)) } } else { Place { at: kit.vec3(0.0, sway, in_from), turn: nod } }
+        ride_draw(mut p, r, o, g.grime, Look { lit: r.has(.Lights) == 1 || (g.horn > 0 && g.clock - g.horn < 24), rolled: if out { g.drive.rolled } else { -in_from }, steer: if out { g.drive.steer } else { 0.0 },
+            grown: 1.0 + springs(g.clock - g.changed[2]) * 0.06, sees: p.camera.at, clock: p.time })
+        if out { g.draw_outside(mut p, r, o) }
 
         // the wash
+        if out && g.drive.at.length() > 60.0 { return }
         let z = glide(g.at_portal_was, g.at_portal, k)
-        p.see = .Some(kit.See { at: kit.vec3(0.0, 1.2, g.middle), wide: 5.5 })
+        if !out { p.see = .Some(kit.See { at: kit.vec3(0.0, 1.2, g.middle), wide: 5.5 }) }
         let tall = if r.car == TRACTOR || r.car == COMPACT || r.car == LITTLE { 1.0f32 } else { 1.13 }
         for x in [-2.95f32, 2.95] { p.add(kit.Thing { shape: .Box, at: kit.vec3(x, 0.012, 2.0), size: kit.vec3(0.10, 0.03, 19.0), color: kit.rgb(0x6E7276), metal: 1.0, rough: 0.35 }) }
         p.add(kit.Thing { shape: .Model(F_PORTAL), at: kit.vec3(0.0, 0.0, z), size: kit.vec3(1.0, tall, 1.0), glow: if g.portal.is_some() { 3.0 } else { -0.5 }, lights: false, opens: true })
@@ -371,6 +627,11 @@ impl kit.Game for Play {
             } } }
         }
 
+        // it gets dark for a moment between outside and inside
+        let dark = if g.home_at is .Some(since) { ((g.clock - since).to_f32() / (NIGHT - 4).to_f32()).min(1.0) } else if g.mode == .Workshop && g.turned > 0 { (1.0 - (g.clock - g.turned).to_f32() / 30.0).max(0.0) } else { 0.0 }
+        if out { g.words_outside(mut p) ; night(mut p, dark) ; return }
+        shop_purse(g.shop, mut p)
+        if g.shop.is_open() { g.shop.draw(mut p, g.clock) ; return }
         p.words.text(.Top, 0.0, 17.6, 5.4, WHITE, if g.car == COMPACT || g.car == LITTLE { car_name(g.car) } else { "Aron ${car_name(g.car)}" })
         p.words.text(.Top, 0.0, 23.6, 3.4, WHITE.faded(0.85), car_says(g.car))
         let all = kinds(g.car)
@@ -382,10 +643,16 @@ impl kit.Game for Play {
             p.words.box(.Middle, side * ARROW_X, ARROW_Y, ARROW, ARROW * 1.4, 2.5, INK.faded(0.70))
             p.words.icon(.Middle, side * ARROW_X, ARROW_Y, ARROW, WHITE, if side > 0.0 { "M35 18 L70 50 L35 82 L26 72 L50 50 L26 28 Z" } else { "M65 18 L30 50 L65 82 L74 72 L50 50 L74 28 Z" })
         }
+        if g.wants_to_buy() is .Some(it) {
+            p.words.box(.Bottom, 0.0, BUY_Y, BUY_WIDE, BUY_HIGH, 3.0, SUN)
+            p.words.text(.Bottom, 0.0, BUY_Y + 2.6, 5.4, INK, "Koop voor € ${price(it)}")
+        }
         let much = g.grime.much(r)
-        button(mut p, .Top, upper_x(DIRTY), INK, WHITE, "Modder", if much > 0.7 { "heel vies" } else if much > 0.3 { "vies" } else if much > 0.012 { "beetje vies" } else { "schoon" })
+        button(mut p, .Top, upper_x(GO), kit.rgb(0x2C7A32), WHITE, "Rijden", "naar buiten")
+        p.words.text(.Top, 0.0, 28.0, 3.4, SUN, if much > 0.7 { "heel vies" } else if much > 0.3 { "vies" } else if much > 0.012 { "beetje vies" } else { "schoon" })
         button(mut p, .Top, upper_x(HOSE), if g.hose { WATER } else { INK }, WHITE, "Spuiten", if g.hose { "aan" } else { "uit" })
         button(mut p, .Top, upper_x(PORTAL), if g.portal.is_some() { WATER } else { INK }, WHITE, "Wasstraat", if g.portal.is_some() { "bezig" } else { "start" })
+        night(mut p, dark)
     }
 
     fn state(_g: Self) -> kit.State { .Playing }
@@ -408,6 +675,12 @@ impl kit.Game for Play {
     fn numbers(g: Self, mut n: kit.Numbers) {
         n.count("car", g.car.to_i64())
         for k in 0..6u64 { n.count("chosen$k", g.ride().chosen[k].to_i64()) }
+        n.flag("outside", g.mode == .Outside)
+        n.count("money", g.shop.money.to_i64())
+        n.number("x", g.drive.at.x)
+        n.number("z", g.drive.at.z)
+        n.number("speed", g.drive.speed)
+        n.number("stuck", g.drive.stuck_for)
         n.number("dirt", g.grime.much(g.ride()))
         n.number("yaw", g.yaw)
         n.number("portal", g.at_portal)
