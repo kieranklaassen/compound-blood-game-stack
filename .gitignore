@@ -1,0 +1,10 @@
+.stack/
+dist/
+node_modules/
+.blood/
+__pycache__/
+*.log
+.DS_Store
+.env
+.env.*
+characters/*/out/

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>blood2D</title>
+<style>
+html, body { margin: 0; height: 100%; background: #0f1115; overflow: hidden }
+body { display: grid; place-items: center }
+canvas { display: block; touch-action: none; user-select: none; -webkit-user-select: none; height: min(100vh, 177.78vw); aspect-ratio: 9 / 16 }
+p { position: absolute; max-width: 30em; padding: 24px; color: #eee; font: 16px/1.5 system-ui, sans-serif }
+</style>
+<canvas></canvas>
+<script type="module">
+import { start } from './blood2d.mjs'
+const key = location.hash.slice(1)
+try {
+  if (!/^[a-z][a-z0-9-]*$/.test(key)) throw new Error('its name is missing from the address.')
+  window.game = await start(document.querySelector('canvas'), key)
+} catch (error) {
+  const line = document.createElement('p')
+  line.textContent = `The game did not start: ${error.message}`
+  document.body.append(line)
+}
+</script>
+</html>

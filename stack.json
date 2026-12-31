@@ -1,0 +1,17 @@
+{
+  "engines": {
+    "orc": { "source": "https://github.com/TheOrcDev/orc-blood", "commit": "03cd0ac5f839644112ce9d333f2a00b27356bba1", "blood": "0.0.26" },
+    "bloodrig": { "source": "https://github.com/Eliasdevai/bloodrig", "commit": "23c182459bcf6b69a505cc7bec62def6e659d387" },
+    "bloodlathe": { "source": "https://github.com/Sstobo/bloodlathe", "commit": "18f1665d24f8c48da2ca93828a3e8141fca4241c", "optional": true },
+    "blood2d": { "source": "https://github.com/sapatevaibhav/blood2D", "commit": "06e8320edbd245f485932be73d0b01038579b294", "vendored": "engines/blood2d" }
+  },
+  "blood": {
+    "version": "0.0.28",
+    "from": "https://github.com/anomalyco/blood/releases/download",
+    "archives": {
+      "linux-x64": ["blood-0.0.28-linux-x86_64.tar.gz", "6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b"],
+      "linux-arm64": ["blood-0.0.28-linux-arm64.tar.gz", "657610f36a2c0b04148a651f2f1308f58ef304e11f2991a4b7e0ad2207db1bce"],
+      "darwin-arm64": ["blood-0.0.28-macos-arm64.tar.gz", "67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1"]
+    }
+  }
+}

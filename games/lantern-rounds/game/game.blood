@@ -1,0 +1,290 @@
+/// Lantern Rounds. A mushroom peddler gathers eight glowing caps in a night garden before the moss golem reaches him.
+/// Both figures come out of bloodrig recipes. Nothing moves before the first key.
+namespace game
+
+const LEFT: u32 = 0
+const RIGHT: u32 = 1
+const AHEAD: u32 = 2
+const BACK: u32 = 3
+const JUMP: u32 = 4
+const AGAIN: u32 = 5
+
+const CAPS: u64 = 8
+const HALF: f32 = 15.0
+/// How tall they stand, metres, and how fast the golem goes at first.
+const TALL: f32 = 1.5
+const GOLEM: f32 = 3.4
+const SLOW: f32 = 1.5
+const REACH: f32 = 1.45
+const CREAM: kit.Color = kit.Color { r: 244, g: 234, b: 212 }
+const EMBER: kit.Color = kit.Color { r: 255, g: 178, b: 92 }
+
+pub struct Play {
+    hero: kit.Walker
+    eye: kit.Follow
+    level: Vec<kit.Solid>
+    ways: kit.Ways
+    /// Where the caps still stand, and which of the four colours each has.
+    caps: Vec<(kit.Vec3, u32)>
+    peddler: kit.Actor
+    golem: kit.Actor
+    golem_at: kit.Vec3
+    way: kit.Vec3
+    state: kit.State
+    clock: u32
+    ended: u32
+    picked: u32
+    picked_at: kit.Vec3
+    seed: u64
+    detail: u32
+}
+
+fn tint(k: u32) -> kit.Color {
+    match k % 4 { 0 => kit.rgb(0x63E6FF), 1 => kit.rgb(0xFF7AB4), 2 => kit.rgb(0x9CFF7A), _ => kit.rgb(0xFFC94D) }
+}
+
+/// Eight places round the garden; the seed moves each a little.
+fn places(seed: u64) -> Vec<(kit.Vec3, u32)> {
+    let r = kit.dice(seed, "caps")
+    let out: Vec<(kit.Vec3, u32)> = []
+    for k in 0..CAPS {
+        let a = k.to_f32() * std.f32.TAU / CAPS.to_f32() + r.range_f32(-0.15, 0.15)
+        let far = if k % 2 == 0 { 11.6 } else { 6.4 }
+        out.push((kit.vec3(a.sin() * far, 0.0, a.cos() * far), k.to_u32()))
+    }
+    out
+}
+
+fn rocks() -> Vec<(kit.Vec3, f32, f32)> {
+    [
+        (kit.vec3(-3.6, 0.0, -2.8), 1.5, 1.9), (kit.vec3(4.2, 0.0, -1.2), 1.2, 1.3), (kit.vec3(-8.4, 0.0, 2.6), 1.7, 2.3),
+        (kit.vec3(8.8, 0.0, 4.0), 1.5, 1.7), (kit.vec3(1.4, 0.0, -9.0), 1.8, 2.2), (kit.vec3(-1.8, 0.0, 10.2), 1.3, 1.3),
+        (kit.vec3(9.6, 0.0, -8.0), 1.4, 2.6), (kit.vec3(-9.8, 0.0, -8.6), 1.6, 2.4),
+    ]
+}
+
+fn garden() -> Vec<kit.Solid> {
+    let out = kit.room(HALF * 2.0, HALF * 2.0, 3.0, 0.5)
+    for (at, wide, high) in rocks() { out.push(kit.cylinder(at.plus(kit.UP.times(high * 0.5)), wide * 0.86, high)) }
+    out
+}
+
+fn begins(seed: u64, detail: u32) -> Play {
+    let level = garden()
+    let at = kit.vec3(0.0, 0.0, 3.0)
+    let hero = kit.walker(at)
+    hero.step(kit.Vec3 {}, false, false, level)
+    let there = kit.vec3(0.0, 0.0, -13.0)
+    let peddler = kit.actor("peddler.glb", TALL, at)
+    peddler.play("idle")
+    peddler.step(at, kit.vec3(0.0, 0.0, 1.0))
+    let golem = kit.actor("golem.glb", 3.5, there)
+    golem.nimble = 2.4
+    golem.play("idle")
+    golem.step(there, kit.vec3(0.0, 0.0, 1.0))
+    let eye = kit.follow(at, level)
+    eye.tilt = -0.52
+    eye.away = 8.4
+    eye.jump_to(at, level)
+    Play {
+        hero, eye, ways: kit.ways(level, 0.9), level, caps: places(seed), peddler, golem, golem_at: there, way: kit.vec3(0.0, 0.0, 1.0),
+        state: .Menu, clock: 0, ended: 0, picked: 0, picked_at: at, seed, detail,
+    }
+}
+
+impl kit.Game for Play {
+    fn about() -> kit.About {
+        kit.about("Lantern Rounds")
+            .action("left", ["KeyA", "ArrowLeft"])
+            .action("right", ["KeyD", "ArrowRight"])
+            .action("ahead", ["KeyW", "ArrowUp"])
+            .action("back", ["KeyS", "ArrowDown"])
+            .action("jump", ["Space"])
+            .action("again", ["KeyR", "Enter"])
+            .thumbs([JUMP, AGAIN])
+            .recipe("chime", kit.once(1.6).strike(kit.Strike { of: .String, hz: 587.33, ring: 1.4, bright: 0.6 }).room(0.35))
+            .recipe("thud", kit.once(0.4).slide(kit.Slide { hz: 92.0, to: 40.0, within: 0.06, down: 0.3, rich: 0.3 }).air(kit.Air { hz: 500.0, down: 0.04, loud: 0.4 }))
+            .preload("chime")
+    }
+    fn figures() -> Vec<str> { ["peddler.glb", "golem.glb"] }
+
+    fn meshes(_level: u32) -> Vec<kit.Mesh> {
+        // 0: grass over the whole garden. 1: a rock, dented by numbers.
+        let r = kit.dice(11, "grass")
+        let grass = kit.Mesh.new()
+        for _ in 0..1300u32 {
+            let at = kit.vec3(r.range_f32(-HALF, HALF), 0.0, r.range_f32(-HALF, HALF))
+            let high = r.range_f32(0.12, 0.42)
+            kit.tuft(mut grass, mut r, at, high, 6, kit.rgb(0x3F7A52), kit.rgb(0x88A860))
+        }
+        let rock = kit.ball_mesh(26)
+        for i in 0..rock.corners.len() {
+            let c = rock.corners[i]
+            let d = 1.0 + 0.10 * (c[0] * 9.0 + c[1] * 5.0).sin() + 0.07 * (c[2] * 13.0 - c[1] * 7.0).sin()
+            rock.corners[i] = [c[0] * d, c[1] * d, c[2] * d, c[3], c[4], c[5]]
+        }
+        [grass, rock]
+    }
+
+    fn start(seed: u64, detail: u32) -> Self { begins(seed, detail) }
+
+    fn step(mut g: Self, i: kit.Input, mut s: kit.Sound) {
+        g.clock += 1
+        if i.pressed(AGAIN) && g.state != .Menu {
+            let on = begins(g.seed + 1, g.detail)
+            on.state = .Playing
+            g = on
+            return
+        }
+        if g.state == .Menu && i.now.held != 0 { g.state = .Playing }
+        let on = g.state == .Playing
+        let want = if on { kit.wish(i.axis(LEFT, RIGHT), i.axis(BACK, AHEAD), 0.0) } else { kit.Vec3 {} }
+        g.hero.step(want, on && i.pressed(JUMP), on && i.holds(JUMP), g.level)
+        if g.hero.steer.jumped { s.play(.Jump, kit.How {}) }
+        g.eye.step(g.hero.at, 0.0, 0.0, g.level)
+        if want.length() > 0.1 { g.way = want }
+
+        if on {
+            // the golem finds its way round the rocks, and hurries a little more for every cap that is gone
+            g.ways.lead_to(g.hero.at)
+            let fast = SLOW + 0.16 * (CAPS - g.caps.len()).to_f32()
+            let go = g.ways.from(g.golem_at)
+            g.golem_at = g.golem_at.plus(go.times(fast * kit.STEP))
+            let near = g.hero.at
+            let mine: Option<u64> = .None
+            for k in 0..g.caps.len() { if g.caps[k].0.minus(near).length() < 1.05 { mine = .Some(k) } }
+            if mine is .Some(k) {
+                let (at, _) = g.caps[k]
+                g.caps.retain { c => c.0.minus(at).length() > 0.01 }
+                g.picked = g.clock
+                g.picked_at = at
+                s.play(.Own(0), kit.How { pitch: kit.semitones([0.0f32, 2.0, 4.0, 7.0, 9.0, 12.0, 14.0, 16.0][CAPS - 1 - g.caps.len()]) })
+            }
+            let gap = g.hero.at.minus(g.golem_at).level().length()
+            if g.caps.is_empty() {
+                g.state = .Won
+                g.ended = g.clock
+                s.play(.Win, kit.How {})
+            } else if gap < REACH && g.hero.at.y < 1.0 {
+                g.state = .Lost
+                g.ended = g.clock
+                s.play(.Lose, kit.How {})
+            }
+        }
+
+        let goes = g.hero.steer.velocity.level().length()
+        if g.state == .Won { g.peddler.play("cheer") } else if g.state == .Lost { g.peddler.play_once("die") } else if goes > 0.4 {
+            g.peddler.pace = (goes / (0.96 * TALL)).min(2.4)
+            g.peddler.play("run")
+        } else {
+            g.peddler.pace = 1.0
+            g.peddler.play("idle")
+        }
+        g.peddler.step(g.hero.at, g.way)
+        let to = g.hero.at.minus(g.golem_at).level()
+        if g.state == .Lost { g.golem.play_once("attack") } else if g.state == .Won { g.golem.play("idle") } else if on {
+            g.golem.pace = (SLOW + 0.16 * (CAPS - g.caps.len()).to_f32()) / (0.39 * GOLEM)
+            g.golem.play("walk")
+        } else { g.golem.play("idle") }
+        g.golem.step(g.golem_at, to)
+        if on && g.golem.passes("walk", 0.8, [0.13, 0.53]) { s.play(.Own(1), kit.How { at: .Some(g.golem_at) }) }
+    }
+
+    fn draw(g: Self, mut p: kit.Picture) {
+        p.camera = g.eye.seen(p.between)
+        p.see = .Some(kit.See { at: g.hero.at.plus(kit.UP.times(0.7)) })
+        let t = g.clock.to_f32() * kit.STEP
+        p.time = t
+        p.sun = kit.vec3(0.46, 0.66, 0.40)
+        p.sun_color = kit.rgb(0x7F9BE0)
+        p.sky = kit.rgb(0x0B1238)
+        p.horizon = kit.rgb(0x2B3A74)
+        p.shade = 0.42
+        p.stars = 0.8
+        p.exposure = 1.35
+        p.haze = 90.0
+        p.mist = 0.10
+        p.wind = kit.Wind { strong: 0.4 }
+
+        p.add(kit.Thing { shape: .Box, at: kit.vec3(0.0, -0.5, 0.0), size: kit.vec3(90.0, 1.0, 90.0), color: kit.rgb(0x2C5A40), stuff: .Grass })
+        p.add(kit.Thing { shape: .Own(0), at: kit.Vec3 {}, stuff: .Leaves, thin: true, casts: false, sway: 0.09 })
+        let n: u32 = 0
+        for (at, wide, high) in rocks() {
+            n += 1
+            p.add(kit.Thing { shape: .Own(1), at: at.plus(kit.UP.times(high * 0.32)), size: kit.vec3(wide * 2.1, high * 1.35, wide * 1.9), turn: kit.turn_about(kit.UP, n.to_f32() * 1.7), color: kit.rgb(0x77809A), stuff: .Limestone, old: true, seed: n })
+        }
+        // a ring of old stones for a wall, so that nobody walks into nothing
+        for k in 0..64u32 {
+            let side = k / 16
+            let along = (k % 16).to_f32() * 2.0 - 15.0
+            let at = match side { 0 => kit.vec3(along, 0.0, -HALF - 0.4), 1 => kit.vec3(along, 0.0, HALF + 0.4), 2 => kit.vec3(-HALF - 0.4, 0.0, along), _ => kit.vec3(HALF + 0.4, 0.0, along) }
+            let high = 1.1 + 0.7 * (k.to_f32() * 2.3).sin().abs()
+            p.add(kit.Thing { shape: .Own(1), at: at.plus(kit.UP.times(high * 0.3)), size: kit.vec3(2.3, high * 1.6, 1.9), turn: kit.turn_about(kit.UP, k.to_f32() * 0.9), color: kit.rgb(0x5E6784), stuff: .Stone, seed: k, opens: true })
+        }
+        for (at, k) in g.caps {
+            let c = tint(k)
+            let bob = 0.05 * (t * 2.2 + k.to_f32()).sin()
+            p.cylinder(at.plus(kit.UP.times(0.28)), 0.11, 0.56, CREAM)
+            p.add(kit.Thing { shape: .Ball, at: at.plus(kit.UP.times(0.62 + bob)), size: kit.vec3(0.78, 0.46, 0.78), color: c, glow: 1.5 })
+            p.motes(g.seed, "over cap $k", at.plus(kit.UP.times(1.0)), kit.vec3(1.4, 1.6, 1.4), 8, c, 1.6)
+        }
+        if g.picked > 0 && g.clock - g.picked < 60 {
+            p.burst(g.seed, "picked", g.picked_at.plus(kit.UP.times(0.7)), (g.clock - g.picked).to_f32() * kit.STEP, kit.Burst { color: EMBER })
+        }
+        p.actor(g.peddler)
+        p.actor(g.golem)
+        p.lamp(g.hero.at.plus(kit.vec3(0.3, 1.2, 0.5)), EMBER, 8.0, 2.2)
+        p.lamp(g.golem_at.plus(kit.vec3(0.0, 2.6, 1.6)), kit.rgb(0xFF8A3C), 6.0, 1.4)
+
+        let got = CAPS - g.caps.len()
+        match g.state {
+            .Menu => {
+                p.words.text(.Middle, 0.0, -34.0, 11.0, CREAM, "Lantern Rounds")
+                p.words.text(.Middle, 0.0, -22.0, 5.0, CREAM, "Gather eight caps. Mind the golem.")
+                p.words.text(.Middle, 0.0, 34.0, 5.0, EMBER, "Arrow keys or WASD to begin")
+            }
+            .Playing => { p.words.text(.TopLeft, 4.0, 4.0, 6.5, CREAM, "$got of $CAPS") }
+            .Won => {
+                p.words.text(.Middle, 0.0, -34.0, 11.0, CREAM, "All eight!")
+                p.words.text(.Middle, 0.0, -21.0, 5.0, EMBER, "Enter to go round again")
+            }
+            .Lost => {
+                p.words.text(.Middle, 0.0, -34.0, 11.0, CREAM, "Caught, with $got")
+                p.words.text(.Middle, 0.0, -21.0, 5.0, EMBER, "Enter to try again")
+            }
+        }
+    }
+
+    fn state(g: Self) -> kit.State { g.state }
+    fn numbers(g: Self, mut n: kit.Numbers) {
+        n.count("caps", (CAPS - g.caps.len()).to_i64())
+        n.place("hero", g.hero.at)
+        n.place("golem", g.golem_at)
+        n.number("gap", g.hero.at.minus(g.golem_at).level().length())
+    }
+
+    /// Goes to the nearest cap, bends away from the golem and round the rocks.
+    fn auto(g: Self) -> Option<kit.Moves> {
+        if g.state == .Won || g.state == .Lost { return .Some(kit.Moves {}) }
+        let goal = kit.Vec3 {}
+        let least: f32 = 1.0e9
+        for (at, _) in g.caps {
+            let cost = at.minus(g.hero.at).length() + (14.0 - at.minus(g.golem_at).length()).max(0.0) * 1.3
+            if cost < least { least = cost ; goal = at }
+        }
+        let go = goal.minus(g.hero.at).level().unit()
+        let off = g.hero.at.minus(g.golem_at).level()
+        if off.length() < 5.0 { go = go.plus(off.unit().times((5.0 - off.length()) * 0.7)) }
+        for (at, wide, _) in rocks() {
+            let d = g.hero.at.minus(at).level()
+            let gap = d.length() - wide
+            if gap < 1.2 { go = go.plus(d.unit().times((1.2 - gap) * 1.2)).plus(kit.vec3(-d.unit().z, 0.0, d.unit().x).times(0.6)) }
+        }
+        let held: Vec<u32> = []
+        if go.x < -0.3 { held.push(LEFT) }
+        if go.x > 0.3 { held.push(RIGHT) }
+        if go.z < -0.3 { held.push(AHEAD) }
+        if go.z > 0.3 { held.push(BACK) }
+        .Some(kit.Moves { held: kit.holding(held) })
+    }
+}

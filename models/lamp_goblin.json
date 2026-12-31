@@ -1,0 +1,7 @@
+{
+  "spec": 1,
+  "name": "lamp_goblin",
+  "preset": "goblin",
+  "body": { "height": 1.2, "head_scale": 1.3 },
+  "look": { "weapon_r": "none", "weapon_l": "lantern", "primary": "#3F6E8C", "trim": "#FFC23A", "glow": "#FFD86A" }
+}

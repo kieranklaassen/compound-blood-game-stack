@@ -1,0 +1,6 @@
+{
+  "name": "Gem Catcher",
+  "kind": "2d",
+  "order": 2,
+  "how": "Tap to start, then slide the basket. Sound starts with the first tap."
+}

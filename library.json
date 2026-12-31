@@ -1,0 +1,65 @@
+[
+  {
+    "name": "blood",
+    "source": "https://github.com/anomalyco/blood",
+    "commit": "57074af6a93d2069ac869200cbbbfbb108e8a367",
+    "licence": "MIT",
+    "what": "the language: compiler, tests, WebAssembly",
+    "state": "built in",
+    "note": "Pre-alpha, breaks with every release. The stack pins 0.0.28 for 2D. ORC BLOOD brings 0.0.26 and bloodlathe 0.0.25."
+  },
+  {
+    "name": "orc-blood",
+    "source": "https://github.com/TheOrcDev/orc-blood",
+    "commit": "03cd0ac5f839644112ce9d333f2a00b27356bba1",
+    "licence": "MIT or Apache-2.0",
+    "what": "the 3D engine, with checks, pictures and a player of its own",
+    "state": "built in",
+    "note": "A game becomes one HTML file. Needs WebGPU."
+  },
+  {
+    "name": "blood2D",
+    "source": "https://github.com/sapatevaibhav/blood2D",
+    "commit": "06e8320edbd245f485932be73d0b01038579b294",
+    "licence": "MIT",
+    "what": "the 2D engine",
+    "state": "built in",
+    "note": "Officially Android only. host/blood2d.mjs is this stack's browser side."
+  },
+  {
+    "name": "bloodrig",
+    "source": "https://github.com/Eliasdevai/bloodrig",
+    "commit": "23c182459bcf6b69a505cc7bec62def6e659d387",
+    "licence": "AGPL-3.0, its models are free to use",
+    "what": "a JSON recipe becomes a rigged, animated .glb",
+    "state": "built in",
+    "note": "Fetched and run, never copied into the repo. The studio goes into a page only with --studio."
+  },
+  {
+    "name": "bloodlathe",
+    "source": "https://github.com/Sstobo/bloodlathe",
+    "commit": "18f1665d24f8c48da2ca93828a3e8141fca4241c",
+    "licence": "MIT",
+    "what": "drawings of a character become a rigged, animated .glb",
+    "state": "optional",
+    "note": "Needs an image maker for the drawings. A fox was made here from rendered views instead."
+  },
+  {
+    "name": "blood-playbook",
+    "source": "https://github.com/umeramin-durrani/blood-playbook",
+    "commit": "9e6d7424bd922748a0201f55bdee560957a931de",
+    "licence": "MIT",
+    "what": "guides and templates tested on 0.0.28",
+    "state": "read",
+    "note": "A second place to look when `blood guide` is not enough."
+  },
+  {
+    "name": "blood-skills",
+    "source": "https://github.com/build-on-blood/blood-skills",
+    "commit": "c6d7f0b026e995a45558c4089632788e79f1a39b",
+    "licence": "MIT",
+    "what": "agent skills for gating, building and benchmarking",
+    "state": "read",
+    "note": "Written for Blood 0.0.23. blood-wasm-build is the one that touches games."
+  }
+]

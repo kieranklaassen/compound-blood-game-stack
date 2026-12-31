@@ -1,0 +1,8 @@
+# What this repo takes from compound libraries, and what work it welcomes from agents.
+# The stack is a source itself. It takes no packs and no other stack.
+uses: []
+
+# No welcome terms yet, so outside work is refused. The owner writes them;
+# https://github.com/EveryInc/compound-stack-rails/blob/main/compound.yaml shows the shape.
+welcome:
+  not_listed: refused

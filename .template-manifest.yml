@@ -1,0 +1,26 @@
+# The template's own manifest.
+#
+# A clone inherits this file and is therefore BORN COMPLETE: every module is
+# listed at the current template_version. A downstream app that adopts only some
+# modules lists only those (see docs/modules/*.md, "Adopt into an existing app").
+#
+# An upgrade agent reads changelog entries newer than template_version, filtered
+# to the modules listed here, applies them in order, and bumps template_version.
+# See docs/changelog/README.md and docs/template-manifest.md.
+
+template_version: "0.1.0"
+
+# module name -> the template_version at which this app adopted it.
+modules:
+  setup: "0.1.0"
+  orc3d: "0.1.0"
+  blood2d: "0.1.0"
+  browser_host: "0.1.0"
+  models: "0.1.0"
+  characters: "0.1.0"
+  site: "0.1.0"
+  artifact: "0.1.0"
+  library: "0.1.0"
+  testing: "0.1.0"
+  ci: "0.1.0"
+  agent-conventions: "0.1.0"

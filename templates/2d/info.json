@@ -1,0 +1,9 @@
+{
+  "app_name": "Starter Game",
+  "app_id": "com.example.starter_game",
+  "version_name": "0.1.0",
+  "version_code": 1,
+  "orientation": "portrait",
+  "renderer": "vulkan",
+  "min_sdk": 28
+}

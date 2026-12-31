@@ -1,0 +1,24 @@
+{
+  "name": "compound-blood-game-stack",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Blood game starter: 3D and 2D games written in Blood that run in a browser and inside a Claude artifact.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "node bin/stack.mjs setup",
+    "new": "node bin/stack.mjs new",
+    "check": "npm test && node bin/stack.mjs check",
+    "build": "node bin/stack.mjs build",
+    "serve": "node bin/stack.mjs serve",
+    "look": "node bin/stack.mjs look",
+    "model": "node bin/stack.mjs model",
+    "artifact": "node bin/stack.mjs artifact",
+    "add": "node bin/stack.mjs add",
+    "library": "node bin/stack.mjs library",
+    "test": "node --test \"test/**/*.test.mjs\""
+  }
+}

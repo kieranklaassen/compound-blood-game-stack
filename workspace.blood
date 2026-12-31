@@ -1,0 +1,7 @@
+Workspace {
+    members: [
+        "engines/blood2d",
+        "games/gem-catcher",
+    ]
+    toolchain: "0.0.28"
+}
