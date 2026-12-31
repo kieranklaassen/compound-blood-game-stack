@@ -1,18 +1,19 @@
 {
   "plays/blaze.play": "720bad2ead8d353ccdc7d7659fc58edc8383afaa0087c05f3bca53e779e45f8c",
-  "plays/build.play": "c303ef140db0d9ea9f67664a424da6a5f674ce3ec16c479b46ebd0dab73c2dc0",
-  "plays/combine.play": "293e690e01eec6f5f233d23df147389d5222756bbe5c47d21f4d74388d337e9e",
-  "plays/dig.play": "cacacd14bfd432a6f9c444c3f8c50bc0632cb32300ba790e5006fa112b6b4eb0",
-  "plays/double.play": "010c5536678613087373ccffb44c54f7908b1e132fbe3c1a0b343adebc818389",
+  "plays/build.play": "5e1d8c5f86043ab0c00b7568189606412569c12f5b27fc64d5e3dc3ee1081de1",
+  "plays/combine.play": "14933257fea4f1ddabb15f315a99b422d70cc3d91abc3a37840681d590397713",
+  "plays/dig.play": "aa65146ab315bc1114db6a085b4413598480037a1cefa67d7157b0f66b325c29",
+  "plays/double.play": "76033c53785e1317359c90224de848b920ce94e758efb286350a2d6df3230b6a",
   "plays/leap.play": "002bb139aa854d943866d25965ce127615e954e27ee7429ddebcd346bd7f312a",
   "plays/mow.play": "00e6d61496907a3b126acf2532c4d66c8fe6974d4ca83776c102ef4fdf692f95",
   "plays/mud.play": "0be2aa85829c3f2c31485f3f0abab4837a8ff1acfdc83f5639104b2a63452260",
   "plays/reap.play": "55c4913e85d3661471b108e233869bae1e1679d44acb69845d2854c2544aee61",
   "plays/road.play": "170ab95f5836eed3c9ee92f90615e4c0876b2c95b256b4bc23f5ab99ecdd45a4",
-  "plays/round.play": "a508d3b07c089e10bffe2dc394ef8f92d5644cdcae4b905ede5c0bcd250d7157",
-  "plays/scoop.play": "10f92d47ef31279729608ae7084401b74460e26974c62720b7be0ab726cc6003",
+  "plays/round.play": "d15b4df6029cf3caeeedbd8536a89860c9fb627c621c830abfea39c4e510b7c5",
+  "plays/scoop.play": "1841ca7e35fc8a47bfcad7cf4d0c99044daeca4dbb8f7eedd55aee191c526670",
   "plays/snow.play": "4a117114e604ddca8c43e645970119aa89af98440029d70b63a0c865801bd387",
   "plays/spray.play": "450f9c7cb39928e26b838a48cb177d3b17838c1f336d685f6b8273dc2420d5d9",
+  "plays/stalls.play": "c0fc4e0d3706913c5ef83bd2f2b4f1e3886de03c084f964ab91ce34828597535",
   "plays/stunt.play": "6557fe048747ddbde1464ba8da376af6e37e9b2a262b785f8df4ec6fd270a3d5",
-  "plays/tip.play": "8ce0ddfe98e565034c45e00af41dfbc615c059037d63f423982d42d9b3578bf6"
+  "plays/tip.play": "d3829b6e9923fd914b4488ae357764648ecd596aa279337e04216f491d6e9b01"
 }
