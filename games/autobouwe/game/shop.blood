@@ -314,7 +314,7 @@ pub fn Shop.save(s: Shop) -> str {
 /// What isn't such a line gives a new shop. Money is held to what fits into the purse, and items that aren't there are left out.
 pub fn shop_load(text: str) -> Shop {
     let s = shop_new()
-    if text.len() > 2000 { return s }
+    if text.len() > 7000 { return s }
     let words = text.trim().split(" ")
     if words.len() < 3 || words[0] != "autobouwe1" { return s }
     let most = std.u64.MAX

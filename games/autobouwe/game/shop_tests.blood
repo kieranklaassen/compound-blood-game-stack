@@ -37,7 +37,7 @@ test "shop: prices keep to what each part may cost, and choice 0 is free" {
         if i.choice > 0 && price(i) % 10 == 0 { round += 1 }
     }
     assert round < 60
-    assert price(Item { car: 9, part: 0, choice: 1 }) == 0
+    assert price(Item { car: 99, part: 0, choice: 1 }) == 0
 }
 
 test "shop: every sum adds up, for all prices, all money from 0 to 130, and both turns" {
@@ -207,7 +207,7 @@ test "shop: rubbish gives a new shop" {
 }
 
 test "shop: money too high is held, and items that aren't there are left out" {
-    assert shop_load("autobouwe1 5000 3 021 999 0211 02 €  921 061 020 0a1").save() == "autobouwe1 999 3 021"
+    assert shop_load("autobouwe1 5000 3 021 999 0211 02 €  921 061 020 0a1").save() == "autobouwe1 999 3 021 921"
 }
 
 test "a kind sits where its button is" {

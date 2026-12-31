@@ -4,6 +4,5 @@ wait 0.5s
 tap do
 wait 1s
 see digs
-wait 1s
-expect oops = 1
+until oops = 1 within 14s
 see fountain

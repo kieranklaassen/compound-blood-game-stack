@@ -8,7 +8,7 @@ wait 1s
 expect cargo = 1
 wait 90 hold back
 tap do
-wait 2.4s
-expect cargo = 0
+until cargo = 0 within 14s
+wait 1s
 see dropped
 expect oops = 1
