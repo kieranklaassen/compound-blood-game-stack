@@ -1,0 +1,666 @@
+use "../../../../../kkfonie-instruments/effects/reverbs/plate.kkf"
+use "../../../../../kkfonie-instruments/effects/mastering/parametric_eq.kkf"
+use "../../../../../kkfonie-instruments/effects/mastering/compressor.kkf"
+use "../../../../../kkfonie-instruments/effects/mastering/tape.kkf"
+use "../../../../../kkfonie-instruments/effects/mastering/saturator.kkf"
+use "../../../../../kkfonie-instruments/bells/mallets.kkf"
+use "../../../../../kkfonie-instruments/plucked/acoustic_guitar.kkf"
+use "../../../../../kkfonie-instruments/basses/string_bass.kkf"
+use "../../../../../kkfonie-instruments/drums/drum_kit.kkf"
+use "../../../../../kkfonie-instruments/keys/reed_organ.kkf"
+use "gereedschap.kkf"
+
+tempo 104bpm
+key G major
+
+tune = mallets
+high = mallets
+chug1 = acoustic_guitar
+chug2 = acoustic_guitar
+chug3 = acoustic_guitar
+squeeze = reed_organ
+squeeze2 = reed_organ
+kit = drum_kit
+iron = spanner
+
+phrase tune_1 {
+  bars 0
+  mallet 0.5
+  force 72%
+  note B4 for 2/3 beats
+  note D5 for 1/3 beats
+  note G5 for 1 beat
+  note E5 for 1 beat
+  rest for 2/3 beats
+  note D5 for 1/3 beats
+  note B4 for 2/3 beats
+  note D5 for 1/3 beats
+  note B4 for 2/3 beats
+  note A4 for 1/3 beats
+  note G4 for 1 beat, held 60%
+  rest for 1 beat
+  note C5 for 2/3 beats
+  note E5 for 1/3 beats
+  note G5 for 1 beat
+  note E5 for 1 beat
+  rest for 2/3 beats
+  note C5 for 1/3 beats
+  note D5 for 2/3 beats
+  note C5 for 1/3 beats
+  note B4 for 2/3 beats
+  note C5 for 1/3 beats
+  note A4 for 1 beat, held 60%
+  rest for 1 beat
+  note B4 for 2/3 beats
+  note D5 for 1/3 beats
+  note G5 for 1 beat
+  note E5 for 1 beat
+  rest for 2/3 beats
+  note D5 for 1/3 beats
+  note E5 for 2/3 beats
+  note D5 for 1/3 beats
+  note C5 for 2/3 beats
+  note D5 for 1/3 beats
+  note E5 for 1 beat, held 70%
+  rest for 1 beat
+  note F#5 for 2/3 beats
+  note E5 for 1/3 beats
+  note D5 for 2/3 beats
+  note C5 for 1/3 beats
+  note B4 for 2/3 beats
+  note A4 for 1/3 beats
+  note F#4 for 2/3 beats
+  note A4 for 1/3 beats
+  note G4 for 1 beat, held 60%
+  note D4 for 1 beat, held 60%
+  note G4 for 1 beat, held 60%
+  rest for 1 beat
+}
+
+phrase high_2 {
+  bars 3
+  mallet 0.3
+  force 38%
+  rest for 16 beats
+  note B5 for 2/3 beats
+  note D6 for 1/3 beats
+  note G6 for 1 beat
+  note E6 for 1 beat
+  rest for 2/3 beats
+  note D6 for 1/3 beats
+  note E6 for 2/3 beats
+  note D6 for 1/3 beats
+  note C6 for 2/3 beats
+  note D6 for 1/3 beats
+  note E6 for 1 beat, held 70%
+  rest for 1 beat
+  note F#6 for 2/3 beats
+  note E6 for 1/3 beats
+  note D6 for 2/3 beats
+  note C6 for 1/3 beats
+  note B5 for 2/3 beats
+  note A5 for 1/3 beats
+  note F#5 for 2/3 beats
+  note A5 for 1/3 beats
+  note G5 for 1 beat, held 60%
+  note D5 for 1 beat, held 60%
+  note G5 for 1 beat, held 60%
+  rest for 1 beat
+}
+
+phrase squeeze_3 {
+  attack 0.02s
+  release 0.12s
+  reed 75%
+  celeste 65%
+  sub 0%
+  octave 55%
+  fifteenth 25%
+  tone 5200Hz
+  tremulant 12%
+  force 64%
+  rest for 32 beats
+  note G4 for 5/3 beats
+  note F#4 for 1/3 beats
+  note E4 for 2 beats
+  note F#4 for 5/3 beats
+  note E4 for 1/3 beats
+  note D4 for 2 beats
+  note E4 for 1 beat
+  note G4 for 1 beat
+  note C5 for 2 beats
+  note B4 for 3 beats
+  rest for 1 beat
+  note C5 for 5/3 beats
+  note B4 for 1/3 beats
+  note A4 for 2 beats
+  note A4 for 1 beat
+  note B4 for 1 beat
+  note C5 for 2 beats
+  note E5 for 1 beat
+  note D5 for 1 beat
+  note C5 for 1 beat
+  note B4 for 1 beat
+  note A4 for 2 beats
+  note D5 for 2/3 beats, held 50%
+  note D5 for 1/3 beats, held 50%
+  note D5 for 1 beat, held 60%
+}
+
+phrase squeeze2_4 {
+  attack 0.02s
+  release 0.12s
+  reed 75%
+  celeste 65%
+  sub 0%
+  octave 55%
+  fifteenth 25%
+  tone 5200Hz
+  tremulant 12%
+  force 48%
+  rest for 48 beats
+  note A4 for 5/3 beats
+  note G4 for 1/3 beats
+  note F#4 for 2 beats
+  note F#4 for 1 beat
+  note G4 for 1 beat
+  note A4 for 2 beats
+  note C5 for 1 beat
+  note B4 for 1 beat
+  note A4 for 1 beat
+  note G4 for 1 beat
+  note F#4 for 2 beats
+  note B4 for 2/3 beats, held 50%
+  note B4 for 1/3 beats, held 50%
+  note B4 for 1 beat, held 60%
+}
+
+phrase tune_5 {
+  bars 2
+  mallet 0.4
+  force 50%
+  rest for 32 beats
+  rest for 4 beats
+  rest for 2 beats
+  note B4 for 2/3 beats
+  note D5 for 1/3 beats
+  note B4 for 1 beat, held 50%
+  rest for 4 beats
+  rest for 2 beats
+  note D5 for 2/3 beats
+  note E5 for 1/3 beats
+  note G5 for 1 beat, held 50%
+  rest for 4 beats
+  rest for 2 beats
+  note E5 for 2/3 beats
+  note D5 for 1/3 beats
+  note C5 for 1 beat, held 50%
+  rest for 4 beats
+  rest for 4 beats
+}
+
+phrase chug1_6 {
+  type 1
+  release 0.08s
+  strum 0ms
+  force 56%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note F#3 for 2/3 beats, held 70%
+  note F#3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note F#3 for 2/3 beats, held 70%
+  note F#3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note F#3 for 2/3 beats, held 70%
+  note F#3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note F#3 for 2/3 beats, held 70%
+  note F#3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note F#3 for 2/3 beats, held 70%
+  note F#3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note F#3 for 2/3 beats, held 70%
+  note F#3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note A3 for 2/3 beats, held 70%
+  note A3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note A3 for 2/3 beats, held 70%
+  note A3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note F#3 for 2/3 beats, held 70%
+  note F#3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note F#3 for 2/3 beats, held 70%
+  note F#3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note G3 for 2/3 beats, held 70%
+  note G3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note F#3 for 2/3 beats, held 70%
+  note F#3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note F#3 for 2/3 beats, held 70%
+  note F#3 for 1/3 beats, force 34%, held 50%
+}
+
+phrase chug2_7 {
+  type 1
+  release 0.08s
+  strum 0ms
+  force 56%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note A3 for 2/3 beats, held 70%
+  note A3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note A3 for 2/3 beats, held 70%
+  note A3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note B3 for 2/3 beats, held 70%
+  note B3 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note C4 for 2/3 beats, held 70%
+  note C4 for 1/3 beats, force 34%, held 50%
+}
+
+phrase chug3_8 {
+  type 1
+  release 0.08s
+  strum 0ms
+  force 56%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note E4 for 2/3 beats, held 70%
+  note E4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+  rest for 1 beat
+  note D4 for 2/3 beats, held 70%
+  note D4 for 1/3 beats, force 34%, held 50%
+}
+
+phrase string_bass_9 {
+  type 2
+  touch 0.45
+  mute 0.35
+  force 74%
+  note G2 for 5/3 beats, held 80%
+  note G2 for 1/3 beats, force 45%, held 60%
+  note D2 for 5/3 beats, held 80%
+  note D2 for 1/3 beats, force 45%, held 60%
+  note G2 for 5/3 beats, held 80%
+  note G2 for 1/3 beats, force 45%, held 60%
+  note D2 for 5/3 beats, held 80%
+  note D2 for 1/3 beats, force 45%, held 60%
+  note C3 for 5/3 beats, held 80%
+  note C3 for 1/3 beats, force 45%, held 60%
+  note G2 for 5/3 beats, held 80%
+  note G2 for 1/3 beats, force 45%, held 60%
+  note D2 for 5/3 beats, held 80%
+  note D2 for 1/3 beats, force 45%, held 60%
+  note A2 for 5/3 beats, held 80%
+  note A2 for 1/3 beats, force 45%, held 60%
+  note G2 for 5/3 beats, held 80%
+  note G2 for 1/3 beats, force 45%, held 60%
+  note D2 for 5/3 beats, held 80%
+  note D2 for 1/3 beats, force 45%, held 60%
+  note C3 for 5/3 beats, held 80%
+  note C3 for 1/3 beats, force 45%, held 60%
+  note G2 for 5/3 beats, held 80%
+  note G2 for 1/3 beats, force 45%, held 60%
+  note D2 for 5/3 beats, held 80%
+  note D2 for 1/3 beats, force 45%, held 60%
+  note A2 for 5/3 beats, held 80%
+  note A2 for 1/3 beats, force 45%, held 60%
+  note G2 for 1 beat, held 70%
+  note D2 for 1 beat, held 70%
+  note G2 for 1 beat, held 70%
+  rest for 1 beat
+  note E2 for 1 beat, held 75%
+  rest for 2/3 beats
+  note E2 for 1/3 beats, force 50%, held 70%
+  note B2 for 1 beat, held 75%
+  note B2 for 1 beat, force 60%, held 70%
+  note B2 for 1 beat, held 75%
+  rest for 2/3 beats
+  note B2 for 1/3 beats, force 50%, held 70%
+  note F#2 for 1 beat, held 75%
+  note F#2 for 1 beat, force 60%, held 70%
+  note C3 for 1 beat, held 75%
+  rest for 2/3 beats
+  note C3 for 1/3 beats, force 50%, held 70%
+  note G2 for 1 beat, held 75%
+  note G2 for 1 beat, force 60%, held 70%
+  note G2 for 1 beat, held 75%
+  rest for 2/3 beats
+  note G2 for 1/3 beats, force 50%, held 70%
+  note D2 for 1 beat, held 75%
+  note D2 for 1 beat, force 60%, held 70%
+  note A2 for 1 beat, held 75%
+  rest for 2/3 beats
+  note A2 for 1/3 beats, force 50%, held 70%
+  note E2 for 1 beat, held 75%
+  note E2 for 1 beat, force 60%, held 70%
+  note D2 for 1 beat, held 75%
+  rest for 2/3 beats
+  note D2 for 1/3 beats, force 50%, held 70%
+  note A2 for 1 beat, held 75%
+  note A2 for 1 beat, force 60%, held 70%
+  note C3 for 1 beat, held 75%
+  rest for 2/3 beats
+  note C3 for 1/3 beats, force 50%, held 70%
+  note G2 for 1 beat, held 75%
+  note G2 for 1 beat, force 60%, held 70%
+  note D2 for 1 beat, held 70%
+  note A2 for 1 beat, held 70%
+  note D2 for 2/3 beats, held 60%
+  note D2 for 1/3 beats, held 60%
+  note D2 for 1 beat, held 60%
+}
+
+phrase kit_10 {
+  force 46%
+  note C4 for 1 beat
+  rest for 1 beat
+  note C4 for 1 beat
+  rest for 1 beat
+}
+
+phrase kit_11 {
+  force 40%
+  rest for 1 beat
+  note E4 for 1 beat
+  rest for 1 beat
+  note E4 for 1 beat
+}
+
+phrase kit_12 {
+  force 34%
+  note F#4 for 2/3 beats, force 34%
+  note F#4 for 1/3 beats, force 20%
+  note F#4 for 2/3 beats, force 44%
+  note F#4 for 1/3 beats, force 24%
+  note F#4 for 2/3 beats, force 34%
+  note F#4 for 1/3 beats, force 20%
+  note F#4 for 2/3 beats, force 44%
+  note F#4 for 1/3 beats, force 28%
+}
+
+phrase iron_13 {
+  force 60%
+  rest for 4 beats
+  rest for 8/3 beats
+  note G5 for 1/3 beats, force 50%
+  note D6 for 1 beat
+  rest for 4 beats
+  rest for 8/3 beats
+  note A5 for 1/3 beats, force 50%
+  note F#5 for 1 beat
+  rest for 4 beats
+  rest for 8/3 beats
+  note E5 for 1/3 beats, force 50%
+  note C6 for 1 beat
+  rest for 4 beats
+  rest for 3 beats
+  note G5 for 2/3 beats
+  note D6 for 1/3 beats
+}
+
+play tune(tune_1) every 16 bars, seat -15%
+play high(high_2) every 16 bars, seat 25%
+play squeeze(squeeze_3) every 16 bars, seat 10%
+play squeeze2(squeeze2_4) every 16 bars, seat -10%
+play tune(tune_5) every 16 bars, seat -15%
+play chug1(chug1_6) every 16 bars, seat -30%
+play chug2(chug2_7) every 16 bars, seat -24%
+play chug3(chug3_8) every 16 bars, seat -30%
+play string_bass(string_bass_9) every 16 bars
+play kit(kit_10) every 1 bars
+play kit(kit_11) every 1 bars
+play kit(kit_12) every 1 bars
+play iron(iron_13) every 8 bars, seat 35%
+
+mix {
+  room = parametric_eq(low_cut: 250Hz) >> plate(decay: 25%, amount: 100%)
+  master = parametric_eq(low_cut: 45Hz, band2_hz: 350Hz, band2_gain: -2.5, band2_width: 0.7) >> compressor(threshold: -18, ratio: 2, attack: 30ms, release: 150ms, knee: 10) >> tape(drive: 25%, wow: 3%, flutter: 3%, speed: 0, age: 0%, hiss: 0%, tone: 65%) >> saturator(curve: 1, drive: 7, output: -7)
+  tune 2dB, to room -14dB
+  high -3dB, to room -8dB
+  squeeze -3dB, to room -14dB
+  squeeze2 -7dB, to room -14dB
+  chug1 through parametric_eq(low_cut: 140Hz), 3dB, to room -18dB
+  chug2 through parametric_eq(low_cut: 140Hz), 3dB, to room -18dB
+  chug3 through parametric_eq(low_cut: 140Hz), 3dB, to room -18dB
+  string_bass 4dB
+  kit -3dB, to room -20dB
+  iron -27dB, to room -12dB
+  all 3dB, through master, loudness -18LUFS, peak -2dB
+}

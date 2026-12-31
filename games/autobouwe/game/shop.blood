@@ -150,7 +150,7 @@ pub fn Shop.step(mut s: Shop, i: kit.Input, click: u32, clock: u32, mut sound: k
                 if s.sum.answers[n] != s.sum.right {
                     s.tried[n] = true
                     s.shown = clock
-                    sound.play(.Click, kit.How { pitch: 0.6, loud: 0.7 })
+                    sound.play(.Own(WRONG_ANSWER), kit.How { loud: 0.7 })
                     return .None
                 }
                 s.money -= std.num.min(s.sum.paid, s.money)
@@ -158,12 +158,13 @@ pub fn Shop.step(mut s: Shop, i: kit.Input, click: u32, clock: u32, mut sound: k
                 s.bought = (s.bought + 1) % 10000
                 s.page = .Paid
                 s.opened = clock
-                for k in 0..3u32 { sound.note(.Pass, kit.How { pitch: kit.semitones(k.to_f32() * 4.0), late: k.to_f32() * 0.045, loud: 0.6 }) }
+                sound.play(.Own(RIGHT_ANSWER), kit.How { loud: 0.8 })
+                sound.play(.Own(TILL), kit.How { loud: 0.6 })
                 return .Some(s.item)
             }
-            if shop_over(i.now, SHOP_CLOSE) { s.page = .Closed ; sound.play(.Click, kit.How {}) }
+            if shop_over(i.now, SHOP_CLOSE) { s.page = .Closed ; sound.play(.Own(PRESS), kit.How {}) }
         }
-        _ => if shop_over(i.now, SHOP_FINE) { s.page = .Closed ; sound.play(.Click, kit.How {}) }
+        _ => if shop_over(i.now, SHOP_FINE) { s.page = .Closed ; sound.play(.Own(PRESS), kit.How {}) }
     }
     .None
 }

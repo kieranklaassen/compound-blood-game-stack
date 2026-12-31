@@ -1,0 +1,95 @@
+/// What one hears. Every sound is a file in assets/sound, made with Kkfonie by art/sound/maak.py. The numbers are their places
+/// in `with_sounds`: add new ones at the end.
+namespace game
+
+const TOOT: u32 = 0
+const AIR_HORN: u32 = 1
+const LITTLE_TOOT: u32 = 2
+const BEEP: u32 = 3
+const STARTER: u32 = 4
+const HISS: u32 = 5
+const WRENCH: u32 = 6
+const CLANK: u32 = 7
+const SPRAY_CAN: u32 = 9
+const PRESS: u32 = 10
+const CRASH: u32 = 11
+const COIN_RINGS: u32 = 12
+const TILL: u32 = 13
+const SPLAT: u32 = 14
+const PLOP: u32 = 17
+const SHINES: u32 = 19
+const RIGHT_ANSWER: u32 = 20
+const WRONG_ANSWER: u32 = 21
+const MOTOR: u32 = 22
+const LOAD: u32 = 23
+const BIG_MOTOR: u32 = 24
+const PUTT: u32 = 25
+const TRACKS_ROLL: u32 = 26
+const TYRES_ROLL: u32 = 27
+const JET: u32 = 28
+const BRUSHES: u32 = 29
+const PUMP: u32 = 30
+const BIRDS: u32 = 31
+const WORKSHOP_TUNE: u32 = 32
+const ROAD_TUNE: u32 = 33
+
+pub fn with_sounds(move about: kit.About) -> kit.About {
+    about
+        .sound_file("toot", "sound/toeter.mp3").sound_file("air_horn", "sound/luchthoorn.mp3").sound_file("little_toot", "sound/kleintoet.mp3")
+        .sound_file("beep", "sound/piep.mp3").sound_file("starter", "sound/starten.mp3").sound_file("hiss", "sound/sissen.mp3")
+        .sound_file("wrench", "sound/moersleutel.mp3").sound_file("clank", "sound/klonk_1.mp3").sound_file("clank2", "sound/klonk_2.mp3").sound_file("spray_can", "sound/verfspuit.mp3")
+        .sound_file("press", "sound/knop.mp3").sound_file("crash", "sound/bots.mp3").sound_file("coin", "sound/munt.mp3").sound_file("till", "sound/kassa.mp3")
+        .sound_file("splat", "sound/splat_1.mp3").sound_file("splat2", "sound/splat_2.mp3").sound_file("splat3", "sound/splat_3.mp3")
+        .sound_file("plop", "sound/plop_1.mp3").sound_file("plop2", "sound/plop_2.mp3")
+        .sound_file("shines", "sound/schoon.mp3").sound_file("right", "sound/goed.mp3").sound_file("wrong", "sound/fout.mp3")
+        .loop_file("motor", "sound/motor.wav").loop_file("load", "sound/gas.wav").loop_file("big_motor", "sound/diesel_groot.wav").loop_file("putt", "sound/pruttel.wav")
+        .loop_file("tracks", "sound/rups.wav").loop_file("tyres", "sound/rol.wav").loop_file("jet", "sound/straal.wav").loop_file("brushes", "sound/borstels.wav").loop_file("pump", "sound/hydro.wav")
+        .loop_part("birds", "sound/vogels.mp3", 0.12, 24.0)
+        .loop_part("workshop_tune", "sound/werkplaats.mp3", 0.12, 36.9231)
+        .loop_part("road_tune", "sound/onderweg.mp3", 0.12, 43.6364)
+        .channel("birds", .Ambient).channel("workshop_tune", .Music).channel("road_tune", .Music)
+        .preload("press").preload("toot").preload("starter")
+}
+
+/// The horn of each: the lorry and the combine have one of air, and the smallest one squeaks.
+pub fn sound_toot(mut s: kit.Sound, car: u32) {
+    let (what, pitch): (u32, f32) = match car { 1 => (AIR_HORN, 1.0), 2 => (AIR_HORN, 1.19), 3 => (TOOT, 0.84), 4 => (TOOT, 0.75), 5 => (TOOT, 1.26), 6 => (LITTLE_TOOT, 1.0), _ => (TOOT, 1.0) }
+    s.play(.Own(what), kit.How { pitch, loud: 0.8 })
+}
+/// Its motor: how fast it turns and how hard it works, both 0 to 1.
+pub fn sound_motor(mut s: kit.Sound, car: u32, turns: f32, load: f32, loud: f32) {
+    let (what, pitch, up): (u32, f32, f32) = match car { 1 => (BIG_MOTOR, 1.0, 0.8), 2 => (BIG_MOTOR, 1.12, 0.5), 3 => (BIG_MOTOR, 1.26, 0.7), 4 => (MOTOR, 0.88, 0.6), 5 => (MOTOR, 1.3, 0.8), 6 => (PUTT, 0.95, 1.5), _ => (MOTOR, 1.0, 0.85) }
+    let now = pitch * (1.0 + up * turns.clamp(0.0, 1.3))
+    s.hold(.Own(what), kit.How { loud: loud * (0.55 + 0.30 * turns.clamp(0.0, 1.0)), pitch: now, below: 1200.0 + 5000.0 * turns.max(load).clamp(0.0, 1.0), fade_out: 0.25 })
+    // the smallest one has nothing to roar with
+    if car != LITTLE && load > 0.02 { s.hold(.Own(LOAD), kit.How { loud: loud * 0.6 * load, pitch: now * (if what == BIG_MOTOR { 0.88f32 } else { 1.0 }), below: 1500.0 + 4500.0 * load, fade_out: 0.3 }) }
+}
+/// What rolls under it: tyres hiss on the road, crunch on sand and rustle in the grass; mud smacks.
+pub fn sound_ground(mut s: kit.Sound, car: u32, on: Ground, speed: f32, slip: f32) {
+    let quick = (speed.abs() / 9.0).clamp(0.0, 1.2)
+    if speed.abs() > 0.25 {
+        let (loud, below, above): (f32, f32, f32) = match on { .Road => (0.22, 1100.0, 0.0), .Yard => (0.22, 1400.0, 0.0), .Dust => (0.55, 0.0, 0.0), .Sand => (0.50, 0.0, 500.0), .Field => (0.40, 1800.0, 0.0), .Grass => (0.32, 0.0, 1200.0), .Mud => (0.25, 700.0, 0.0), .Water => (0.0, 0.0, 0.0) }
+        if loud > 0.0 { s.hold(.Own(TYRES_ROLL), kit.How { loud: loud * (0.25 + quick).min(1.0), pitch: 0.7 + 0.6 * quick, below, above, fade_out: 0.2 }) }
+        if car == DIGGER { s.hold(.Own(TRACKS_ROLL), kit.How { loud: 0.5 * (0.3 + quick).min(1.0), pitch: 0.55 + 1.1 * quick, fade_out: 0.1 }) }
+        if on == .Water { s.hold(.Own(JET), kit.How { loud: 0.25 + 0.5 * quick, pitch: 0.7, below: 2600.0, fade_out: 0.3 }) }
+    }
+    if on == .Mud {
+        let many = 2.0 * quick + 7.0 * (quick + slip).min(1.2)
+        if quick + slip > 0.05 { for k in 0..2u32 { s.scatter(.Own(PLOP + k), many * 0.6, kit.How { loud: 0.55, pitch: 0.9 }, kit.Spread { pitch: 0.6, loud: 0.7, side: 0.4 }) } }
+    }
+}
+/// The tool that belongs to what was changed.
+pub fn sound_tool(mut s: kit.Sound, kind: Kind, choice: u32) {
+    match kind {
+        .Paint => s.play(.Own(SPRAY_CAN), kit.How { loud: 0.6 })
+        .Rims => s.play(.Own(WRENCH), kit.How { loud: 0.7, pitch: 1.12 })
+        .Tyres => s.play(.Own(WRENCH), kit.How { loud: 0.7 })
+        .Tracks => s.play(.Own(WRENCH), kit.How { loud: 0.7, pitch: 0.85 })
+        .Lights => s.play(.Own(PRESS), kit.How {})
+        .Eyes => s.play(.Own(PRESS), kit.How { pitch: 1.5 })
+        .Bed => s.play(.Own(PRESS), kit.How { pitch: 0.8 })
+        .Pipe => s.play(.Own(PRESS), kit.How { pitch: 0.8 })
+        .Hat => s.play(.Own(PLOP), kit.How {})
+        _ => s.play(.Own(CLANK + choice % 2), kit.How { loud: 0.8, pitch: if kind == .Front { 1.0 } else { 0.9 } })
+    }
+}

@@ -1,0 +1,252 @@
+part hit(now, at, length) { if now < at then 0 else exp((at - now) / length) }
+part gate_at(now, from, to, soft) { lag(if now >= from and now < to then 1 else 0, soft) }
+part bandpass(x, hz, q) {
+  low, band, high = svf(x, hz, q)
+  band
+}
+part small_speaker(x, first, second, amount) {
+  driven = saturate(6 * highpass(x, 70Hz, 0.7))
+  highpass(x, 60Hz, 0.7) * 0.7 + amount * (bandpass(driven, first, 1.1) + 0.6 * bandpass(driven, second, 1.2))
+}
+
+effect motor {
+  fire = 24Hz
+  beat = turn(fire)
+  cylinder = pick(floor(turn(fire / 4) * 4), [1, 0.8, 0.94, 0.7])
+  bang = cylinder * exp(-7 * beat)
+  thump = lowpass(bang, 160Hz, 1.1)
+  pipe = sum(mode(bang * noise(3) * 0.02, [96Hz, 168Hz, 288Hz, 432Hz], [90ms, 70ms, 45ms, 30ms]) * [1, 0.9, 0.6, 0.4])
+  knock = bandpass(noise(5), 1700Hz, 1.2) * cylinder * exp(-26 * beat)
+  tappets = bandpass(noise(8), 4200Hz, 2) * exp(-30 * turn(fire * 2, 0.3)) * 0.3
+  air = lowpass(pink(4), 700Hz, 0.7) * 0.35
+  mixed = 1.3 * thump + pipe * 0.5 + 0.35 * knock + 0.25 * tappets + air * (0.6 + 0.4 * exp(-3 * beat))
+  saturate(small_speaker(mixed + 0.5 * knock, 370Hz, 880Hz, 0.9)) * 0.6
+}
+
+effect gas {
+  fire = 24Hz
+  beat = turn(fire)
+  cylinder = pick(floor(turn(fire / 4) * 4), [1, 0.86, 0.95, 0.8])
+  roar = cylinder * exp(-3.2 * beat)
+  low = bandpass(roar - 0.3, 130Hz, 1.4) + bandpass(roar - 0.3, 260Hz, 1.8)
+  rasp = bandpass(noise(13), 900Hz, 0.9) * roar + bandpass(noise(14), 2100Hz, 1.5) * roar * 0.5
+  whine = sin(turn(1140Hz)) * 0.02 + sin(turn(1710Hz)) * 0.01
+  saturate(small_speaker(2 * low, 430Hz, 1050Hz, 1) + 1.2 * rasp + 2 * whine) * 0.5
+}
+
+effect diesel_groot {
+  fire = 21Hz
+  beat = turn(fire)
+  cylinder = pick(floor(turn(fire / 6) * 6), [1, 0.92, 0.97, 0.85, 0.95, 0.9])
+  bang = cylinder * exp(-4 * beat)
+  thump = lowpass(bang, 120Hz, 1.4)
+  belly = bandpass(bang - 0.25, 84Hz, 2) + 0.7 * bandpass(bang - 0.25, 147Hz, 2.4)
+  knock = bandpass(noise(5), 1200Hz, 1) * cylinder * exp(-18 * beat)
+  fan = lowpass(pink(6), 1100Hz, 0.7) * (0.8 + 0.2 * sin(turn(10.5Hz)))
+  saturate(small_speaker(thump + belly + 0.6 * knock + 0.8 * fan, 290Hz, 640Hz, 0.9)) * 0.6
+}
+
+effect pruttel {
+  fire = 6Hz
+  beat = turn(fire)
+  stroke = pick(floor(turn(fire / 6) * 6), [1, 0.72, 0.9, 0.68, 0.96, 0.8])
+  high = pick(floor(turn(fire / 6) * 6), [1, 0.93, 1.04, 0.95, 1.02, 0.9])
+  pop = stroke * exp(-34 * beat)
+  can = sum(mode(pop * noise(9) * 0.05, [210Hz, 340Hz, 560Hz], [70ms, 55ms, 30ms]) * [1, 0.8, 0.5])
+  puff = sin(turn(118Hz * high * (1 + 0.9 * exp(-40 * beat)))) * stroke * exp(-15 * beat)
+  hiss = bandpass(noise(4), 1500Hz, 1) * stroke * exp(-20 * beat) * 0.4
+  lid = bandpass(noise(17), 3300Hz, 7) * exp(-60 * turn(fire, 0.55)) * 0.5
+  saturate(small_speaker(1.1 * puff, 480Hz, 1100Hz, 0.8) + 2 * can + 1.6 * hiss + 1.3 * lid) * 0.6
+}
+
+effect rups {
+  link = turn(9Hz)
+  uneven = pick(floor(turn(1.5Hz) * 6), [1, 0.6, 0.85, 0.7, 0.95, 0.55])
+  tap = if link < 0.03 then noise(21) * uneven else 0
+  plate = sum(mode(tap, [310Hz, 742Hz, 1290Hz, 2130Hz], [70ms, 60ms, 45ms, 25ms]) * [1, 0.8, 0.5, 0.35]) * 0.06
+  squeal = sin(turn(1480Hz * (1 + 0.02 * sin(turn(1.5Hz))))) * pow(max(0, sin(turn(1.5Hz, 0.2))), 6) * 0.035
+  grit = bandpass(pink(22), 500Hz, 0.8) * (0.5 + 0.5 * exp(-5 * link))
+  plate + squeal + 0.5 * grit
+}
+
+effect rol {
+  bed = lowpass(pink(31), 900Hz, 0.7)
+  stones = sum(mode(dust(70Hz, 33), [820Hz, 1430Hz, 2350Hz], [9ms, 7ms, 5ms]) * [0.6, 0.5, 0.4])
+  small = highpass(dust(240Hz, 36), 3kHz, 0.7)
+  lugs = 0.75 + 0.25 * sin(turn(12Hz))
+  (highpass(bed, 160Hz, 0.7) * 0.6 + stones * 0.6 + small * 0.2) * lugs
+}
+
+effect straal {
+  body = bandpass(noise(41), 2600Hz, 0.6)
+  spit = highpass(noise(42), 5kHz, 0.7) * (0.7 + 0.3 * smooth(noise(43), 30Hz) * 8)
+  plate = sum(mode(noise(44) * 0.012, [190Hz, 415Hz, 760Hz], [40ms, 30ms, 20ms]))
+  drops = sum(mode(dust(38Hz, 45), [900Hz, 1700Hz, 2900Hz], [14ms, 9ms, 6ms])) * 0.25
+  0.55 * body + 0.18 * spit + 0.35 * plate + drops
+}
+
+effect borstels {
+  slap = turn(6Hz)
+  slap2 = turn(6Hz, 0.45)
+  swish = bandpass(pink(51), 1300Hz + 900Hz * exp(-4 * slap), 0.9) * (0.35 + exp(-4.5 * slap))
+  swish2 = bandpass(pink(52), 2300Hz, 0.9) * (0.2 + 0.8 * exp(-6 * slap2))
+  drive = sum(sin(turn([98Hz, 196Hz, 294Hz, 588Hz])) * [0.5, 0.35, 0.15, 0.05]) * 0.22
+  wet = highpass(noise(53), 4kHz, 0.7) * 0.05
+  2.2 * swish + 1.6 * swish2 + drive + wet
+}
+
+effect hydro {
+  pump = sum(sin(turn([220Hz, 440Hz, 660Hz, 1320Hz]) + 0.02 * sin(turn(9Hz))) * [0.5, 0.3, 0.25, 0.08])
+  flow = bandpass(pink(61), 1900Hz, 1.2)
+  0.4 * pump * (0.85 + 0.15 * sin(turn(18Hz))) + 0.5 * flow
+}
+
+effect plop {
+  take = 1
+  now = 1s * ramp(1s)
+  mouth = 210Hz + 60Hz * take
+  bubble = sin(turn(mouth * (0.6 + 1.7 * clamp(now / 0.07s, 0, 1)))) * exp(-now / 0.035s) * lag(1, 3ms)
+  suck = bandpass(pink(70 + take), 500Hz + 900Hz * clamp(now / 0.12s, 0, 1), 2.5) * hit(now, 0.02s, 45ms)
+  small = sin(turn(mouth * (1.6 + 2 * clamp((now - 0.09s) / 0.05s, 0, 1)))) * hit(now, 0.09s, 18ms) * 0.4
+  bubble * 0.6 + 3 * suck + 1.4 * small
+}
+
+effect splat {
+  take = 1
+  now = 1s * ramp(1s)
+  slap = lowpass(noise(80 + take), 2600Hz, 0.7) * hit(now, 0s, 14ms)
+  body = sin(turn(95Hz + 130Hz * exp(-now / 0.03s))) * hit(now, 0s, 70ms)
+  mud = bandpass(pink(84 + take), 380Hz + 700Hz * exp(-now / 0.09s), 1.6) * hit(now, 0.01s, 110ms)
+  bits = sum(mode(dust(60Hz, 88 + take) * hit(now, 0.05s, 130ms), [420Hz, 760Hz, 1250Hz], [18ms, 12ms, 9ms])) * 0.6
+  saturate(1.1 * slap + 0.55 * body + 4 * mud + 1.8 * bits) * 0.8
+}
+
+effect toeter {
+  now = 1.2s * ramp(1.2s)
+  open = gate_at(now, 0s, 0.55s, 12ms)
+  bend = 1 - 0.05 * exp(-now / 0.02s)
+  tone = pulse(turn(349Hz * bend), 30%, 2%) + pulse(turn(440Hz * bend), 30%, 2%)
+  horn = bandpass(tone, 900Hz, 0.8) + 0.7 * bandpass(tone, 2300Hz, 1.4) + 0.3 * lowpass(tone, 700Hz, 0.7)
+  dry = saturate(horn * 0.7) * open
+  0.5 * dry + 0.05 * sum(reverb(dry, 0.7s, damping: 50%))
+}
+
+effect luchthoorn {
+  now = 1.9s * ramp(1.9s)
+  open = lag(gate_at(now, 0.02s, 0.95s, 25ms), 20ms)
+  rise = 1 - 0.09 * exp(-now / 0.05s) - 0.05 * (if now > 0.95s then clamp((now - 0.95s) / 0.15s, 0, 1) else 0)
+  tone = sum(saw([155.6Hz, 185Hz, 233.1Hz, 311.1Hz] * rise) * [0.9, 0.8, 0.9, 0.5])
+  bell = lowpass(tone, 500Hz + 2600Hz * open, 1) + 0.5 * bandpass(tone, 1250Hz, 1.5)
+  breath = bandpass(noise(91), 2500Hz, 0.8) * (0.06 * open + 0.3 * hit(now, 0s, 15ms) + 0.2 * hit(now, 0.97s, 70ms))
+  dry = saturate(bell * 0.4) * open + breath
+  0.5 * dry + 0.07 * sum(reverb(dry, 1.1s, damping: 50%))
+}
+
+effect kleintoet {
+  now = 1s * ramp(1s)
+  first = gate_at(now, 0s, 0.10s, 6ms)
+  second = gate_at(now, 0.17s, 0.42s, 6ms)
+  hz = if now < 0.15s then 587Hz else 784Hz * (1 - 0.12 * exp(-(now - 0.17s) / 0.03s)) * (1 + 0.012 * sin(turn(17Hz)))
+  tone = pulse(turn(hz), 22%, 3%)
+  nose = bandpass(tone, 1300Hz, 2.2) + 0.5 * bandpass(tone, 2700Hz, 2.5)
+  bulb = bandpass(noise(95), 1700Hz, 1) * (hit(now, 0.44s, 40ms)) * 0.12
+  saturate(nose) * (first + second) * 0.5 + bulb
+}
+
+effect piep {
+  now = 0.5s * ramp(0.5s)
+  tone = sin(turn(1047Hz)) + 0.25 * sin(turn(2094Hz)) + 0.12 * sin(turn(3141Hz))
+  tone * gate_at(now, 0s, 0.28s, 6ms) * 0.4
+}
+
+effect starten {
+  now = 2s * ramp(2s)
+  crank = gate_at(now, 0.03s, 0.72s, 15ms)
+  turnover = turn(8.5Hz)
+  gear = lowpass(saw(212Hz * (0.86 + 0.14 * sin(turnover))), 1900Hz, 1) * (0.55 + 0.45 * sin(turnover))
+  click = bandpass(noise(101), 2300Hz, 2) * (hit(now, 0s, 6ms) + 0.6 * hit(now, 0.73s, 8ms))
+  speed = 15Hz + 32Hz * clamp((now - 0.7s) / 0.25s, 0, 1) - 20Hz * clamp((now - 1.0s) / 0.5s, 0, 1)
+  beat = turn(speed)
+  bang = exp(-6 * beat) * (if now > 0.7s then exp((0.7s - now) / 0.75s) else 0)
+  runs = lowpass(bang, 190Hz, 1.3) + 0.35 * bandpass(noise(104), 1500Hz, 1) * bang + 0.8 * bandpass(bang, 260Hz, 1.4)
+  cough = lowpass(noise(105), 420Hz, 0.8) * hit(now, 0.7s, 90ms)
+  ends = 1 - clamp((now - 1.6s) / 0.35s, 0, 1)
+  saturate(0.5 * gear * crank + 0.5 * click + small_speaker(1.4 * runs + 0.9 * cough, 380Hz, 900Hz, 0.9)) * ends * 0.75
+}
+
+effect sissen {
+  now = 1.2s * ramp(1.2s)
+  air = highpass(noise(111), 2200Hz, 0.7) * (hit(now, 0.01s, 160ms)) + 0.5 * bandpass(pink(112), 1100Hz, 0.8) * hit(now, 0.01s, 90ms)
+  valve = sum(mode(noise(113) * hit(now, 0s, 1ms), [640Hz, 1730Hz, 2900Hz], [30ms, 24ms, 15ms])) * 0.25
+  0.55 * air + valve
+}
+
+effect moersleutel {
+  now = 1.2s * ramp(1.2s)
+  works = gate_at(now, 0.02s, 0.62s, 10ms)
+  slower = 26Hz - 7Hz * clamp(now / 0.6s, 0, 1)
+  blow = turn(slower)
+  tap = (if blow < 0.06 then noise(121) else 0) * works
+  socket = sum(mode(tap, [890Hz, 1960Hz, 3370Hz, 5210Hz], [38ms, 30ms, 20ms, 12ms]) * [0.8, 1, 0.7, 0.4]) * 0.07
+  motor_air = bandpass(noise(122), 3100Hz + 900Hz * exp(-6 * blow), 1.1) * works * 0.5
+  turbine = sin(turn(520Hz + 260Hz * exp(-now / 0.08s))) * works * 0.08
+  last = sum(mode(noise(123) * hit(now, 0.68s, 1ms), [1180Hz, 2790Hz, 4400Hz], [120ms, 80ms, 40ms])) * 0.22
+  socket + motor_air + turbine + last
+}
+
+effect klonk {
+  take = 1
+  now = 1.4s * ramp(1.4s)
+  first = noise(130 + take) * hit(now, 0s, 2.5ms)
+  latch = noise(134 + take) * hit(now, 0.16s, 1.2ms)
+  iron = sum(mode(first, [172Hz, 398Hz, 811Hz, 1392Hz], [260ms, 190ms, 120ms, 70ms]) * [1, 0.8, 0.6, 0.4]) * 0.2
+  pin = sum(mode(latch, [1240Hz, 2610Hz, 4130Hz], [90ms, 60ms, 30ms]) * [0.8, 0.7, 0.4]) * 0.2
+  weight = sin(turn(62Hz + 50Hz * exp(-now / 0.02s))) * hit(now, 0s, 80ms) * 0.7
+  dry = iron + pin + weight
+  dry + 0.05 * sum(reverb(dry, 0.8s, damping: 55%))
+}
+
+effect verfspuit {
+  now = 1.4s * ramp(1.4s)
+  ball = noise(141) * (hit(now, 0s, 1ms) + 0.8 * hit(now, 0.085s, 1ms) + 0.9 * hit(now, 0.17s, 1ms))
+  rattle = sum(mode(ball, [1850Hz, 3240Hz, 5150Hz], [22ms, 16ms, 10ms])) * 0.25
+  open = gate_at(now, 0.3s, 0.92s, 25ms)
+  mist = bandpass(noise(142), 4300Hz + 700Hz * sin(turn(2.1Hz)), 0.8) * open + 0.4 * bandpass(noise(143), 1900Hz, 1) * open
+  rattle + 0.75 * mist
+}
+
+effect knop {
+  now = 0.3s * ramp(0.3s)
+  tap = noise(151) * hit(now, 0s, 0.8ms)
+  sum(mode(tap, [520Hz, 1310Hz, 2480Hz], [26ms, 18ms, 10ms]) * [1, 0.7, 0.4]) * 0.35 + 0.35 * sin(turn(260Hz)) * hit(now, 0s, 16ms)
+}
+
+effect bots {
+  now = 1.4s * ramp(1.4s)
+  blow = noise(161) * hit(now, 0s, 5ms)
+  panel = sum(mode(blow, [88Hz, 143Hz, 251Hz, 467Hz], [220ms, 170ms, 110ms, 60ms]) * [1, 0.9, 0.6, 0.35]) * 0.16
+  weight = sin(turn(48Hz + 70Hz * exp(-now / 0.018s))) * hit(now, 0s, 95ms)
+  loose = sum(mode(dust(34Hz, 163) * hit(now, 0.06s, 170ms), [980Hz, 1730Hz, 2660Hz], [30ms, 22ms, 14ms])) * 0.45
+  saturate(small_speaker(panel * 1.5 + 0.8 * weight, 330Hz, 760Hz, 0.9) + 1.3 * loose) * 0.85
+}
+
+effect munt {
+  now = 1.6s * ramp(1.6s)
+  one = noise(171) * hit(now, 0s, 0.7ms)
+  two = noise(172) * hit(now, 0.085s, 0.7ms)
+  first = sum(mode(one, 1568Hz * [1, 2.76, 5.4], [260ms, 130ms, 50ms]) * [1, 0.35, 0.15])
+  second = sum(mode(two, 2349Hz * [1, 2.76, 4.2], [650ms, 260ms, 90ms]) * [1, 0.3, 0.15])
+  0.28 * first + 0.34 * second
+}
+
+effect kassa {
+  now = 2s * ramp(2s)
+  keys = noise(181) * (hit(now, 0s, 1.5ms) + 0.7 * hit(now, 0.07s, 1.5ms))
+  lever = sum(mode(keys, [430Hz, 960Hz, 1850Hz], [40ms, 30ms, 18ms])) * 0.22
+  strike = noise(182) * hit(now, 0.16s, 0.8ms)
+  bell = sum(mode(strike, [2093Hz, 2101Hz, 4310Hz, 6270Hz], [900ms, 800ms, 350ms, 150ms]) * [1, 0.7, 0.4, 0.2]) * 0.16
+  drawer = bandpass(pink(183), 700Hz, 1) * gate_at(now, 0.2s, 0.42s, 30ms) * 0.9
+  stop = sum(mode(noise(184) * hit(now, 0.44s, 3ms), [140Hz, 320Hz, 760Hz], [90ms, 60ms, 30ms])) * 0.2
+  coins = sum(mode(dust(26Hz, 186) * hit(now, 0.46s, 130ms), [2750Hz, 3900Hz, 5600Hz], [60ms, 45ms, 25ms])) * 0.3
+  lever + bell + drawer + stop + coins
+}
