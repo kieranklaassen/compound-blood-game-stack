@@ -581,7 +581,8 @@ let out = g.mode == .Outside
         p.time = g.clock.to_f32() * kit.STEP
         world_light(mut p)
         p.sun = kit.vec3(0.60, 0.60, -0.12)
-        p.wet = .Some(kit.Wet { level: 0.0, much: 0.36 })
+        // puddles on the slabs of the yard, not in the meadows
+        if !out || g.drive.at.length() < 40.0 { p.wet = .Some(kit.Wet { level: 0.0, much: 0.36 }) }
 
         world_draw(mut p, 0, p.time)
         // the vehicle: it rolls in, dips when something is put on it, and when it hoots
