@@ -1,0 +1,410 @@
+/// The seven vehicles: what each is made of, what can be put on it, where its wheels are, and how it is drawn.
+/// Metres; the origin is on the ground, the front looks to -z.
+namespace game
+
+pub const TRACTOR: u32 = 0
+pub const TRUCK: u32 = 1
+pub const COMBINE: u32 = 2
+pub const SHOVEL: u32 = 3
+pub const DIGGER: u32 = 4
+pub const COMPACT: u32 = 5
+pub const LITTLE: u32 = 6
+pub const CARS: u32 = 7
+/// So many buttons at most.
+pub const PARTS: u64 = 6
+
+pub fn car_name(car: u32) -> str {
+    match car { 0 => "Trekker", 1 => "Kiepwagen", 2 => "Maaidorser", 3 => "Shovel", 4 => "Graafmachine", 5 => "CK2640 H", _ => "Little E" }
+}
+/// What a harder word means.
+pub fn car_says(car: u32) -> str {
+    match car { 0 => "sterk op de akker", 1 => "brengt zand en stenen weg", 2 => "maait graan en maïs", 3 => "schept en tilt", 4 => "graaft diepe kuilen", 5 => "klein maar handig", _ => "het kleinste trekkertje" }
+}
+
+/// What a button changes.
+@derive(Copy, Eq)
+pub enum Kind { Paint, Rims, Tyres, Front, Rear, Lights, Load, Bed, Pipe, Boom, Tracks, Roof, Eyes, Hat }
+pub fn kinds(car: u32) -> Vec<Kind> {
+    match car {
+        0 => [.Paint, .Rims, .Tyres, .Front, .Rear, .Lights],
+        1 => [.Paint, .Rims, .Tyres, .Load, .Bed, .Lights],
+        2 => [.Paint, .Rims, .Tyres, .Front, .Pipe, .Lights],
+        3 => [.Paint, .Rims, .Tyres, .Front, .Lights],
+        4 => [.Paint, .Boom, .Tracks, .Front, .Lights],
+        5 => [.Paint, .Rims, .Tyres, .Front, .Rear, .Roof],
+        _ => [.Paint, .Rims, .Tyres, .Hat, .Rear, .Eyes],
+    }
+}
+/// These are switches and faces: they cost nothing.
+pub fn is_free(kind: Kind) -> bool { match kind { .Lights => true, .Bed => true, .Pipe => true, .Eyes => true, .Load => true, _ => false } }
+pub fn title(kind: Kind) -> str {
+    match kind { .Paint => "Lak", .Rims => "Velgen", .Tyres => "Banden", .Front => "Voor", .Rear => "Achter", .Lights => "Lampen", .Load => "Lading", .Bed => "Laadbak", .Pipe => "Pijp", .Boom => "Giek", .Tracks => "Rupsbanden", .Roof => "Dak", .Eyes => "Ogen", .Hat => "Hoed" }
+}
+/// The names of what can be chosen; the first is there from the beginning.
+pub fn names(car: u32, kind: Kind) -> Vec<str> {
+    match kind {
+        .Paint => {
+            let all: [str; 7] = ["rood", "groen", "blauw", "geel", "oranje", "zwart", "roze"]
+            let out: Vec<str> = []
+            for k in 0..7u32 { out.push(all[((factory(car) + k) % 7).to_u64()].clone()) }
+            out
+        }
+        .Rims => ["wit", "geel", "rood", "zilver"],
+        .Tyres => if car == TRACTOR { ["akker", "weg", "modder", "dubbel"] } else if car == TRUCK { ["weg", "akker", "modder"] } else { ["akker", "weg", "modder"] },
+        .Front => match car {
+            0 => ["niets", "voorlader", "balenprikker", "sneeuwschuif"],
+            2 => ["graanbord", "maïsbord"],
+            3 => ["bak", "palletvork", "boomgrijper"],
+            4 => ["bak", "sloophamer", "grijper"],
+            _ => ["niets", "voorlader"],
+        },
+        .Rear => match car { 0 => ["niets", "kipkar", "giertank", "ploeg", "balenwagen"], 5 => ["niets", "grondfrees", "maaier"], _ => ["niets", "kipkar"] },
+        .Lights => ["uit", "aan"],
+        .Load => ["leeg", "zand", "stenen"],
+        .Bed => ["omlaag", "omhoog"],
+        .Pipe => ["in", "uit"],
+        .Boom => ["zelfde", "zwart", "geel", "wit"],
+        .Tracks => ["rubber", "staal"],
+        .Roof => ["beugel", "zonnedak"],
+        .Eyes => ["blij", "slaperig", "boos"],
+        .Hat => ["niets", "strik", "pet", "feesthoed"],
+    }
+}
+fn factory(car: u32) -> u32 { match car { 1 => 2, 2 => 1, 3 => 3, 4 => 4, 5 => 4, _ => 0 } }
+fn paint(car: u32, k: u32) -> kit.Color {
+    match (factory(car) + k) % 7 { 0 => kit.rgb(0xC4201A), 1 => kit.rgb(0x2C7A32), 2 => kit.rgb(0x1E57A8), 3 => kit.rgb(0xF0B41C), 4 => kit.rgb(0xE8661A), 5 => kit.rgb(0x33373C), _ => kit.rgb(0xE77FA6) }
+}
+fn rims(k: u32) -> kit.Color {
+    match k { 0 => kit.rgb(0xF2EFE6), 1 => kit.rgb(0xF2B81E), 2 => kit.rgb(0xC4281E), _ => kit.rgb(0x9DA3A8) }
+}
+
+/// One vehicle as it stands there: what is chosen on it, and what moves on it. The rest is in `Grime`.
+@derive(Copy)
+pub struct Ride {
+    pub car: u32
+    pub chosen: [u32; 6]
+    /// 0 down, 1 up; the pipe of the combine as well.
+    pub bed: f32 = 0.0
+    pub pipe: f32 = 0.0
+    /// How far what hangs behind is turned against the vehicle.
+    pub trail: f32 = 0.0
+}
+pub fn fresh(car: u32) -> Ride { Ride { car, chosen: [0, 0, 0, 0, 0, 0] } }
+/// Which number is chosen for a kind; 0 where the vehicle has no such button.
+pub fn Ride.has(r: Ride, kind: Kind) -> u32 {
+    let all = kinds(r.car)
+    for k in 0..all.len() { if all[k] == kind { return r.chosen[k] } }
+    0
+}
+/// The tyre by its use: 0 field, 1 road, 2 mud, 3 double.
+pub fn Ride.tyre(r: Ride) -> u32 {
+    let k = r.has(.Tyres)
+    match r.car { 1 => match k { 0 => 1, 1 => 0, _ => 2 }, 4 => if r.has(.Tracks) == 1 { 2 } else { 0 }, _ => k }
+}
+pub fn Ride.long(r: Ride) -> bool { r.has(.Rear) != 0 && r.car != COMPACT }
+
+/// A model and what tints it: 0 as made, with lamps; 1 the paint; 2 signal yellow; 3 the second colour; 4 glass.
+@derive(Copy)
+struct Piece { file: u32, tint: u32 }
+/// What moves together: some models and their dirt.
+@derive(Copy)
+pub struct Group { skin: Option<u64>, pieces: [Piece; 4], at: kit.Vec3, turn: kit.Turn, size: f32, behind: bool }
+const NO: Piece = Piece { file: 9999, tint: 0 }
+fn group(skin: Option<u64>, pieces: [Piece; 4]) -> Group { Group { skin, pieces, at: kit.vec3(0.0, 0.0, 0.0), turn: kit.Turn {}, size: 1.0, behind: false } }
+fn pc(file: u32, tint: u32) -> Piece { Piece { file, tint } }
+/// Turned about an axis through `pin`.
+fn Group.about(move g: Group, pin: kit.Vec3, turn: kit.Turn) -> Group { g.turn = turn ; g.at = pin.minus(turn.apply(pin)) ; g }
+
+pub fn groups(r: Ride) -> Vec<Group> {
+    let out: Vec<Group> = []
+    let tail = kit.turn_about(kit.UP, r.trail)
+    let hook = kit.vec3(0.0, 0.0, 0.8)
+    match r.car {
+        0 => {
+            out.push(group(.Some(TRACTOR_SKIN), [pc(F_TRACTOR_PAINT, 1), pc(F_TRACTOR_FRAME, 0), pc(F_TRACTOR_CAB, 0), pc(F_TRACTOR_GLASS, 4)]))
+            match r.has(.Front) {
+                1 => out.push(group(.Some(LOADER_SKIN), [pc(F_LOADER_PAINT, 1), pc(F_LOADER_IRON, 0), pc(F_BUCKET, 0), NO])),
+                2 => out.push(group(.Some(SPIKES_SKIN), [pc(F_LOADER_PAINT, 1), pc(F_LOADER_IRON, 0), pc(F_SPIKES, 0), NO])),
+                3 => out.push(group(.Some(BLADE_SKIN), [pc(F_BLADE_PAINT, 2), pc(F_BLADE_IRON, 0), NO, NO])),
+                _ => {}
+            }
+            let g: Option<Group> = match r.has(.Rear) {
+                1 => .Some(group(.Some(TIPPER_SKIN), [pc(F_TIPPER_PAINT, 1), pc(F_TIPPER_IRON, 0), NO, NO])),
+                2 => .Some(group(.Some(TANK_SKIN), [pc(F_TANK_PAINT, 1), pc(F_TANK_IRON, 0), NO, NO])),
+                3 => .Some(group(.Some(PLOUGH_SKIN), [pc(F_PLOUGH_PAINT, 1), pc(F_PLOUGH_IRON, 0), NO, NO])),
+                4 => .Some(group(.Some(FLAT_SKIN), [pc(F_FLAT_PAINT, 1), pc(F_FLAT_IRON, 0), NO, NO])),
+                _ => .None,
+            }
+            if g is .Some(it) {
+                let one = it.about(hook, if r.has(.Rear) == 3 { kit.Turn {} } else { tail })
+                one.behind = true
+                out.push(one)
+            }
+        }
+        1 => {
+            out.push(group(.Some(TRUCK_SKIN), [pc(F_TRUCK_PAINT, 1), pc(F_TRUCK_IRON, 0), NO, NO]))
+            let load = match r.has(.Load) { 1 => pc(F_SAND_IRON, 5), 2 => pc(F_ROCK_IRON, 5), _ => NO }
+            out.push(group(.Some(TRUCK_BED_SKIN), [pc(F_TRUCK_BED_PAINT, 1), pc(F_TRUCK_BED_IRON, 0), load, NO]).about(kit.vec3(0.0, 1.22, 1.75), kit.turn_about(kit.RIGHT, r.bed * 0.82)))
+        }
+        2 => {
+            out.push(group(.Some(COMBINE_SKIN), [pc(F_COMBINE_PAINT, 1), pc(F_COMBINE_IRON, 0), pc(F_COMBINE_GLASS, 4), NO]))
+            out.push(group(.None, [pc(F_COMBINE_PIPE_PAINT, 1), pc(F_COMBINE_PIPE_IRON, 0), NO, NO]).about(kit.vec3(-1.02, 0.0, -1.0), kit.turn_about(kit.UP, r.pipe * -1.75)))
+            if r.has(.Front) == 1 { out.push(group(.Some(HEADER_MAIZE_SKIN), [pc(F_HEADER_MAIZE_PAINT, 1), pc(F_HEADER_MAIZE_IRON, 0), NO, NO])) }
+            else { out.push(group(.Some(HEADER_GRAIN_SKIN), [pc(F_HEADER_GRAIN_PAINT, 1), pc(F_HEADER_GRAIN_IRON, 0), NO, NO])) }
+        }
+        3 => {
+            out.push(group(.Some(SHOVEL_SKIN), [pc(F_SHOVEL_PAINT, 1), pc(F_SHOVEL_IRON, 0), pc(F_SHOVEL_GLASS, 4), NO]))
+            out.push(match r.has(.Front) {
+                1 => group(.Some(SHOVEL_FORKS_SKIN), [pc(F_SHOVEL_FORKS_IRON, 0), NO, NO, NO]),
+                2 => group(.Some(SHOVEL_GRAB_SKIN), [pc(F_SHOVEL_GRAB_PAINT, 1), pc(F_SHOVEL_GRAB_IRON, 0), NO, NO]),
+                _ => group(.Some(SHOVEL_BUCKET_SKIN), [pc(F_SHOVEL_BUCKET_PAINT, 1), pc(F_SHOVEL_BUCKET_IRON, 0), NO, NO]),
+            })
+        }
+        4 => {
+            out.push(group(.Some(DIGGER_SKIN), [pc(F_DIGGER_PAINT, 1), pc(F_DIGGER_IRON, 0), pc(F_DIGGER_GLASS, 4), NO]))
+            let track = if r.has(.Tracks) == 1 { F_TRACK_STEEL_IRON } else { F_TRACK_RUBBER_IRON }
+            for side in [1.0f32, -1.0] {
+                let g = group(.None, [pc(track, 0), NO, NO, NO])
+                g.at = kit.vec3(side * 1.02, 0.0, 0.0)
+                g.turn = kit.turn_about(kit.UP, if side > 0.0 { 0.0f32 } else { std.f32.PI })
+                out.push(g)
+            }
+            out.push(group(.Some(BOOM_SKIN), [pc(F_BOOM_PAINT, 3), pc(F_BOOM_IRON, 0), NO, NO]))
+            let tool = group(.None, [pc(match r.has(.Front) { 1 => F_DIGGER_HAMMER_IRON, 2 => F_DIGGER_GRAB_IRON, _ => F_DIGGER_BUCKET_IRON }, 0), NO, NO, NO])
+            tool.at = kit.vec3(0.05, 0.98, -4.05)
+            out.push(tool)
+        }
+        5 => {
+            out.push(group(.Some(CK_SKIN), [pc(F_CK_PAINT, 1), pc(F_CK_IRON, 0), if r.has(.Roof) == 1 { pc(F_CK_ROOF_PAINT, 1) } else { NO }, if r.has(.Roof) == 1 { pc(F_CK_ROOF_IRON, 0) } else { NO }]))
+            if r.has(.Front) == 1 { out.push(group(.Some(CK_LOADER_SKIN), [pc(F_CK_LOADER_PAINT, 1), pc(F_CK_LOADER_IRON, 0), NO, NO])) }
+            match r.has(.Rear) {
+                1 => out.push(group(.Some(CK_TILLER_SKIN), [pc(F_CK_TILLER_PAINT, 1), pc(F_CK_TILLER_IRON, 0), NO, NO])),
+                2 => out.push(group(.Some(CK_MOWER_SKIN), [pc(F_CK_MOWER_PAINT, 1), pc(F_CK_MOWER_IRON, 0), NO, NO])),
+                _ => {}
+            }
+        }
+        _ => {
+            out.push(group(.Some(LITTLE_SKIN), [pc(F_LITTLE_PAINT, 1), pc(F_LITTLE_IRON, 0), NO, NO]))
+            let hat = match r.has(.Hat) { 1 => F_BOW_IRON, 2 => F_CAP_IRON, 3 => F_PARTY_IRON, _ => 9999u32 }
+            if hat != 9999 {
+                let g = group(.None, [pc(hat, 0), NO, NO, NO])
+                g.at = if hat == F_BOW_IRON { kit.vec3(0.13, 1.06, -0.78) } else { kit.vec3(0.0, 0.97, -0.72) }
+                g.size = if hat == F_BOW_IRON { 0.85 } else { 1.05 }
+                g.turn = if hat == F_BOW_IRON { kit.turn_about(kit.AHEAD, 0.4) } else { kit.turn_about(kit.AHEAD, 0.10) }
+                out.push(g)
+            }
+            if r.has(.Rear) == 1 {
+                let g = group(.Some(TIPPER_SKIN), [pc(F_TIPPER_PAINT, 1), pc(F_TIPPER_IRON, 0), NO, NO])
+                let pin = kit.vec3(0.0, 0.0, 0.42)
+                g.turn = tail
+                g.size = 0.42
+                g.at = pin.plus(tail.apply(kit.vec3(0.0, 0.0, -0.22)))
+                g.behind = true
+                out.push(g)
+            }
+        }
+    }
+    out
+}
+/// A place on a group, as the vehicle has it.
+pub fn Group.point(g: Group, v: kit.Vec3) -> kit.Vec3 { g.at.plus(g.turn.apply(v.times(g.size))) }
+
+@derive(Copy)
+pub struct Wheel { pub at: kit.Vec3, pub side: f32, pub radius: f32, pub wide: f32, pub steers: bool, pub behind: bool, pub file: u32 }
+/// The wheels there are now, at most 12, right and left by turns.
+pub fn wheels(r: Ride) -> Vec<Wheel> {
+    let out: Vec<Wheel> = []
+    let file = match r.tyre() { 1 => F_TYRE_ROAD, 2 => F_TYRE_MUD, _ => F_TYRE_FIELD }
+    // from the middle, along, radius, width, does it steer
+    let rows: Vec<(f32, f32, f32, f32, bool)> = match r.car {
+        0 => if r.tyre() == 3 { [(1.02, 0.0, 0.97, 0.62, false), (0.94, -2.78, 0.73, 0.50, true), (1.69, 0.0, 0.97, 0.62, false)] } else { [(1.02, 0.0, 0.97, 0.62, false), (0.94, -2.78, 0.73, 0.50, true)] },
+        1 => [(1.05, -4.55, 0.53, 0.34, true), (1.08, -0.68, 0.53, 0.33, false), (1.08, 0.68, 0.53, 0.33, false), (0.72, -0.68, 0.53, 0.33, false), (0.72, 0.68, 0.53, 0.33, false)],
+        2 => [(1.25, -1.9, 0.92, 0.75, false), (1.1, 2.0, 0.56, 0.45, true)],
+        3 => [(0.98, -1.45, 0.78, 0.58, true), (0.98, 1.45, 0.78, 0.58, false)],
+        4 => [],
+        5 => [(0.52, 0.0, 0.52, 0.38, false), (0.50, -1.67, 0.34, 0.22, true)],
+        _ => [(0.42, 0.0, 0.42, 0.34, false), (0.38, -0.95, 0.24, 0.20, true)],
+    }
+    for row in rows { for side in [1.0f32, -1.0] {
+        out.push(Wheel { at: kit.vec3(side * row.0, row.2, row.1), side, radius: row.2, wide: row.3, steers: row.4, behind: false, file })
+    } }
+    let tail: Vec<(f32, f32, f32, f32)> = if r.car == TRACTOR {
+        match r.has(.Rear) { 1 => [(0.98, 4.10, 0.53, 0.40), (0.98, 5.16, 0.53, 0.40)], 2 => [(1.17, 4.45, 0.76, 0.56)], 4 => [(0.98, 5.0, 0.53, 0.40), (0.98, 6.06, 0.53, 0.40)], _ => [] }
+    } else if r.car == LITTLE && r.has(.Rear) == 1 { [(0.98, 4.10, 0.53, 0.40), (0.98, 5.16, 0.53, 0.40)] } else { [] }
+    if tail.len() > 0 {
+        let all = groups(r)
+        let g = all[all.len() - 1]
+        for row in tail { for side in [1.0f32, -1.0] {
+            out.push(Wheel { at: g.point(kit.vec3(side * row.0, row.2, row.1)), side, radius: row.2 * g.size, wide: row.3 * g.size, steers: false, behind: true, file: F_TYRE_ROAD })
+        } }
+    }
+    out
+}
+
+/// How dirty everything is: each patch 1 to 0 and the foam on it, the tyres of each vehicle, and the dust on its paint.
+pub struct Grime { pub mud: Vec<f32>, pub foam: Vec<f32>, pub tyres: [[f32; 12]; 7], pub dust: [f32; 7] }
+pub fn grime_new() -> Grime {
+    let mud: Vec<f32> = []
+    let foam: Vec<f32> = []
+    for _ in 0..PATCHES { mud.push(0.0) ; foam.push(0.0) }
+    let row: [f32; 12] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    Grime { mud, foam, tyres: [row, row, row, row, row, row, row], dust: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] }
+}
+/// All of one vehicle at once: 1 as dirty as can be, 0 clean.
+pub fn Grime.all(mut d: Grime, r: Ride, much: f32) {
+    for g in groups(r) { if g.skin is .Some(n) { for q in SKIN[n].first..SKIN[n].first + SKIN[n].many { d.mud[q] = much } } }
+    for k in 0..12u64 { d.tyres[r.car.to_u64()][k] = much }
+    d.dust[r.car.to_u64()] = much * 0.25
+}
+/// How dirty the vehicle is together, 0 to 1.
+pub fn Grime.much(d: Grime, r: Ride) -> f32 {
+    let (sum, n): (f32, f32) = (0.0, 0.0)
+    for g in groups(r) { if g.skin is .Some(k) { for q in SKIN[k].first..SKIN[k].first + SKIN[k].many { sum += d.mud[q] ; n += 1.0 } } }
+    for k in 0..wheels(r).len() { sum += d.tyres[r.car.to_u64()][k] ; n += 1.0 }
+    (sum / n).max(d.dust[r.car.to_u64()] * 0.25)
+}
+/// Water, or a brush, on one place of the vehicle: what is within `reach` gets cleaner. Says whether there was anything.
+pub fn Grime.wash(mut d: Grime, r: Ride, at: kit.Vec3, reach: f32, much: f32) -> bool {
+    let hit = false
+    for g in groups(r) { if g.skin is .Some(s) { for q in SKIN[s].first..SKIN[s].first + SKIN[s].many {
+        let far = g.point(PATCH[q].at).minus(at).length()
+        if far < reach {
+            if d.mud[q] > 0.0 { d.foam[q] = (d.foam[q] + 0.06).min(1.0) ; hit = true }
+            d.mud[q] = (d.mud[q] - much * (1.0 - 0.6 * far / reach)).max(0.0)
+        }
+    } } }
+    let car = r.car.to_u64()
+    let all = wheels(r)
+    for k in 0..all.len() {
+        if all[k].at.minus(at).length() < all[k].radius + 0.35 { d.tyres[car][k] = (d.tyres[car][k] - much * 0.8).max(0.0) ; hit = true }
+    }
+    let near = at.y > 0.25
+    if near { d.dust[car] = (d.dust[car] - much * 0.10).max(0.0) }
+    hit
+}
+/// How high the vehicle is at a place along it, for the brush that lies across.
+pub fn top_at(r: Ride, z: f32) -> f32 {
+    let best = 1.1f32
+    for g in groups(r) { if g.skin is .Some(s) {
+        let k = ((z - g.at.z) / g.size + 7.0) * 2.0
+        if k >= 0.0 && k < 30.0 { best = best.max(SKIN[s].top[k.to_u64()] * g.size) }
+    } }
+    best
+}
+/// Half its width, for the brushes at its sides, and what hangs off it: how far it comes ahead and behind.
+pub fn half_wide(r: Ride) -> f32 { match r.car { 0 => if r.tyre() == 3 { 2.0 } else { 1.34 }, 1 => 1.32, 2 => 1.64, 3 => 1.30, 4 => 1.50, 5 => 0.76, _ => if r.has(.Rear) == 1 { 0.66 } else { 0.62 } } }
+pub fn ahead_of(r: Ride) -> f32 { match r.car { 0 => match r.has(.Front) { 0 => 3.9, 3 => 5.0, _ => 5.4 }, 1 => 6.1, 2 => 5.3, 3 => 4.3, 4 => 4.9, 5 => if r.has(.Front) == 1 { 3.2 } else { 2.2 }, _ => 1.3 } }
+pub fn behind_of(r: Ride) -> f32 { match r.car { 0 => match r.has(.Rear) { 0 => 1.3, 1 => 6.3, 2 => 7.1, 3 => 5.0, _ => 7.4 }, 1 => 2.2, 2 => 3.8, 3 => 3.0, 4 => 2.4, 5 => match r.has(.Rear) { 0 => 1.0, 1 => 1.8, _ => 2.7 }, _ => if r.has(.Rear) == 1 { 2.9 } else { 0.6 } } }
+
+/// Where a vehicle stands in the world, and how it is turned.
+@derive(Copy)
+pub struct Place { pub at: kit.Vec3, pub turn: kit.Turn }
+pub fn Place.point(o: Place, v: kit.Vec3) -> kit.Vec3 { o.at.plus(o.turn.apply(v)) }
+
+/// How a vehicle looks in this picture.
+@derive(Copy)
+pub struct Look {
+    pub lit: bool = false
+    /// Its wheels: how far they have rolled in metres, how they steer, and how much they have grown for a moment.
+    pub rolled: f32 = 0.0
+    pub steer: f32 = 0.0
+    pub grown: f32 = 1.0
+    /// For the eyes of Little E.
+    pub sees: kit.Vec3
+    pub clock: f32 = 0.0
+}
+
+const WHITEST: kit.Color = kit.Color { r: 255, g: 255, b: 255 }
+const DUST: kit.Color = kit.Color { r: 164, g: 136, b: 100 }
+const MUD_ON_IT: kit.Color = kit.Color { r: 140, g: 108, b: 70 }
+
+pub fn ride_draw(mut p: kit.Picture, r: Ride, o: Place, d: Grime, look: Look) {
+    let car = r.car.to_u64()
+    let glow: f32 = if look.lit { 4.0 } else { -0.75 }
+    let dust = d.dust[car]
+    for g in groups(r) {
+        let share: f32 = 0.0
+        if g.skin is .Some(s) { for q in SKIN[s].first..SKIN[s].first + SKIN[s].many { share += d.mud[q] / SKIN[s].many.to_f32() } }
+        let at = o.point(g.at)
+        let turn = g.turn.then(o.turn)
+        let size = kit.vec3(g.size, g.size, g.size)
+        for it in g.pieces {
+            if it.file == 9999 { continue }
+            let fresh = match it.tint { 1 => paint(r.car, r.has(.Paint)), 2 => kit.rgb(0xFFC43C),
+                3 => match r.has(.Boom) { 0 => paint(r.car, r.has(.Paint)), 1 => kit.rgb(0x33373C), 2 => kit.rgb(0xF0B41C), _ => kit.rgb(0xF2EFE6) }, _ => WHITEST }
+            let color = match it.tint {
+                4 => WHITEST, 5 => WHITEST,
+                0 => WHITEST.mix(MUD_ON_IT, share * 0.3).mix(DUST, dust * 0.45),
+                _ => fresh.mix(MUD_ON_IT, share * 0.42).mix(DUST, dust * 0.72),
+            }
+            if it.tint == 0 { p.add(kit.Thing { shape: .Model(it.file), at, turn, size, color, glow, lights: false }) }
+            else { p.add(kit.Thing { shape: .Model(it.file), at, turn, size, color }) }
+        }
+        // the mud: each patch sinks into what it lies on as it is washed
+        if g.skin is .Some(s) { for q in SKIN[s].first..SKIN[s].first + SKIN[s].many {
+            let much = d.mud[q]
+            if much > 0.02 { p.add(kit.Thing { shape: .Model(F_DIRT + q.to_u32()), at: at.plus(turn.apply(PATCH[q].way.times((much - 1.0) * SINK * g.size))), turn, size, casts: false }) }
+            let f = d.foam[q]
+            if f > 0.02 {
+                let dice = kit.dice(q + 1, "foam")
+                for _ in 0..12u32 {
+                    let off = kit.vec3(dice.range_f32(-0.42, 0.42), dice.range_f32(-0.42, 0.42), dice.range_f32(-0.42, 0.42))
+                    let flat = off.minus(PATCH[q].way.times(off.dot(PATCH[q].way)))
+                    let spot = o.point(g.point(PATCH[q].at.plus(flat).plus(PATCH[q].way.times(0.07))))
+                    p.sprite(kit.Sprite { look: .Smoke, at: spot, tail: spot, size: dice.range_f32(0.10, 0.34) * (0.5 + 0.5 * f) * (0.4 + 0.6 * g.size), color: kit.rgb(0xF6F4EE), bright: 1.0, fade: (f * 1.4).min(0.9), kind: dice.unit_f32() })
+                }
+            }
+        } }
+    }
+    if look.lit {
+        let (x, y, z): (f32, f32, f32) = match r.car { 0 => (0.45f32, 1.5f32, -4.1f32), 1 => (0.85, 0.9, -6.3), 2 => (0.7, 2.6, -3.3), 3 => (0.5, 2.0, -2.4), 4 => (0.6, 2.6, -1.3), 5 => (0.25, 1.0, -2.3), _ => (0.2, 0.7, -1.4) }
+        for side in [-1.0f32, 1.0] { p.lamp(o.point(kit.vec3(side * x, y, z)), kit.rgb(0xFFF0CC), 7.0, 2.0) }
+    }
+    let rim = rims(r.has(.Rims))
+    let round = wheels(r)
+    for n in 0..round.len() {
+        let w = round[n]
+        // the mud of the tyre wears round with it; the inside pair of a lorry shows the same
+        let mud = d.tyres[car][n]
+        let spin = kit.turn_about(kit.RIGHT, look.rolled / w.radius * -w.side)
+        let side = if w.side > 0.0 { 0.0f32 } else { std.f32.PI }
+        let steer = if w.steers { look.steer * (if r.car == COMBINE { 1.0f32 } else { -1.0 }) } else if w.behind { r.trail } else { 0.0 }
+        let turn = spin.then(kit.turn_about(kit.UP, side + steer)).then(o.turn)
+        let at = o.point(w.at)
+        let grown = if w.behind { 1.0 } else { look.grown }
+        let k = w.radius * (if w.file == F_TYRE_MUD { 0.955f32 } else if w.file == F_TYRE_ROAD { 1.02 } else { 1.0 })
+        p.add(kit.Thing { shape: .Model(w.file), at, turn, size: kit.vec3(w.wide, k, k).times(grown) })
+        p.add(kit.Thing { shape: .Model(F_RIM), at, turn, size: kit.vec3(w.wide, k * 1.02, k * 1.02).times(grown), color: rim.mix(MUD_ON_IT, mud * 0.6).mix(DUST, dust * 0.5) })
+        if mud > 0.03 {
+            let m = 0.93 + 0.07 * mud
+            p.add(kit.Thing { shape: .Model(F_TYRE_DIRT), at, turn, size: kit.vec3(w.wide * m, k * m, k * m).times(grown), casts: false })
+        }
+    }
+    if r.car == TRACTOR && r.has(.Front) == 2 { p.add(kit.Thing { shape: .Model(F_BALE), at: o.point(kit.vec3(0.0, 0.72, -5.02)), turn: kit.turn_about(kit.UP, std.f32.PI * 0.5).then(o.turn) }) }
+    if r.car == TRACTOR && r.has(.Rear) == 4 {
+        let all = groups(r)
+        let g = all[all.len() - 1]
+        for n in 0..3u32 { for side in [1.0f32, -1.0] {
+            p.add(kit.Thing { shape: .Model(F_BALE), at: o.point(g.point(kit.vec3(side * 0.61, 1.73, 2.98 + n.to_f32() * 1.36))), turn: kit.turn_about(kit.RIGHT, n.to_f32() * 1.3 + side).then(g.turn).then(o.turn) })
+        } }
+    }
+    if r.car == LITTLE { face_draw(mut p, o, r.has(.Eyes), paint(LITTLE, r.has(.Paint)), look) }
+}
+
+/// The eyes of Little E: they follow what it sees, and they blink.
+fn face_draw(mut p: kit.Picture, o: Place, mood: u32, lid: kit.Color, look: Look) {
+    let blink = (look.clock * 0.37).fract() < 0.035
+    for side in [1.0f32, -1.0] {
+        let mid = kit.vec3(side * 0.125, 0.975, -0.93)
+        let at = o.point(mid)
+        p.add(kit.Thing { shape: .Ball, at, size: kit.vec3(0.235, 0.27, 0.22), turn: o.turn, color: kit.rgb(0xF7F5EF), rough: 0.12 })
+        let to = o.turn.back().apply(look.sees.minus(at)).unit()
+        let way = kit.vec3((to.x * 0.7).clamp(-0.6, 0.6), (to.y * 0.7).clamp(-0.45, 0.5), -1.0).unit()
+        p.add(kit.Thing { shape: .Ball, at: o.point(mid.plus(kit.vec3(way.x * 0.055, way.y * 0.065, way.z * 0.062))), size: kit.vec3(0.13, 0.145, 0.12), turn: o.turn, color: kit.rgb(0x16181B), rough: 0.08 })
+        p.add(kit.Thing { shape: .Ball, at: o.point(mid.plus(kit.vec3(way.x * 0.055 + 0.022, way.y * 0.065 + 0.030, way.z * 0.112))), size: kit.vec3(0.034, 0.034, 0.03), color: kit.rgb(0xFFFFFF), glow: 1.0, lights: false })
+        // the lid lies over the upper part: low when sleepy, aslant when cross
+        let shut: f32 = if blink { 0.10 } else { match mood { 1 => 0.045, 2 => 0.050, _ => -0.004 } }
+        let lean = kit.turn_about(kit.AHEAD, if mood == 2 { side * -0.42 } else if mood == 1 { 0.0 } else { side * 0.12 })
+        p.add(kit.Thing { shape: .Ball, at: o.point(mid.plus(kit.vec3(0.0, 0.062 - shut, 0.014))), size: kit.vec3(0.250, 0.180, 0.236), turn: lean.then(o.turn), color: lid, rough: 0.35 })
+    }
+}

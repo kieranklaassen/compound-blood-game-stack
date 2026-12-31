@@ -9,6 +9,7 @@ import bpy, bmesh, json, math, pathlib, random, struct, sys
 import numpy as np
 from mathutils import Vector, noise
 from mathutils.bvhtree import BVHTree
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / 'assets' / 'mud'
@@ -21,10 +22,27 @@ SETS = {
     'tipper': (['tipper_paint', 'tipper_iron'], [(.95, -4.1, .53, .53), (.95, -5.16, .53, .53)], 1.05, 1.0),
     'tank': (['tank_paint', 'tank_iron'], [(1.1, -4.45, .76, .76)], 1.05, 1.0),
     'plough': (['plough_paint', 'plough_iron'], [], 1.1, 1.25),
+    'truck': (['truck_paint', 'truck_iron', 'truck_glass'], [(1.05, 4.55, .53, .53), (1.05, .68, .53, .53), (1.05, -.68, .53, .53)], 1.15, .95),
+    'truck_bed': (['truck_bed_paint', 'truck_bed_iron'], [(1.05, .68, .53, .53), (1.05, -.68, .53, .53)], 1.35, .85),
+    'combine': (['combine_paint', 'combine_iron', 'combine_glass'], [(1.25, 1.9, .92, .92), (1.1, -2.0, .56, .56)], 1.15, 1.0),
+    'header_grain': (['header_grain_paint', 'header_grain_iron'], [], 1.25, 1.0),
+    'header_maize': (['header_maize_paint', 'header_maize_iron'], [], 1.25, 1.0),
+    'shovel': (['shovel_paint', 'shovel_iron', 'shovel_glass'], [(.98, 1.45, .78, .78), (.98, -1.45, .78, .78)], 1.0, 1.0),
+    'shovel_bucket': (['shovel_bucket_paint', 'shovel_bucket_iron'], [], 1.0, 1.15),
+    'shovel_forks': (['shovel_forks_iron'], [], 1.0, .95),
+    'shovel_grab': (['shovel_grab_paint', 'shovel_grab_iron'], [], 1.1, .95),
+    'digger': (['digger_paint', 'digger_iron', 'digger_glass'], [(1.02, 1.3, .46, .46), (1.02, 0, .46, .46), (1.02, -1.3, .46, .46)], 1.05, 1.05),
+    'boom': (['boom_paint', 'boom_iron'], [], 1.2, 1.0),
+    'ck': (['ck_paint', 'ck_iron'], [(.52, 0, .52, .52), (.50, 1.67, .34, .34)], .68, 1.0),
+    'ck_loader': (['ck_loader_paint', 'ck_loader_iron'], [], .8, 1.0),
+    'ck_tiller': (['ck_tiller_paint', 'ck_tiller_iron'], [], .8, 1.15),
+    'ck_mower': (['ck_mower_paint', 'ck_mower_iron'], [], .8, 1.0),
+    'little': (['little_paint', 'little_iron'], [(.42, 0, .42, .42), (.38, .95, .24, .24)], .5, .95),
     'flat': (['flat_paint', 'flat_iron'], [(.95, -5.0, .53, .53), (.95, -6.06, .53, .53)], 1.2, .95),
 }
-MOST = 32      # patches a vehicle
-GRAIN = .045   # metres: how fine the skin of mud is
+MOST = 28      # patches a vehicle
+TOPS, STEP = 30, .5   # heights from z = -7, so many metres apart
+GRAIN = .06   # metres: how fine the skin of mud is
 LINEAR = lambda h: np.array([((h >> s & 255) / 255) ** 2.2 for s in (16, 8, 0)])
 WETTEST, DRIEST = LINEAR(0x45321F), LINEAR(0x846747)
 
@@ -41,7 +59,7 @@ def cloud(p, scale, many=3):
 def welded(files):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for f in files:
-        bpy.ops.import_scene.gltf(filepath=str(ROOT / 'assets' / f'{f}.glb'))
+        bpy.ops.import_scene.gltf(filepath=str(ROOT / 'assets' / f'{f}.glb')) if (ROOT / 'assets' / f'{f}.glb').exists() else None
     bm = bmesh.new()
     for o in bpy.context.scene.objects:
         if o.type == 'MESH':
@@ -69,6 +87,11 @@ def dirt_at(p, n, wheels, much):
 def build(name):
     files, wheels, side, much = SETS[name]
     bm = welded(files)
+    tops = [0.0] * TOPS
+    for f in bm.faces:
+        zs, ys = [v.co.z for v in f.verts], [-v.co.y for v in f.verts]
+        for k in range(max(0, int((min(ys) + 7) / STEP)), min(TOPS, int((max(ys) + 7) / STEP) + 1)):
+            tops[k] = max(tops[k], max(zs))
     tree = BVHTree.FromBMesh(bm)
     for _ in range(7):
         long = [e for e in bm.edges if e.calc_length() > .062]
@@ -137,7 +160,7 @@ def build(name):
         verts, tris = coarser(verts, tris)
         # drops that flew: small flat lumps between the big ones
         r = random.Random(n * 7 + len(name))
-        for f in r.choices(faces, weights=[f.calc_area() for f in faces], k=int(15 * sum(f.calc_area() for f in faces) / .4)):
+        for f in r.choices(faces, weights=[f.calc_area() for f in faces], k=int(10 * sum(f.calc_area() for f in faces) / .4)):
             a, b = r.random(), r.random()
             if a + b > 1: a, b = 1 - a, 1 - b
             v0, v1, v2 = (v.co for v in f.verts)
@@ -159,7 +182,7 @@ def build(name):
         patches.append(dict(at=(at.x, at.z, -at.y), way=(way.x, way.z, -way.y)))
         triangles += len(tris)
     print(name, len(patches), 'patches', triangles, 'triangles', flush=True)
-    return patches
+    return dict(patches=patches, tops=tops)
 
 
 def coarser(verts, tris):
@@ -188,8 +211,10 @@ def coarser(verts, tris):
 def write(path, verts, tris):
     """A small .glb without pictures: place, normal, colour."""
     P = np.array([(p.x, p.z, -p.y) for p, _, _ in verts], '<f4')
+    P = (np.round(P * 1024) / 1024).astype('<f4')
     N = np.array([(n.x, n.z, -n.y) for _, n, _ in verts], '<f4')
-    C = (np.array([[*c, 1] for _, _, c in verts]) * 65535 + .5).astype('<u2')
+    N = (np.round(N * 24) / 24 + 0.0).astype('<f4')
+    C = (np.array([[*c, 1] for _, _, c in verts]) * 256).clip(0, 255).round().astype('<u2') * 257
     I = np.array(tris, '<u4').ravel()
     small = len(verts) < 65536
     I = I.astype('<u2') if small else I
@@ -250,7 +275,7 @@ if __name__ == '__main__':
         print('PATCHES ' + json.dumps(build(sys.argv[2])))
         sys.exit()
     known = json.loads(kept.read_text()) if kept.exists() else {}
-    import concurrent.futures, subprocess
+    import concurrent.futures, subprocess, slim
     def alone(name):
         for old in OUT.glob(f'{name}_*.glb'):
             old.unlink()
@@ -261,18 +286,22 @@ if __name__ == '__main__':
     with concurrent.futures.ThreadPoolExecutor(4) as crew:
         known.update(zip(names, crew.map(alone, names)))
     tyre()
+    slim.slim(OUT / 'tyre.glb')
+    for n in names:
+        for f in OUT.glob(f'{n}_*.glb'):
+            slim.slim(f)
     kept.write_text(json.dumps(known))
     lines, first = [], 0
     names = [n for n in SETS if n in known]
     for n in names:
-        for p in known[n]:
+        for p in known[n]['patches']:
             lines.append('    Patch { at: kit.Vec3 { x: %.3f, y: %.3f, z: %.3f }, way: kit.Vec3 { x: %.3f, y: %.3f, z: %.3f } },' % (*p['at'], *p['way']))
     spans, first = [], 0
     for n in names:
-        spans.append(f'/// {n}: the first patch, and how many.\npub const {n.upper()}_MUD: (u64, u64) = ({first}, {len(known[n])})')
-        first += len(known[n])
+        spans.append(f"    Skin {{ first: {first}, many: {len(known[n]['patches'])}, top: [{', '.join(f'{t:.2f}' for t in known[n]['tops'])}] }},")
+        first += len(known[n]['patches'])
     total = first
-    files = ', '.join(f'"mud/{n}_{k}.glb"' for n in names for k in range(len(known[n])))
+    files = ', '.join(f'"mud/{n}_{k}.glb"' for n in names for k in range(len(known[n]['patches'])))
     (ROOT / 'game' / 'dirt.blood').write_text(f'''/// Where each patch of mud is. Made by art/dirt.py: change it there.
 namespace game
 
@@ -280,7 +309,14 @@ namespace game
 @derive(Copy)
 pub struct Patch {{ pub at: kit.Vec3, pub way: kit.Vec3 }}
 
+/// The mud of one part: its first patch, how many, and how high the part is from z = -7 on, every half metre.
+@derive(Copy)
+pub struct Skin {{ pub first: u64, pub many: u64, pub top: [f32; {TOPS}] }}
+
+{chr(10).join(f"pub const {n.upper()}_SKIN: u64 = {k}" for k, n in enumerate(names))}
+pub const SKIN: [Skin; {len(names)}] = [
 {chr(10).join(spans)}
+]
 pub const PATCHES: u64 = {total}
 
 pub const PATCH: [Patch; {total}] = [
