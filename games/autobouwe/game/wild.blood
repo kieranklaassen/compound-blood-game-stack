@@ -521,11 +521,11 @@ pub fn wild_draw(mut p: kit.Picture, first: u32, w: Wreck, snow: f32) {
         let n = own + (piece * WILD_KINDS).to_u32()
         let near = world_seen(c, at, 56.0, 300.0)
         p.add(kit.Thing { shape: .Own(n), at: kit.Vec3 {}, stuff: .Grass, rough: 0.9, casts: false })
-        p.add(kit.Thing { shape: .Own(n + 1), at: kit.Vec3 {}, stuff: .Sand, rough: 0.9, casts: false })
+        p.add(kit.Thing { shape: .Own(n + 1), at: kit.Vec3 {}, stuff: .Plain, rough: 0.9, casts: false })
         p.add(kit.Thing { shape: .Own(n + 2), at: kit.Vec3 {}, stuff: .Stone, rough: 0.9, casts: false })
         p.add(kit.Thing { shape: .Own(n + 3), at: kit.Vec3 {}, stuff: .Limestone, rough: 0.85, casts: false })
         if near { p.add(kit.Thing { shape: .Own(n + 4), at: kit.Vec3 {}, stuff: .Limestone, rough: 0.85, casts: false }) }
-        if white { p.add(kit.Thing { shape: .Own(n + 6), at: sinks, stuff: .Snow, rough: 0.85, casts: false }) }
+        if white { p.add(kit.Thing { shape: .Own(n + 6), at: sinks, stuff: .Plain, rough: 0.85, casts: false }) }
         // its trees one by one, or all in one shape
         let (dx, dz) = (at.x - c.at.x, at.z - c.at.z)
         if dx * dx + dz * dz > 92.0 * 92.0 {

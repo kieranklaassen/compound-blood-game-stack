@@ -133,7 +133,8 @@ pub fn Work.camera(k: Work, c: kit.Camera, r: Ride, o: Place, between: f32) -> k
         from.y = from.y.max(height(from.x, from.z) + 1.4)
         return kit.camera(from, c.at.plus(c.ahead.times(off.length())).mix(to, u.min(1.0)), 52.0)
     }
-    let from = c.at.mix(k.eye_was.0.mix(k.eye.0, between), u)
+    // over the vehicle to its other side, not through it
+    let from = c.at.mix(k.eye_was.0.mix(k.eye.0, between), u).plus(kit.UP.times((if r.car == COMBINE { 4.5f32 } else { 1.0 }) * (u * std.f32.PI).sin().max(0.0)))
     from.y = from.y.max(height(from.x, from.z) + 0.8)
     kit.camera(from, c.at.plus(c.ahead.times(9.0)).mix(k.eye_was.1.mix(k.eye.1, between), u), 52.0 - 8.0 * u)
 }
@@ -186,7 +187,7 @@ fn drops(mut w: Wreck, c: Cargo, at: kit.Vec3, vel: kit.Vec3, mut dice: std.rand
         l.color = if kind == .Rock { kit.rgb(0x8E8A80).mix(kit.rgb(0xB8B2A4), dice.unit_f32()) } else if kind == .Pumpkin { kit.rgb(0xE8761E).mix(kit.rgb(0xD95A12), dice.unit_f32()) } else if kind == .Duck { kit.rgb(0xFFD52E) } else { WHITEST }
         l.thrown(vel, kit.vec3(dice.range_f32(-5.0, 5.0), dice.range_f32(-2.0, 2.0), dice.range_f32(-5.0, 5.0)))
         w.adds(l)
-    } else { for _ in 0..4u32 { w.throws(at.plus(kit.vec3(dice.range_f32(-0.7, 0.7), dice.range_f32(-0.1, 0.1), dice.range_f32(-0.4, 0.4))), vel.plus(kit.vec3(dice.range_f32(-0.6, 0.6), 0.0, dice.range_f32(-0.6, 0.6))), dice.range_f32(0.04, 0.10), cargo_color(c)) } }
+    } else { for _ in 0..9u32 { w.throws(at.plus(kit.vec3(dice.range_f32(-0.7, 0.7), dice.range_f32(-0.1, 0.1), dice.range_f32(-0.4, 0.4))), vel.plus(kit.vec3(dice.range_f32(-0.6, 0.6), 0.0, dice.range_f32(-0.6, 0.6))), dice.range_f32(0.012, 0.042), cargo_color(c).mix(kit.rgb(0xA98A50), dice.range_f32(0.0, 0.4))) } }
 }
 fn Work.heaps_up(mut k: Work, at: kit.Vec3, what: Cargo, much: f32) {
     if what == .Pumpkins || what == .Ducks || what == .Bales || what == .Nothing { return }
@@ -483,7 +484,12 @@ pub fn Work.draw(k: Work, mut p: kit.Picture, r: Ride, o: Place, d: Grime) {
     for h in k.holes {
         if !world_seen(c, h.at, 3.0, 120.0) { continue }
         let turn = kit.turn_from_to(kit.UP, world_up(h.at.x, h.at.z))
-        p.add(kit.Thing { shape: .Cylinder, at: h.at.plus(kit.UP.times(0.03)), turn, size: kit.vec3(1.9, 0.05, 1.7), color: kit.rgb(0x120C08), rough: 1.0, casts: false })
+        // darker towards the middle, as a hole is, and what came out of it lies beside it
+        for (m, wide, shade) in [(0u32, 2.25f32, 0x4A3421u32), (1, 1.75, 0x32221A), (2, 1.25, 0x1F1510), (3, 0.78, 0x0E0907)] {
+            let q = m.to_f32()
+            p.add(kit.Thing { shape: .Cylinder, at: h.at.plus(turn.apply(kit.vec3(-0.05 * q, 0.02 + 0.008 * q, 0.07 * q))), turn, size: kit.vec3(wide, 0.03, wide * 0.9), color: kit.rgb(shade), stuff: .Earth, rough: 1.0, casts: false })
+        }
+        for (x, z, size) in [(1.75f32, 0.5f32, 1.35f32), (1.55, -0.5, 1.05), (2.15, -0.05, 0.95)] { p.add(kit.Thing { shape: .Ball, at: h.at.plus(turn.apply(kit.vec3(x, 0.02, z))), turn: kit.turn_about(kit.UP, x * 7.0).then(turn), size: kit.vec3(size, size * 0.62, size * 0.9), color: LOAM, stuff: .Earth, rough: 1.0 }) }
         if h.find == 9 { continue }
         for m in 0..11u32 { let a = m.to_f32() * 0.571 ; p.add(kit.Thing { shape: .Own(WORLD_STONE), at: h.at.plus(kit.vec3(a.sin() * 1.0, 0.04, a.cos() * 0.9)), turn: kit.turn_about(kit.UP, a * 5.0), size: kit.vec3(0.62, 0.32, 0.5), color: PEAT, stuff: .Sand, rough: 0.9 }) }
         let age = (k.clock - h.since).to_f32() * kit.STEP
@@ -510,7 +516,7 @@ pub fn Work.draw(k: Work, mut p: kit.Picture, r: Ride, o: Place, d: Grime) {
             p.stream(n + 800, "fire", at.plus(kit.UP.times(0.3)), kit.Burst { look: .Smoke, count: if house { 44 } else { 26 }, speed: (1.8 + 1.4 * f) * (0.6 + 0.4 * big), life: 0.8, size: 0.42 * (0.4 + 0.6 * f) * big, color: kit.rgb(0xFF8A22), bright: 6.0, falls: -1.5, way: kit.UP, spread: 0.35 * big })
             p.stream(n + 820, "smoke", at.plus(kit.UP.times(1.4 * big)), kit.Burst { look: .Smoke, count: 18, speed: 2.0 * big, life: 2.8, size: 0.75 * big, color: kit.rgb(0x4A4846), bright: 0.7, falls: -0.8, way: kit.UP, spread: 0.25 })
             p.lamp(at.plus(kit.UP.times(1.0)), kit.rgb(0xFF8A22), 11.0 * big, 2.4 * f + 0.5 * (p.time * 17.0 + n.to_f32()).sin())
-            if house && c.at.minus(at).length() < 60.0 { p.label(at.plus(kit.UP.times(4.4)), 4.6, WHITE, if n == 6 { "Help! Het dak staat in brand!" } else { "Help! Brand in ${FIRES[n].3}!" }) }
+            if house && c.at.minus(at).length() < 60.0 { says_at(mut p, at.plus(kit.UP.times(4.4)), 4.6, WHITE, if n == 6 { "Help! Het dak staat in brand!" } else { "Help! Brand in ${FIRES[n].3}!" }) }
         } else if !house || k.wetted[n] > 0 && k.clock - k.wetted[n] < 1500 { p.stream(n + 840, "steam", at.plus(kit.UP.times(0.3)), kit.Burst { look: .Smoke, count: 6, speed: 0.8, life: 1.6, size: 0.30 * big, color: WHITE, bright: 0.8, falls: -0.6, way: kit.UP, spread: 0.3 }) }
     }
     // a car whose alarm goes blinks with all it has

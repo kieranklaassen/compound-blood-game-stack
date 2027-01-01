@@ -98,7 +98,7 @@ pub fn Abbey.draw(a: Abbey, mut p: kit.Picture) {
         p.add(kit.Thing { shape: .Ball, at: spot, turn, size: kit.vec3(0.20, 0.18, 0.46), color: white, rough: 0.8 })
         for s in [1.0f32, -1.0] { let w = kit.turn_about(kit.AHEAD, -s * flaps).then(turn) ; p.add(kit.Thing { shape: .Box, at: spot.plus(w.apply(kit.vec3(s * 0.30, 0.03, 0.0))), turn: w, size: kit.vec3(0.52, 0.02, 0.22), color: white, rough: 0.8 }) }
     } }
-    if at.minus(p.camera.at).length() < 48.0 && age > 4.0 || a.first == 0 && at.minus(p.camera.at).length() < 48.0 { p.label(kit.vec3(107.1, 8.6, -39.0), 4.4, WHITE, "Abdij van Berne") }
+    if at.minus(p.camera.at).length() < 48.0 && age > 4.0 || a.first == 0 && at.minus(p.camera.at).length() < 48.0 { says_at(mut p, kit.vec3(107.1, 8.6, -39.0), 4.4, WHITE, "Abdij van Berne") }
 }
 
 // ---- the stones --------------------------------------------------------------------------------------------------------------

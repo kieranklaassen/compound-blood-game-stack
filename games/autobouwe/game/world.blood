@@ -1627,7 +1627,7 @@ pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32, w: Wreck, snow: f3
     let white = snow > 0.02
     // it lies deeper and deeper: the thickest places come out first
     let sinks = kit.vec3(0.0, (snow - 1.0).min(0.0) * 0.085, 0.0)
-    let coat = kit.Thing { shape: .Own(0), at: sinks, stuff: .Snow, rough: 0.85, casts: false }
+    let coat = kit.Thing { shape: .Own(0), at: sinks, stuff: .Plain, rough: 0.85, casts: false }
     for piece in 0..16u64 {
         let at = kit.vec3((piece % 4).to_f32() * 90.0 - 135.0, 3.0, (piece / 4).to_f32() * 90.0 - 135.0)
         if !world_seen(c, at, 66.0, 600.0) { continue }

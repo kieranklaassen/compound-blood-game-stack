@@ -390,7 +390,7 @@ pub fn Village.draw(v: Village, mut p: kit.Picture) {
         if f.who.is_beast() { f.draw_beast(mut p, o, phase, looks, t) } else {
             f.draw_person(mut p, o, phase, looks, t, age)
         }
-        if f.left > 0 && f.line > 0 && at.minus(p.camera.at).length() < 40.0 { let (_, high, _, _) = who_is(f.who) ; p.label(at.plus(kit.UP.times(high + 0.45)), 4.6, WHITE, LINES[f.line.to_u64()]) }
+        if f.left > 0 && f.line > 0 && at.minus(p.camera.at).length() < 40.0 { let (_, high, _, _) = who_is(f.who) ; says_at(mut p, at.plus(kit.UP.times(high + 0.45)), 4.6, WHITE, LINES[f.line.to_u64()]) }
         let _ = white
     }
 }

@@ -367,6 +367,7 @@ fn Play.panel_outside(g: Play, mut p: kit.Picture) {
         else if !g.finds.says(g.clock).is_empty() { g.finds.says(g.clock) }
         else if g.unpaid && t < 260 { "Nog niet gekocht? Dan blijft het in de werkplaats." }
         else if g.car == MAKER && t < 420 { "Eerst zand, dan asfalt, dan walsen, dan strepen. Overal waar jij wilt!" }
+        else if g.work.does != .Idle { "" }
         else if t < 300 { "Volg de gele streep op de weg." }
         else if t < 560 { match by { BY_KEYS => "Spatie is werken. Met T en B kies je waar je heen gaat.", BY_PAD => "A is werken. Met RB en B kies je waar je heen gaat.", _ => "Stuur met je vinger. Met de grote knop ga je werken." } }
         else { "" }
@@ -432,4 +433,20 @@ fn Play.aims_at(g: Play, home: bool) -> Option<(kit.Vec3, str, Option<Cargo>)> {
     else if (g.drive.at.x < -150.0 || g.abbey.rung > 0) && g.finds.goal(g.drive.at) is .Some(it) { .Some((it.0, it.1, .None)) }
     // who has no other work can always ring the bells
     else { .Some((kit.vec3(ROPE.0, 0.0, -32.0), "klokken luiden", .None)) }
+}
+
+/// Words over somebody's head, but not over the buttons at the top: there they come down as far as is needed, or stay away.
+fn says_at(mut p: kit.Picture, at: kit.Vec3, size: f32, color: kit.Color, text: str) {
+    let c = p.camera
+    let spot = at
+    if c.shows(at, 1.5) is .Some(seen) {
+        let y = seen.1
+        if y > 1.5 { return }
+        if y > 0.36 {
+            // as many metres lower as it is too high
+            let far = at.minus(c.at).dot(c.ahead)
+            spot = at.minus(c.up.times((y - 0.36) * far * (c.lens * 0.5).tan()))
+        }
+    } else { return }
+    p.label(spot, size, color, text)
 }

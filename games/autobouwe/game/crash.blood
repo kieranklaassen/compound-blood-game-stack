@@ -461,7 +461,7 @@ pub fn Wreck.draw(w: Wreck, mut p: kit.Picture, night: f32) {
         // drawn out along its way, as wet things are
         let quick = c.vel.length()
         let thin = 1.0 / (1.0 + quick * 0.05)
-        p.add(kit.Thing { shape: .Ball, at, turn: kit.turn_from_to(kit.UP, c.vel.times(1.0 / quick.max(0.01))), size: kit.vec3(c.size * 2.0 * thin, c.size * 2.0 * (1.0 + quick * 0.09), c.size * 2.0 * thin), color: c.color, rough: if c.color.b > 200 { 0.08 } else { 0.40 }, casts: c.size > 0.06 })
+        p.add(kit.Thing { shape: .Ball, at, turn: kit.turn_from_to(kit.UP, c.vel.times(1.0 / quick.max(0.01))), size: kit.vec3(c.size * 2.0 * thin, c.size * 2.0 * (1.0 + quick * 0.09), c.size * 2.0 * thin), color: c.color, rough: if c.color.b > 200 { 0.08 } else if c.color.r > 165 { 0.95 } else { 0.40 }, casts: c.size > 0.06 })
     }
 }
 /// A street lamp from its foot. It burns when it is dark, for as long as it stands.

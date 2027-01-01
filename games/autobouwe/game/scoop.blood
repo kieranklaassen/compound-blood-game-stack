@@ -120,15 +120,16 @@ fn Work.lets_fall(mut k: Work, what: Cargo, from: kit.Vec3, to: kit.Vec3, long: 
 
 /// Material that breaks loose at an edge: clods for what is loose, whole pieces for the rest.
 fn sprinkles(mut w: Wreck, what: Cargo, at: kit.Vec3, across: kit.Vec3, half: f32, vel: kit.Vec3, many: u32, mut dice: std.rand.Rng) {
-    let color = cargo_color(what)
-    for _ in 0..many {
+    // earth for nothing; what is fine comes as many small grains
+    let color = if what == .Nothing { LOAM } else if what == .Sand { kit.rgb(0xC79F5C) } else { cargo_color(what) }
+    for _ in 0..(if what == .Stones { many } else { many * 2 + 1 }) {
         let u = dice.range_f32(-half, half)
         let x = dice.range_f32(-0.5, 0.5)
         let y = dice.range_f32(-0.3, 0.6)
         let z = dice.range_f32(-0.5, 0.5)
-        let size = if what == .Stones { dice.range_f32(0.07, 0.20) } else { dice.range_f32(0.025, 0.075) }
+        let size = if what == .Stones { dice.range_f32(0.07, 0.20) } else { dice.range_f32(0.010, 0.036) }
         let tone = dice.range_f32(-0.12, 0.16)
-        w.throws(at.plus(across.times(u)), vel.plus(kit.vec3(x, y, z)), size, if tone > 0.0 { color.mix(WHITEST, tone) } else { color.mix(INK, -tone) })
+        w.throws(at.plus(across.times(u)), vel.plus(kit.vec3(x, y, z)), size, if tone > 0.0 { color.mix(WHITEST, tone * 0.5) } else { color.mix(INK, -tone) })
     }
 }
 fn Work.sounds_of(k: Work, mut s: kit.Sound, at: kit.Vec3, loud: f32, mut dice: std.rand.Rng) {
@@ -361,7 +362,7 @@ fn Work.digs(mut k: Work, b: Bully, r: Ride, mut w: Wreck, mut dice: std.rand.Rn
         k.much = soft(0.9, 1.5, u) - soft(2.9, 3.3, u)
         let tip = if tray_of(r) is .Some(tray) { o.point(tray.g.point(tray.lip)) } else { at }
         let across = o.turn.apply(kit.RIGHT)
-        if u > 0.6 && u < 1.6 { sprinkles(mut w, .Sand, at.plus(kit.UP.times(0.15)), across, 0.6, kit.vec3(0.0, 2.4, 0.0), 2, mut dice) ; for _ in 0..2u32 { let x = dice.range_f32(-1.4, 1.4) ; let y = dice.range_f32(1.2, 3.2) ; let z = dice.range_f32(-1.4, 1.4) ; w.throws(at.plus(kit.UP.times(0.1)), kit.vec3(x, y, z), dice.range_f32(0.04, 0.13), PEAT) } }
+        if u > 0.6 && u < 1.6 { sprinkles(mut w, .Nothing, at.plus(kit.UP.times(0.15)), across, 0.6, kit.vec3(0.0, 2.4, 0.0), 2, mut dice) ; for _ in 0..2u32 { let x = dice.range_f32(-1.4, 1.4) ; let y = dice.range_f32(1.2, 3.2) ; let z = dice.range_f32(-1.4, 1.4) ; w.throws(at.plus(kit.UP.times(0.1)), kit.vec3(x, y, z), dice.range_f32(0.04, 0.13), PEAT) } }
         if u > 2.85 && u < 3.35 { for _ in 0..5u32 { let x = dice.range_f32(-0.4, 0.4) ; let y = dice.range_f32(-0.6, 0.3) ; let z = dice.range_f32(-0.4, 0.4) ; w.throws(tip.plus(kit.vec3(x, 0.0, z)), kit.vec3(x, y, z), dice.range_f32(0.04, 0.14), PEAT) } ; if k.since % 3 == 0 { k.heaps_up(tip, .Sand, 0.036 * k.pace) } }
         let due = turn * 2 + (if u > 2.85 { 2u32 } else if u > 0.6 { 1 } else { 0 })
         if due > k.bites {
@@ -444,7 +445,14 @@ fn Work.looks(mut k: Work, b: Bully, r: Ride) {
         let out = foot.minus(silo_top()).level().unit_or(right)
         if !k.at_silo { (o.point(kit.vec3(-10.5, 3.6, -5.5)), o.point(kit.vec3(-3.4, 1.4, -0.6))) }
         // first the spout, then up along with the grain
-        else { let up = soft(2.6, 4.6, k.t) ; (foot.plus(out.turned(0.9).times(6.0 + 7.0 * up)).plus(kit.UP.times(2.6 + 2.0 * up)), foot.plus(kit.UP.times(1.5)).mix(silo_top().minus(kit.UP.times(3.8)), up * 0.75)) }
+        // and from a side where the combine does not stand
+        else {
+            let side = 0.9f32
+            for a in [0.9f32, -0.9, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5] {
+                let way = out.turned(a)
+                if !b.touches(foot.plus(way.times(6.0)), 1.6, 0.0) && !b.touches(foot.plus(way.times(3.5)), 1.0, 0.0) && !b.touches(foot.plus(way.times(10.0)), 1.6, 0.0) { side = a ; break }
+            }
+            let up = soft(2.6, 4.6, k.t) ; (foot.plus(out.turned(side).times(6.0 + 7.0 * up)).plus(kit.UP.times(2.6 + 2.0 * up)), foot.plus(kit.UP.times(1.5)).mix(silo_top().minus(kit.UP.times(3.8)), up * 0.75)) }
     } else {
         let tray = tray_of(r)
         let edge = if tray is .Some(q) { o.point(q.g.point(kit.vec3(0.0, q.floor + 0.2, q.lip.z))) } else { o.point(holds_at(r).2) }

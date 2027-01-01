@@ -634,7 +634,7 @@ pub fn Wonder.draw(w: Wonder, mut p: kit.Picture, r: Ride, o: Place) {
             let hen = somebody(.Hen, 0.0, 0.0, 1.0, 0.0, 3)
             if flies || h > HENS_COUNT { hen.does = .Leaps }
             hen.draw_beast(mut p, Puppet { at: q.at, turn: q.turn, size: 1.25, mud: 0.0, dirt: PEAT }, 0.0, kit.Turn {}, t)
-            if h > HENS_COUNT && !flies { p.label(at.plus(kit.UP.times(2.9)), 6.0, SUN, if h < HENS_COUNT + 1.0 { "Drie!" } else if h < HENS_COUNT + 2.0 { "Twee!" } else { "Eentje... tok!" }) ; p.stream(911, "hiss", at.plus(kit.UP.times(0.1)), kit.Burst { look: .Smoke, count: 14, speed: 1.4, life: 1.0, size: 0.28, color: WHITE, bright: 0.9, falls: -0.2, way: kit.UP.times(-1.0), spread: 1.0 }) }
+            if h > HENS_COUNT && !flies { says_at(mut p, at.plus(kit.UP.times(2.9)), 6.0, SUN, if h < HENS_COUNT + 1.0 { "Drie!" } else if h < HENS_COUNT + 2.0 { "Twee!" } else { "Eentje... tok!" }) ; p.stream(911, "hiss", at.plus(kit.UP.times(0.1)), kit.Burst { look: .Smoke, count: 14, speed: 1.4, life: 1.0, size: 0.28, color: WHITE, bright: 0.9, falls: -0.2, way: kit.UP.times(-1.0), spread: 1.0 }) }
             if flies { p.stream(912, "fire", at.plus(kit.UP.times(0.1)), kit.Burst { look: .Smoke, count: 26, speed: 6.0, life: 0.35, size: 0.34, color: kit.rgb(0xFFA030), bright: 6.0, falls: 0.0, way: kit.UP.times(-1.0), spread: 0.22 }) ; p.stream(913, "trail", at.plus(kit.UP.times(-0.2)), kit.Burst { look: .Smoke, count: 34, speed: 2.4, life: 2.2, size: 0.62, color: kit.rgb(0xD8D4CC), bright: 0.8, falls: 0.0, way: kit.UP.times(-1.0), spread: 0.4 }) }
         } else {
             let age = h - HENS_BOOM
@@ -654,7 +654,7 @@ pub fn Wonder.draw(w: Wonder, mut p: kit.Picture, r: Ride, o: Place) {
         let (_, high, _, _) = who_is(b.who)
         beast_draw(mut p, b.who, at, kit.turn_about(kit.UP, b.seed.to_f32() + (if flies { t * 0.6 } else { 0.0 })), 1.0, b.seed, flies, t)
         if flies { brolly_draw(mut p, at, high, if b.who == .Cow { 2.4 } else if b.who == .Hen { 0.8 } else { 1.3 }, t + b.seed.to_f32()) }
-        if !flies && (w.clock - b.since) % 200 < 120 && at.minus(c.at).length() < 60.0 { p.label(at.plus(kit.UP.times(high + 0.5)), 4.4, WHITE, match b.who { .Cow => "Boe! Nog een keer!", .Hen => "Tok! Bijna de maan!", .Sheep => "Bèè! Mijn krullen!", _ => "Nog een keer!" }) }
+        if !flies && (w.clock - b.since) % 200 < 120 && at.minus(c.at).length() < 60.0 { says_at(mut p, at.plus(kit.UP.times(high + 0.5)), 4.4, WHITE, match b.who { .Cow => "Boe! Nog een keer!", .Hen => "Tok! Bijna de maan!", .Sheep => "Bèè! Mijn krullen!", _ => "Nog een keer!" }) }
     }
     // the ducks on the lake
     for n in 0..w.toys.len() { let d = w.toys[n] ; if d.back == 0 && world_seen(c, d.at, 2.0, 160.0) { toy_draw(mut p, d.was.mix(d.at, k), d.yaw, 3.4, t, n.to_f32()) } }
@@ -668,7 +668,7 @@ pub fn Wonder.draw(w: Wonder, mut p: kit.Picture, r: Ride, o: Place) {
         let sunk = if n == 0 && q.does == .Waits && q.at.minus(stray_new(0).at).level().length() < 1.0 { 0.55f32 } else { 0.0 }
         beast_draw(mut p, q.who, at.minus(kit.UP.times(sunk)), kit.turn_about(kit.UP, n.to_f32() * 2.0 + (if flails { t * 0.5 } else { 0.0 })), 1.0, n.to_u32() * 3, flails, t)
         if q.does == .Floats { brolly_draw(mut p, at, high, if n == 0 { 2.4 } else { 1.4 }, t) }
-        if q.does == .Waits && r.car == HELI && (w.clock + n.to_u32() * 90) % 300 < 170 { p.label(at.plus(kit.UP.times(high + 0.7)), 4.6, WHITE, match n { 0 => "Boe! Ik zit vast!", 1 => "Bèè! Ik durf niet!", _ => "Woef! Ik wil naar huis!" }) }
+        if q.does == .Waits && r.car == HELI && (w.clock + n.to_u32() * 90) % 300 < 170 { says_at(mut p, at.plus(kit.UP.times(high + 0.7)), 4.6, WHITE, match n { 0 => "Boe! Ik zit vast!", 1 => "Bèè! Ik durf niet!", _ => "Woef! Ik wil naar huis!" }) }
     }
     for h in w.hops {
         if w.clock < h.since { beast_draw(mut p, h.who, h.from, kit.Turn {}, 0.8, 5, false, t) ; continue }

@@ -333,6 +333,6 @@ pub fn Traffic.draw(t: Traffic, mut p: kit.Picture, d: Grime) {
                 } } }
             }
         }
-        if a.left > 0 && a.says > 0 && at.minus(p.camera.at).length() < 45.0 { p.label(at.plus(kit.UP.times(if long > 4.0 { 3.6 } else { 2.5 })), 4.6, WHITE, if a.kind == .Mini { mini_says(mini_who(a.who), a.says) } else { AUTO_LINES[a.says.to_u64()] }) }
+        if a.left > 0 && a.says > 0 && at.minus(p.camera.at).length() < 45.0 { says_at(mut p, at.plus(kit.UP.times(if long > 4.0 { 3.6 } else { 2.5 })), 4.6, WHITE, if a.kind == .Mini { mini_says(mini_who(a.who), a.says) } else { AUTO_LINES[a.says.to_u64()] }) }
     }
 }

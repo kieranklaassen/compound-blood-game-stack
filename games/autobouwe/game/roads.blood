@@ -246,7 +246,7 @@ pub fn Roads.draw(q: Roads, mut p: kit.Picture, building: bool, asks: bool) {
         let at = at.plus(way.times((m.was - m.far).abs() * (p.between - 1.0)))
         if !world_seen(c, at, 3.0, 150.0) { continue }
         mini_draw(mut p, at, kit.turn_about(kit.UP, kit.yaw_of(way)), m.rolled, 5 + n.to_u32(), kit.rgb(RACE_COLORS[n + 1]), false, 0.0)
-        if since > 4.0 && since < 12.0 && !asks && q.opened.1 > 0 && n / 2 == q.opened.0 { p.label(at.plus(kit.UP.times(2.5)), 4.6, WHITE, if n % 2 == 0 { "Wat een mooie weg!" } else { "Hij is glad!" }) }
+        if since > 4.0 && since < 12.0 && !asks && q.opened.1 > 0 && n / 2 == q.opened.0 { says_at(mut p, at.plus(kit.UP.times(2.5)), 4.6, WHITE, if n % 2 == 0 { "Wat een mooie weg!" } else { "Hij is glad!" }) }
     }
 }
 /// For the save: a piece in one number, and back. Half metres are far too coarse, so a quarter.

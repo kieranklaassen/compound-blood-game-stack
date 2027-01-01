@@ -375,7 +375,7 @@ fn Play.draw_outside(g: Play, mut p: kit.Picture, r: Ride, o: Place) {
             let far = line.length()
             p.add(kit.Thing { shape: .Cylinder, at: ends.0.plus(line.times(0.5)), size: kit.vec3(0.05, far, 0.05), turn: kit.turn_from_to(kit.UP, line.times(1.0 / far.max(0.01))), color: kit.rgb(0xD9A441) })
         }
-        if g.friend.says() is .Some(words) { p.label(at.at.plus(kit.vec3(0.0, 2.1, 0.0)), 5.0, WHITE, words) }
+        if g.friend.says() is .Some(words) { says_at(mut p, at.at.plus(kit.vec3(0.0, 2.1, 0.0)), 5.0, WHITE, words) }
     }
     let on = ground(g.drive.at.x, g.drive.at.z)
     let quick = g.drive.speed.abs() / 6.0 + g.drive.slip

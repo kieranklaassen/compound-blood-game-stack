@@ -212,7 +212,7 @@ pub fn Race.draw(a: Race, mut p: kit.Picture, dirt: Grime) {
         let hop = if cheers { (0.7 * ((t * 7.0 + u * 1.9).sin())).max(0.0) } else { 0.0 }
         let at = kit.vec3(RACE_MID - 9.0 + u * 2.3, hop, 165.0 + 0.4 * (u * 2.1).sin())
         beast_draw(mut p, who[n], at, kit.turn_about(kit.UP, 0.3 * (u * 1.7).sin()), 0.95, n.to_u32() * 3 + 2, cheers, t)
-        if cheers && n % 3 == 0 { p.label(at.plus(kit.UP.times(1.9)), 4.4, WHITE, match n { 0 => "Boe-ja!", 3 => "Nog een keer!", _ => "Bravo!" }) }
+        if cheers && n % 3 == 0 { says_at(mut p, at.plus(kit.UP.times(1.9)), 4.4, WHITE, match n { 0 => "Boe-ja!", 3 => "Nog een keer!", _ => "Bravo!" }) }
     }
     // where it came down
     if a.down_at > 0 && a.clock - a.down_at < 70 { p.burst(761, "dust", a.down.plus(kit.UP.times(0.2)), (a.clock - a.down_at).to_f32() * kit.STEP, kit.Burst { look: .Smoke, count: 26, speed: 3.0, life: 0.9, size: 0.8, color: kit.rgb(0xB08A5C), bright: 0.8, falls: 0.4 }) }
