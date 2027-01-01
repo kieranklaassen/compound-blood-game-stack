@@ -65,7 +65,7 @@ pub struct Play {
     friend: Friend
     walls: Vec<Wall>, finds: Finds
     /// Whether the map lies open.
-    map: bool
+    map: bool, book: Book
     /// What gives way, who lives here, and who else drives.
     wreck: Wreck
     village: Village
@@ -327,7 +327,12 @@ fn Play.hears(g: Play, r: Ride, i: kit.Input, mut s: kit.Sound) {
     if g.music { s.hold(.Own(if out { ROAD_TUNE } else { WORKSHOP_TUNE }), kit.How { loud: if out { 0.42 } else { 0.50 }, fade_in: 0.6, fade_out: 0.8 }) }
     let hoots = g.horn > 0 && g.clock - g.horn < 40
     s.mix(.Music, if g.shop.is_open() { 0.45 } else if hoots || (g.shone > 0 && g.clock - g.shone < 90) { 0.40 } else if g.portal.is_some() || (g.hose && i.holds(CLICK)) { 0.60 } else { 1.0 })
-    if out { s.hold(.Own(BIRDS), kit.How { loud: 0.30, fade_in: 1.5, fade_out: 0.5 }) ; return }
+    if out {
+        // birds by day, crickets and now and then an owl by night
+        if g.weather.night < 0.5 { s.hold(.Own(BIRDS), kit.How { loud: 0.30, fade_in: 1.5, fade_out: 1.5 }) }
+        else { s.hold(.Own(CRICKETS), kit.How { loud: 0.10, fade_in: 2.0, fade_out: 2.0 }) ; if g.clock % 1100 == 400 { s.play(.Own(OWL_HOOTS), kit.How { loud: 0.22, pitch: 0.95, reach: 90.0, at: .Some(g.drive.at.plus(kit.vec3(28.0, 6.0, -22.0))) }) } }
+        return
+    }
     // it drives in with its motor on, and switches it off
     let age = g.clock - g.came
     if g.came > 0 && age < ROLL + 24 { sound_motor(mut s, g.car, (1.0 - age.to_f32() / ROLL.to_f32()).max(0.0) * 0.6, 0.0, 0.5 * ((ROLL + 24 - age).to_f32() / 24.0).min(1.0)) }
@@ -346,6 +351,7 @@ fn Play.draw_outside(g: Play, mut p: kit.Picture, r: Ride, o: Place) {
     let k = p.between
     g.route.draw(mut p, g.homeward, g.car == BOAT)
     g.weather.draw(mut p)
+    g.night_draw(mut p, r, o)
     if g.lamp || g.wail { beacon_draw(mut p, r, o, p.time, g.wail) }
     g.village.draw(mut p)
     g.traffic.draw(mut p, g.grime)
@@ -431,17 +437,30 @@ fn Play.outside(mut g: Play, i: kit.Input, mut s: kit.Sound) {
         g.drive.speed *= 0.9
         if tap {
             let n = map_tapped(i.now)
-            if n < 12 { g.finds.wish = n ; g.homeward = false } else if n == 12 { g.homeward = true }
+            if n < 12 { g.finds.wish = n ; g.book.wish = 99 ; g.homeward = false } else if n == 12 { g.homeward = true }
             g.map = false
             s.play(.Own(PRESS), kit.How { pitch: if n < 99 { 1.3 } else { 0.9 } })
-        } else if i.pressed(K_MAP) || i.pressed(DO) { g.map = false ; s.play(.Own(PRESS), kit.How { pitch: 0.9 }) }
+        } else if i.pressed(K_MAP) { g.map = false ; g.book.open = true ; s.play(.Own(PRESS), kit.How { pitch: 1.1 }) } else if i.pressed(DO) { g.map = false ; s.play(.Own(PRESS), kit.How { pitch: 0.9 }) }
         return
     }
+    if g.book.open {
+        g.drive.let_go()
+        g.on_button = true
+        g.drive.speed *= 0.9
+        if tap {
+            let n = book_tapped(i.now)
+            if n < BEASTS { g.book.wish = n ; g.finds.wish = 99 ; g.homeward = false }
+            g.book.open = false
+            s.play(.Own(PRESS), kit.How { pitch: if n < 99 { 1.3 } else { 0.9 } })
+        } else if i.pressed(K_MAP) || i.pressed(DO) { g.book.open = false ; s.play(.Own(PRESS), kit.How { pitch: 0.9 }) }
+        return
+    }
+    if tap && spot_book().hit(i.now) { g.book.open = true ; g.drive.let_go() ; g.on_button = true ; s.play(.Own(PRESS), kit.How { pitch: 1.1 }) ; return }
     let on_map = tap && spot_map().hit(i.now)
     if on_map || i.pressed(K_MAP) { g.map = true ; g.drive.let_go() ; g.on_button = true ; s.play(.Own(PRESS), kit.How { pitch: 1.1 }) ; return }
     let on_button = tap && spot_sign(true).hit(i.now)
     let on_work_sign = tap && spot_sign(false).hit(i.now)
-    if on_work_sign && !g.homeward { g.finds.wish = 99 }
+    if on_work_sign && !g.homeward { g.finds.wish = 99 ; g.book.wish = 99 }
     if (on_work_sign || (i.pressed(K_AIM) && g.homeward)) && g.homeward { g.homeward = false ; s.play(.Own(PRESS), kit.How {}) }
     else if (on_button || i.pressed(K_AIM)) && !g.homeward { g.homeward = true ; s.play(.Own(PRESS), kit.How {}) }
     // who taps it again goes in at once
@@ -562,7 +581,7 @@ fn Play.outside(mut g: Play, i: kit.Input, mut s: kit.Sound) {
     // big ones beep when they go back
     if ((g.car >= TRUCK && g.car <= DIGGER) || g.car == FIRE) && gas < -0.1 && g.drive.speed < -0.2 && g.clock % 50 == 0 { s.play(.Own(BEEP), kit.How { loud: 0.35 }) }
     // a place that nobody saw before
-    let new = g.finds.step(g.drive.at, g.clock)
+    let new = g.finds.step(g.drive.at, g.clock) + g.book.step(g.drive.at, g.drive.speed, g.village.folk, bully_of(g.drive, body_of(g.ride()), g.car), g.wreck, g.clock, mut s)
     if new > 0 { g.shop.earn(new) ; g.found = new ; g.found_at = g.clock ; s.play(.Own(SHINES), kit.How { loud: 0.9 }) }
     // the coins: near the vehicle's middle line
     let way = kit.turn_about(kit.UP, g.drive.yaw).apply(kit.AHEAD)
@@ -623,7 +642,7 @@ impl kit.Game for Play {
     fn start(_seed: u64, _detail: u32) -> Self {
         let drive = drive_from(kit.vec3(0.0, 0.0, 0.0), 0.0)
         let none: [u32; 6] = [0, 0, 0, 0, 0, 0]
-        let g = Play { mode: .Workshop, turned: 0, home_at: .None, left: false, drive, friend: friend_from(kit.vec3(3.0, 0.0, 6.0), 0.0), finds: finds_new(), map: false, walls: walls(), wreck: wreck_new(walls()), village: village_new(), traffic: traffic_new(), abbey: abbey_new(), work: work_new(fresh(0)), race: race_new(), roads: roads_new(), stalls: stalls_new(), wonder: wonder_new(0), was_on: .Yard, coins: coins(), taken: [],
+        let g = Play { mode: .Workshop, turned: 0, home_at: .None, left: false, drive, friend: friend_from(kit.vec3(3.0, 0.0, 6.0), 0.0), finds: finds_new(), map: false, book: book_new(), walls: walls(), wreck: wreck_new(walls()), village: village_new(), traffic: traffic_new(), abbey: abbey_new(), work: work_new(fresh(0)), race: race_new(), roads: roads_new(), stalls: stalls_new(), wonder: wonder_new(0), was_on: .Yard, coins: coins(), taken: [],
             found: 0, found_at: 0, shop: shop_new(), quiz: quiz_new(), quiz_at: 0, fitted: [none; 15], down: 0,
             clock: 1000, rides: [fresh(0), fresh(1), fresh(2), fresh(3), fresh(4), fresh(5), fresh(6), fresh(7), fresh(8), fresh(9), fresh(10), fresh(11), fresh(12), fresh(13), fresh(14)], car: 0, came: 0, side: 1.0, changed: [0, 0, 0, 0, 0, 0], yaw: 0.72, tilt: 0.20, away: 1.0, yaw_was: 0.72, tilt_was: 0.20, away_was: 1.0,
             fit: 11.0, fit_was: 11.0, middle: -1.5, middle_was: -1.5,
@@ -786,6 +805,7 @@ impl kit.Game for Play {
         s.count("car", g.car.to_i64())
         s.count("music", if g.music { 1 } else { 0 })
         s.counts("roads", g.roads.saved())
+        s.counts("book", [if q { 1i64 } else { 0 } for q in g.book.seen])
         s.counts("finds", [if q { 1i64 } else { 0 } for q in g.finds.seen])
         for k in 0..CARS.to_u64() {
             let on = g.stays(k.to_u32())
@@ -801,6 +821,7 @@ impl kit.Game for Play {
         g.stalls.x_was = g.stalls.x
         g.music = (s.count("music", 0, 1) ?? 1) == 1
         if s.counts("roads", SLABS, 0, SLAB_MOST) is .Some(all) { g.roads.loads(all) }
+        if s.counts("book", 10, 0, 1) is .Some(all) { for n in 0..std.num.min(all.len(), 10) { g.book.seen[n] = all[n] == 1 } }
         if s.counts("finds", 12, 0, 1) is .Some(all) { for n in 0..std.num.min(all.len(), 12) { g.finds.seen[n] = all[n] == 1 } }
         for k in 0..CARS.to_u64() {
             let car = k.to_u32()
@@ -825,21 +846,22 @@ impl kit.Game for Play {
         let out = g.mode == .Outside
         let r = g.ride()
         let body = body_of(r)
-        p.camera = if out { g.abbey.camera(g.work.camera(g.drive.camera(body, k), r, Place { at: g.drive.place(k), turn: g.drive.turn(k) }, k), k) } else { eye(glide(g.yaw_was, g.yaw, k), glide(g.tilt_was, g.tilt, k), glide(g.away_was * g.fit_was, g.away * g.fit, k), glide(g.middle_was, g.middle, k)) }
+        p.camera = if out { g.book.camera(g.abbey.camera(g.work.camera(g.drive.camera(body, k), r, Place { at: g.drive.place(k), turn: g.drive.turn(k) }, k), k), k) } else { eye(glide(g.yaw_was, g.yaw, k), glide(g.tilt_was, g.tilt, k), glide(g.away_was * g.fit_was, g.away * g.fit, k), glide(g.middle_was, g.middle, k)) }
         p.time = g.clock.to_f32() * kit.STEP
         world_light(mut p)
         p.sun = kit.vec3(0.60, 0.60, -0.12)
-        if out { g.weather.light(mut p) }
+        if out { g.weather.light(mut p) ; g.weather.night_light(mut p) }
+        let lamps = if out { g.weather.lamps() } else { 0.0 }
         // puddles on the slabs of the yard, not in the meadows
         let wet = if out { 0.36 * ((40.0 - g.drive.at.length()) / 15.0).clamp(0.0, 1.0) } else { 0.36f32 }
         // in the rain there are puddles on every level road
         if out && height(g.drive.at.x, g.drive.at.z).abs() < 0.12 { wet = wet.max(0.62 * g.weather.rain) }
         if wet > 0.0 { p.wet = .Some(kit.Wet { level: 0.0, much: wet }) }
 
-        world_draw(mut p, 0, p.time, g.wreck, if out { g.weather.lies } else { 0.0 }, g.roads.slabs)
+        world_draw(mut p, 0, p.time, g.wreck, if out { g.weather.lies } else { 0.0 }, g.roads.slabs, lamps)
         spots_draw(mut p, 0, g.weather.dull)
         wild_draw(mut p, 0, g.wreck, if out { g.weather.lies } else { 0.0 })
-        g.wreck.draw(mut p)
+        g.wreck.draw(mut p, lamps)
         // the vehicle: it rolls in, dips when something is put on it, and when it hoots
         let shake: f32 = 0.0
         for n in 0..6u64 { shake += springs(g.clock - g.changed[n]) * (if n == 0 { 0.0f32 } else { 0.035 }) }
@@ -849,7 +871,7 @@ impl kit.Game for Play {
         let in_from = if out { 0.0f32 } else { (1.0 - age) * (1.0 - age) * 13.0 }
         let sway = shake * (if r.car == LITTLE { 0.5f32 } else { 1.0 })
         let o = if out { g.drive.flipped(Place { at: g.drive.place(k).plus(kit.vec3(0.0, sway + glide(g.work.hop_was, g.work.hop, k), 0.0)), turn: nod.then(g.drive.turn(k)) }, if r.car == MOTO { 0.9 } else { 1.5 }, k) } else { Place { at: kit.vec3(0.0, sway, in_from), turn: nod } }
-        ride_draw(mut p, r, o, g.grime, Look { bales: !out, lit: r.has(.Lights) == 1 || (g.horn > 0 && g.clock - g.horn < 24), alarm: g.siren(), rolled: if out { g.drive.rolled } else { -in_from }, steer: if out { g.drive.steer } else { 0.0 },
+        ride_draw(mut p, r, o, g.grime, Look { bales: !out, lit: lamps > 0.3 || r.has(.Lights) == 1 || (g.horn > 0 && g.clock - g.horn < 24), alarm: g.siren(), rolled: if out { g.drive.rolled } else { -in_from }, steer: if out { g.drive.steer } else { 0.0 },
             grown: 1.0 + springs(g.clock - g.changed[2]) * 0.06, sees: p.camera.at, clock: p.time, flies: out && (g.drive.air > 0 || g.work.hop > 0.1) })
         // a tree between the eye and the vehicle opens up
         if out { p.see = .Some(kit.See { at: o.point(kit.vec3(0.0, 1.3, 0.0)), wide: 12.5 }) }
@@ -961,7 +983,7 @@ impl kit.Game for Play {
             g.friend = friend_beside(g.drive, body_of(g.ride()))
             g.left = true
             if is_wonder(q.1) { g.wonder.fresh = true }
-            if name == "snow" { g.rides[0].chosen[3] = 3 ; g.weather.becomes(8) ; g.weather.lies = 1.0 ; g.weather.falls = 0.5 ; g.weather.dull = 0.8 }
+            if name == "snow" { g.rides[0].chosen[3] = 3 ; g.weather.becomes(10) ; g.weather.lies = 1.0 ; g.weather.falls = 0.5 ; g.weather.dull = 0.8 }
             if name == "silo" { g.work.cargo = .Grain ; g.work.much = 1.0 }
         }
     }
@@ -993,6 +1015,7 @@ impl kit.Game for Play {
         n.number("flew", g.race.best)
         n.count("air", g.drive.air.to_i64())
         n.count("bells", g.abbey.rung.to_i64())
+        n.count("beasts", g.book.many().to_i64())
         n.count("finds", g.finds.many().to_i64())
         let aside: i64 = 0
         for a in g.traffic.cars { if a.aside > 0.6 { aside += 1 } }

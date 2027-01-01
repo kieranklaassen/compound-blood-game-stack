@@ -435,12 +435,12 @@ const SMEAR_SHAPES: [str; 4] = ["M48 12 C58 4 72 12 70 24 C84 20 96 32 86 44 C98
     "M42 22 C54 8 74 18 70 34 C88 32 92 52 76 56 C78 70 66 78 58 70 L60 92 L55 98 L51 72 C42 82 24 78 28 64 C12 62 10 44 26 42 C22 28 32 20 42 22 Z M84 70 A6 6 0 1 1 83.9 70 Z",
     "M50 26 C60 14 78 24 72 38 C86 42 84 60 70 58 C70 72 54 78 48 66 C38 76 22 68 30 56 C16 52 20 36 34 40 C32 28 42 22 50 26 Z M20 20 A7 7 0 1 1 19.9 20 Z M82 78 A5 5 0 1 1 81.9 78 Z"]
 
-pub fn Wreck.draw(w: Wreck, mut p: kit.Picture) {
+pub fn Wreck.draw(w: Wreck, mut p: kit.Picture, night: f32) {
     let k = p.between
     for l in w.things {
         let (at, turn) = l.foot(k)
         if !world_seen(p.camera, at, if l.kind == .Lamp { 6.0 } else { 1.6 }, if l.kind == .Apple { 40.0 } else if l.kind == .Lamp { 190.0 } else { 130.0 }) { continue }
-        if l.kind == .Lamp { lamp_draw(mut p, at, turn, l.color, !l.moved) ; continue }
+        if l.kind == .Lamp { lamp_draw(mut p, at, turn, l.color, !l.moved, night) ; continue }
         if l.kind == .Apple { p.add(kit.Thing { shape: .Ball, at: l.was.mix(l.mid, k), size: kit.vec3(0.13, 0.12, 0.13), turn, color: l.color, rough: 0.35 }) ; continue }
         if l.kind == .Rock || l.kind == .Pumpkin { piece_draw(mut p, if l.kind == .Rock { .Stones } else { .Pumpkins }, l.was.mix(l.mid, k), turn, 1.0, (l.color.g.to_f32() / 255.0)) ; continue }
         if l.kind == .Bale { p.add(kit.Thing { shape: .Model(F_BALE), at: l.was.mix(l.mid, k), turn }) ; continue }
@@ -465,13 +465,14 @@ pub fn Wreck.draw(w: Wreck, mut p: kit.Picture) {
     }
 }
 /// A street lamp from its foot. It burns when it is dark, for as long as it stands.
-fn lamp_draw(mut p: kit.Picture, at: kit.Vec3, turn: kit.Turn, color: kit.Color, burns: bool) {
+fn lamp_draw(mut p: kit.Picture, at: kit.Vec3, turn: kit.Turn, color: kit.Color, burns: bool, night: f32) {
     let o = Place { at, turn }
     p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.0, 0.5, 0.0)), turn, size: kit.vec3(0.20, 1.0, 0.20), color, rough: 0.5 })
     p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.0, 3.3, 0.0)), turn, size: kit.vec3(0.11, 4.6, 0.11), color, rough: 0.5 })
     p.add(kit.Thing { shape: .Cylinder, at: o.point(kit.vec3(0.0, 5.70, -0.56)), turn: kit.turn_about(kit.RIGHT, -1.31).then(turn), size: kit.vec3(0.075, 1.18, 0.075), color, rough: 0.5 })
     p.add(kit.Thing { shape: .Box, at: o.point(kit.vec3(0.0, 5.86, -1.28)), turn, size: kit.vec3(0.24, 0.11, 0.58), color, rough: 0.4 })
-    p.add(kit.Thing { shape: .Box, at: o.point(kit.vec3(0.0, 5.79, -1.30)), turn, size: kit.vec3(0.18, 0.05, 0.44), color: if burns { kit.rgb(0xFFF0C0) } else { kit.rgb(0x9A968C) }, glow: if burns { 1.2 } else { 0.0 }, rough: 0.2 })
+    p.add(kit.Thing { shape: .Box, at: o.point(kit.vec3(0.0, 5.79, -1.30)), turn, size: kit.vec3(0.18, 0.05, 0.44), color: if burns { kit.rgb(0xFFF0C0) } else { kit.rgb(0x9A968C) }, glow: if burns { 1.2 + 5.0 * night } else { 0.0 }, rough: 0.2, lights: false })
+    if burns && night > 0.0 && at.minus(p.camera.at).length() < 75.0 { p.lamp(o.point(kit.vec3(0.0, 4.6, -1.5)), kit.rgb(0xFFC878), 15.0, 13.0 * night) }
 }
 /// Over everything else: what stuck to the glass, and runs down.
 pub fn Wreck.draw_glass(w: Wreck, mut p: kit.Picture) {

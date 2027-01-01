@@ -232,3 +232,14 @@ test "who asks for a place on the map gets there, also a second time" {
     let euros = f.step(at, 2)
     assert euros == 0 && f.asked().is_none()
 }
+/// Whether an animal of this page walks about somewhere.
+fn beast_lives(page: u64) -> bool { for f in village_new().folk { if page_of(f.who) == .Some(page) && f.a.length() > 1.0 { return true } } ; false }
+test "each page of the book of animals has an animal that lives somewhere" { let n: u64 = 0 ; for k in 0..BEASTS { if beast_lives(k) { n += 1 } } ; assert n == BEASTS }
+test "a tap on the last page of the book finds the last page" { assert book_tapped(finger_on(spot_page(9))) == 9 }
+test "the book asks the way to where the animal lives" { let b = book_new() ; b.wish = 7 ; assert b.asked(village_new().folk, kit.Vec3 {}).is_some() }
+test "no wild animal lives inside a tree" {
+    let w = wreck_new(walls())
+    let inside: u32 = 0
+    for f in village_new().folk { if page_of(f.who).is_some() { for t in w.trees_near(f.a) { let q = w.tree(t) ; if kit.vec3(q.0 - f.a.x, 0.0, q.1 - f.a.z).length() < 1.2 || kit.vec3(q.0 - f.b.x, 0.0, q.1 - f.b.z).length() < 1.0 { inside += 1 } } } }
+    assert inside == 0
+}

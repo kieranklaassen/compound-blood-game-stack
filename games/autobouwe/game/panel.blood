@@ -118,7 +118,7 @@ fn kind_picture(k: Kind) -> str {
 fn job_picture(j: Job) -> str {
     match j { .Hoot => "toeter", .Load => "laden", .Tip => "storten", .Plough => "ploegen", .Spray => "spuiten", .Mow => "maaien", .Pour => "graan", .Dig => "graven", .Leap => "springen", .Water => "blussen", .Till => "frezen", .Board => "instappen", .Leave => "uitstappen", .Winch => "ophijsen", .Drop => "parachute", .Net => "schepnet", .Unload => "uitladen", .Launch => "raketstart", .Roll => "koprol", .Ring => "klok", .Doze => "schuiven", .Pave => "asfalt", .Press => "walsen", .Line => "strepen", .Shove => "sneeuwschuif" }
 }
-fn sky_picture(s: Sky) -> str { match s { .Sun => "zon", .Clouds => "wolken", .Rain => "regen", .Storm => "onweer", .Snow => "sneeuw" } }
+fn sky_picture(s: Sky) -> str { match s { .Sun => "zon", .Clouds => "wolken", .Rain => "regen", .Storm => "onweer", .Snow => "sneeuw", .Night => "nacht" } }
 /// The purse, at the top right.
 pub fn purse_draw(s: Shop, mut w: kit.Words) {
     if s.page == .Sum || s.page == .Short { return }
@@ -295,11 +295,15 @@ fn Play.panel_outside(g: Play, mut p: kit.Picture) {
     purse_draw(g.shop, mut p.words)
     if g.quiz.is_open() { g.quiz.draw(mut p, g.clock) ; g.ring_over(mut p) ; return }
     if g.map { g.map_draw(mut p) ; return }
+    if g.book.open { g.book.draw(mut p) ; return }
+    if g.book.close > 0.5 { g.book.draw_over(mut p, g.clock) ; return }
     drive_stick(g.drive, mut p)
     let flies = is_wonder(g.car)
     round_at(mut p.words, spot_note(), if g.music { "noot" } else { "noot_uit" }, false, by, "M", "")
     round_at(mut p.words, spot_sky(), sky_picture(g.weather.sky), false, by, "V", "View")
     round_at(mut p.words, spot_map(), "kaart", false, by, "N", "")
+    round_at(mut p.words, spot_book(), "dierenboek", false, by, "2x N", "")
+    g.book.draw_over(mut p, g.clock)
     // the two ways to go; the bright one is the line on the road
     let goal = g.aims_at(false)
     let far = "${g.route.far.to_u32()} m"
@@ -417,7 +421,9 @@ fn cargo_picture(c: Cargo) -> str { match c { .Sand => "zand", .Stones => "stene
 /// Where the line leads: to the work, or home.
 fn Play.aims_at(g: Play, home: bool) -> Option<(kit.Vec3, str, Option<Cargo>)> {
     if home { return .Some((if g.drive.at.x.abs() < 6.0 && g.drive.at.z < -7.0 && g.drive.at.z > -20.0 || is_wonder(g.car) { kit.vec3(0.0, 0.0, -3.0) } else { kit.vec3(0.0, 0.0, -5.0) }, "Werkplaats", .None)) }
+    if g.car == HELI { if g.book.asked(g.village.folk, g.drive.at) is .Some(it) { return .Some((it.0, it.1, .None)) } ; if g.finds.asked() is .Some(it) { return .Some((it.0, it.1, .None)) } }
     if is_wonder(g.car) { return if g.wonder.goal(g.car) is .Some(it) { .Some((it.0, it.1, .None)) } else { .None } }
+    if g.book.asked(g.village.folk, g.drive.at) is .Some(it) { return .Some((it.0, it.1, .None)) }
     if g.finds.asked() is .Some(it) { return .Some((it.0, it.1, .None)) }
     if g.car == MAKER { return if g.roads.aims() is .Some(it) { .Some((it.0, it.1, .None)) } else { .None } }
     if g.race.goal(g.wreck, g.car, g.drive.at) is .Some(it) { return .Some((it.0, it.1, .None)) }

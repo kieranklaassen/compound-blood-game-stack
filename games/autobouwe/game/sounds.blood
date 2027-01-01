@@ -73,6 +73,8 @@ const CAR_ALARM: u32 = 71
 /// Three bells, each its own: 72, 73 and 74.
 const CHURCH_BELL: u32 = 72
 const MONKS_SING: u32 = 75
+const OWL_HOOTS: u32 = 76
+const CRICKETS: u32 = 77
 
 pub fn with_sounds(move about: kit.About) -> kit.About {
     about
@@ -99,7 +101,8 @@ pub fn with_sounds(move about: kit.About) -> kit.About {
         .loop_file("rotor", "sound/wieken.wav").loop_file("steam", "sound/stoom.wav").loop_file("roars", "sound/straalmotor.wav").loop_file("police", "sound/politie.wav").loop_file("car_alarm", "sound/autoalarm.wav")
         .sound_file("church_bell", "sound/klok_1.mp3").sound_file("church_bell2", "sound/klok_2.mp3").sound_file("church_bell3", "sound/klok_3.mp3")
         .loop_part("monks", "sound/monniken.mp3", 0.12, 24.0)
-        .channel("birds", .Ambient).channel("monks", .Ambient).channel("workshop_tune", .Music).channel("road_tune", .Music)
+        .sound_file("owl", "sound/uil.mp3").loop_file("crickets", "sound/krekels.wav")
+        .channel("crickets", .Ambient).channel("birds", .Ambient).channel("monks", .Ambient).channel("workshop_tune", .Music).channel("road_tune", .Music)
         .preload("press").preload("toot").preload("starter")
 }
 

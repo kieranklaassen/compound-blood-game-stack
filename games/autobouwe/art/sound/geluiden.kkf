@@ -504,3 +504,21 @@ effect tel {
   now = 0.5s * ramp(0.5s)
   (sin(turn(740Hz)) + 0.4 * sin(turn(1480Hz)) + 0.2 * sin(turn(2220Hz))) * gate_at(now, 0.005s, 0.13s, 6ms) * 0.5
 }
+
+effect uil {
+  now = 3s * ramp(3s)
+  one = gate_at(now, 0.03s, 0.48s, 60ms)
+  rest = gate_at(now, 0.92s, 1.08s, 40ms) + gate_at(now, 1.20s, 1.36s, 40ms) + gate_at(now, 1.46s, 2.15s, 90ms)
+  hz = 392Hz * (1 + 0.035 * lag(one + rest, 50ms)) * (1 + 0.012 * sin(turn(6.5Hz)))
+  air = bandpass(noise(421), 560Hz, 2) * 0.10
+  (sin(turn(hz)) * 0.55 + 0.10 * sin(turn(hz * 2)) + 0.03 * sin(turn(hz * 3)) + air) * lag(one + rest, 25ms)
+}
+
+effect krekels {
+  beat = turn(2Hz)
+  first = sin(turn(4300Hz)) * pow(max(0, sin(turn(32Hz))), 2) * (if beat < 0.42 then 1 else 0)
+  other = turn(1.5Hz, 0.3)
+  second = sin(turn(3650Hz)) * pow(max(0, sin(turn(26Hz))), 2) * (if other < 0.38 then 1 else 0)
+  far = bandpass(noise(431), 4800Hz, 4) * (0.5 + 0.3 * sin(turn(8Hz)))
+  0.30 * lag(first, 2ms) + 0.20 * lag(second, 2ms) + 0.16 * far
+}

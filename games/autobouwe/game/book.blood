@@ -1,0 +1,179 @@
+/// The book of animals: who drives up to a wild animal quietly and waits a moment gets its picture, and a page that tells something
+/// true about it.
+namespace game
+
+const BEASTS: u64 = 10
+/// Its name, its picture, where it lives, what the book tells (by lines), and the sentence when it is found.
+const BEAST_NAMES: [str; 10] = ["eend", "hert", "vos", "haas", "zeehond", "egel", "eekhoorn", "reiger", "wild zwijn", "uil"]
+const BEAST_PICTURES: [str; 10] = ["eend", "plek10", "vos", "haas", "zeehond", "egel", "eekhoorn", "reiger", "zwijn", "uil"]
+const BEAST_HOMES: [str; 10] = ["bij de beek", "in het bos", "aan de bosrand", "in de wei", "op het strand", "in het gras", "onder de bomen", "aan het water", "diep in het bos", "op een paal"]
+const BEAST_TELLS: [(str, str, str); 10] = [("Een eend heeft", "vliezen tussen", "de tenen."), ("Het mannetje", "krijgt elk jaar", "een nieuw gewei."), ("Een vos hoort", "een muis onder", "de sneeuw."),
+    ("Een haas rent", "70 kilometer", "per uur."), ("Een zeehond", "slaapt ook", "onder water."), ("Een egel heeft", "wel 6000", "stekels."), ("Een eekhoorn", "verstopt noten", "voor de winter."),
+    ("Een reiger staat", "stil en wacht", "op een vis."), ("Een jong zwijn", "heeft strepen", "op zijn rug."), ("Een uil vliegt", "bijna zonder", "geluid.")]
+/// Who of the folk stands on which page.
+fn page_of(w: Who) -> Option<u64> { match w { .Mother => .Some(0), .Deer => .Some(1), .Fox => .Some(2), .Hare => .Some(3), .Seal => .Some(4), .Hedgehog => .Some(5), .Squirrel => .Some(6), .Heron => .Some(7), .Boar => .Some(8), .Owl => .Some(9), _ => .None } }
+/// So near one has to come, so slow one has to be, and so long it takes.
+const BOOK_NEAR: f32 = 20.0
+const BOOK_SLOW: f32 = 1.6
+const BOOK_WAIT: u32 = 50
+
+/// `wish`: the page that was tapped, 99 for none. `eye`: for how long one looks at which page's animal already, and where it is.
+pub struct Book { pub seen: [bool; 10], pub open: bool, pub wish: u64, pub which: u64, pub at: u32, eye: u32, page: u64, spot: kit.Vec3, who: u64, paid: u32, close: f32, close_was: f32, side: kit.Vec3, seen_at: kit.Vec3, seen_was: kit.Vec3, page_was: u64 }
+pub fn book_new() -> Book { Book { seen: [false; 10], open: false, wish: 99, which: 99, at: 0, eye: 0, page: 99, spot: kit.Vec3 {}, who: 0, paid: 0, close: 0.0, close_was: 0.0, side: kit.AHEAD, seen_at: kit.Vec3 {}, seen_was: kit.Vec3 {}, page_was: 0 } }
+pub fn Book.many(b: Book) -> u32 { let n: u32 = 0 ; for s in b.seen { if s { n += 1 } } ; n }
+/// Says how many euros a new page brings.
+pub fn Book.step(mut b: Book, at: kit.Vec3, speed: f32, folk: [Folk], bully: Bully, w: Wreck, clock: u32, mut s: kit.Sound) -> u32 {
+    // the eye close by, until one drives on
+    b.close_was = b.close
+    b.seen_was = b.seen_at
+    let looks = b.which < BEASTS && clock - b.at < 300
+    if looks && speed.abs() > 2.2 { b.which = 99 }
+    b.close = (b.close + if looks { 0.05f32 } else { -0.05 }).clamp(0.0, 1.0)
+    if b.close > 0.0 && b.who < folk.len() { b.seen_at = b.seen_at.mix(folk[b.who].at, 0.25) }
+    if looks { return 0 }
+    let best: f32 = BOOK_NEAR
+    let who: u64 = 0
+    let page: u64 = 99
+    for k in 0..folk.len() {
+        let f = folk[k]
+        if page_of(f.who) is .Some(n) {
+            let d = f.at.minus(at).level().length()
+            if d >= best || b.seen[n] && b.wish != n { continue }
+            best = d
+            page = n
+            b.spot = f.at
+            who = k
+        }
+    }
+    if page == 99 { b.eye = 0 ; b.page = 99 ; return 0 }
+    if b.wish == page && b.seen[page] { b.wish = 99 ; return 0 }
+    if page != b.page { b.eye = 0 }
+    b.page = page
+    if speed.abs() > BOOK_SLOW { b.eye = if b.eye > 1 { b.eye - 2 } else { 0 } ; return 0 }
+    b.eye += 1
+    if b.eye == 1 { s.play(.Own(PRESS), kit.How { loud: 0.35, pitch: 1.6 }) }
+    if b.eye < BOOK_WAIT { return 0 }
+    b.seen[page] = true
+    if b.wish == page { b.wish = 99 }
+    b.which = page
+    b.at = clock
+    b.eye = 0
+    b.who = who
+    b.page_was = page
+    b.seen_at = b.spot
+    b.seen_was = b.spot
+    b.side = looks_from(b.spot, folk[who].yaw, page, bully, w)
+    s.play(.Own(SPRAY_CAN), kit.How { loud: 0.5, pitch: 2.2 })
+    s.play(.Own(SHINES), kit.How { loud: 0.6 })
+    b.paid = if b.many() == BEASTS.to_u32() { 50 } else { 3 }
+    b.paid
+}
+/// From how far one sees each of them well, and how high its middle is.
+const BEAST_EYES: [(f32, f32); 10] = [(3.0, 0.3), (6.0, 1.1), (3.8, 0.45), (3.0, 0.35), (4.6, 0.35), (2.6, 0.25), (2.6, 0.4), (4.2, 0.8), (4.8, 0.6), (3.6, 1.75)]
+/// From which side one looks: a little aside from its face, and never through a tree or the vehicle.
+fn looks_from(at: kit.Vec3, yaw: f32, page: u64, bully: Bully, w: Wreck) -> kit.Vec3 {
+    let (far, _) = BEAST_EYES[page]
+    let trees = w.trees_near(at)
+    let want: f32 = match page { 7 => 1.25, 1 => 0.95, 9 => 0.35, _ => 0.7 }
+    let best: f32 = -1.0e9
+    let out = kit.AHEAD
+    for n in 0..16u32 {
+        let a = n.to_f32() * std.f32.PI / 8.0
+        let way = kit.AHEAD.turned(yaw + a)
+        let off = if a > std.f32.PI { 2.0 * std.f32.PI - a } else { a }
+        let good = -(off - want).abs()
+        for k in 1..6u32 {
+            let p = at.plus(way.times(far * k.to_f32() * 0.22))
+            if bully.touches(p, 0.9, 0.0) { good -= 4.0 }
+            for t in trees {
+                let q = w.tree(t)
+                let d = kit.vec3(q.0 - p.x, 0.0, q.1 - p.z).length()
+                if d < 0.9 { good -= 4.0 } else if k == 5 && d < 2.6 * q.3 { good -= 1.5 }
+            }
+        }
+        if good > best { best = good ; out = way }
+    }
+    out
+}
+/// Close by, with the animal to the right of its page.
+pub fn Book.camera(b: Book, c: kit.Camera, k: f32) -> kit.Camera {
+    let t = glide(b.close_was, b.close, k)
+    if t < 0.004 || b.who > 999 { return c }
+    let u = t * t * (3.0 - 2.0 * t)
+    let (far, high) = BEAST_EYES[if b.which < BEASTS { b.which } else { b.page_was }]
+    let to = b.seen_was.mix(b.seen_at, k).plus(kit.UP.times(high))
+    let from = to.plus(b.side.times(far)).plus(kit.UP.times(0.22 * far))
+    from.y = from.y.max(height(from.x, from.z) + 0.5)
+    // to the left of it as one looks
+    let left = b.side.turned(-std.f32.PI * 0.5).times(0.30 * far)
+    kit.camera(c.at.mix(from, u), c.at.plus(c.ahead.times(9.0)).mix(to.plus(left), u), 52.0 - 4.0 * u)
+}
+/// The way to the animal that was asked for: to where it lives, for it walks about.
+pub fn Book.asked(b: Book, folk: [Folk], from: kit.Vec3) -> Option<(kit.Vec3, str)> {
+    if b.wish >= BEASTS { return .None }
+    let best: f32 = 1.0e9
+    let out: Option<(kit.Vec3, str)> = .None
+    for f in folk {
+        if page_of(f.who) != .Some(b.wish) { continue }
+        let d = f.a.minus(from).level().length()
+        if d < best { best = d ; out = .Some((kit.vec3(f.a.x, 0.0, f.a.z), "zoek: ${BEAST_NAMES[b.wish]}")) }
+    }
+    out
+}
+
+// ---- drawing -----------------------------------------------------------------------------------------------------------------
+
+fn spot_book() -> Spot { Spot { corner: .Top, x: SKY_X, y: UP + 32.0, wide: ROUND, high: ROUND } }
+fn spot_page(n: u64) -> Spot { Spot { corner: .Middle, x: (n % 5).to_f32() * 24.8 - 49.6, y: (n / 5).to_f32() * 38.6 - 15.3, wide: 23.4, high: 37.0 } }
+fn book_tapped(now: kit.Moves) -> u64 { for n in 0..BEASTS { if spot_page(n).hit(now) { return n } } ; 99 }
+pub fn Book.draw(b: Book, mut p: kit.Picture) {
+    p.words.box(.Middle, 0.0, 0.0, 400.0, 200.0, 0.0, INK.faded(0.55))
+    p.words.box(.Middle, 0.0, 4.0, 128.4, 81.0, 3.0, kit.rgb(0x6A4526))
+    p.words.box(.Middle, 0.0, 4.0, 126.2, 78.8, 2.0, kit.rgb(0xF6E7C2))
+    for n in 0..BEASTS {
+        let t = spot_page(n)
+        if b.wish == n { p.words.box(.Middle, t.x, t.y, t.wide + 1.2, t.high + 1.2, 2.2, SUN) }
+        p.words.box(.Middle, t.x, t.y, t.wide, t.high, 1.8, if b.seen[n] { WHITE } else { kit.rgb(0xDCC795) })
+        if b.seen[n] {
+            p.words.image(.Middle, t.x, t.y - 8.6, 15.0, 15.0, "ui/${BEAST_PICTURES[n]}.webp", 1.0)
+            line_at(mut p.words, .Middle, t.x, t.y + 1.8, 3.9, 21.5, kit.rgb(0xB8501C), BEAST_NAMES[n])
+            let q = BEAST_TELLS[n]
+            line_at(mut p.words, .Middle, t.x, t.y + 6.9, 2.8, 21.6, INK, q.0)
+            line_at(mut p.words, .Middle, t.x, t.y + 10.5, 2.8, 21.6, INK, q.1)
+            line_at(mut p.words, .Middle, t.x, t.y + 14.1, 2.8, 21.6, INK, q.2)
+        } else {
+            p.words.image(.Middle, t.x, t.y - 7.0, 12.0, 12.0, "ui/plek_vraag.webp", 1.0)
+            line_at(mut p.words, .Middle, t.x, t.y + 4.2, 3.6, 21.5, INK, BEAST_NAMES[n])
+            line_at(mut p.words, .Middle, t.x, t.y + 9.0, 2.8, 21.6, INK.faded(0.8), BEAST_HOMES[n])
+        }
+    }
+    p.words.box(.Top, 0.0, 1.0, 118.0, 7.4, 3.7, INK.faded(0.85))
+    line_at(mut p.words, .Top, 0.0, 2.7, 4.0, 112.0, WHITE, if b.many() == 10 { "Alle 10 wilde dieren staan in je boek!" } else { "Dierenboek: ${b.many()} van 10. Tik op een dier om het te zoeken." })
+}
+/// While one drives: the eye that looks at an animal, and the page when it is there.
+pub fn Book.draw_over(b: Book, mut p: kit.Picture, clock: u32) {
+    let age = clock - b.at
+    if b.which < BEASTS && b.at > 0 && age < 300 {
+        if age < 9 { p.words.box(.Middle, 0.0, 0.0, 400.0, 200.0, 0.0, WHITE.faded(0.75 * (1.0 - age.to_f32() / 9.0))) }
+        let up = (age.to_f32() / 12.0).min(1.0)
+        let fades = ((300.0 - age.to_f32()) / 30.0).min(1.0)
+        let y = -6.0 + 10.0 * (1.0 - up)
+        let q = BEAST_TELLS[b.which]
+        // to the left, so that the animal itself stays in sight
+        let x = -33.0
+        p.words.box(.Middle, x, y, 33.0, 43.0, 2.0, WHITE.faded(fades))
+        p.words.box(.Middle, x, y - 8.2, 29.0, 22.6, 1.2, kit.rgb(0xCFE6B8).faded(fades))
+        p.words.image(.Middle, x, y - 8.2, 20.0, 20.0, "ui/${BEAST_PICTURES[b.which]}.webp", fades)
+        line_at(mut p.words, .Middle, x, y + 5.0, 4.6, 30.0, kit.rgb(0xB8501C).faded(fades), BEAST_NAMES[b.which])
+        line_at(mut p.words, .Middle, x, y + 10.6, 2.9, 30.5, INK.faded(fades), q.0)
+        line_at(mut p.words, .Middle, x, y + 14.0, 2.9, 30.5, INK.faded(fades), q.1)
+        line_at(mut p.words, .Middle, x, y + 17.4, 2.9, 30.5, INK.faded(fades), q.2)
+        p.words.image(.Middle, x + 10.5, y - 19.0, 8.0, 8.0, "ui/munt.webp", fades)
+        p.words.text(.Middle, x + 20.5, y - 19.0, 6.0, SUN.faded(fades), "+ ${b.paid}")
+        return
+    }
+    if b.page < BEASTS && !b.seen[b.page] {
+        let far = b.spot.minus(p.camera.at).length()
+        if far < 60.0 { p.label(b.spot.plus(kit.UP.times(if b.page == 9 { 3.1 } else if b.page == 1 { 2.6 } else { 1.7 })), 4.6, if b.eye > 0 { SUN } else { WHITE }, if b.eye > 0 { ["Kijk", "Kijk.", "Kijk..", "Kijk..."][(b.eye / 13 % 4).to_u64()].clone() } else { "Rijd rustig..." }) }
+    }
+}

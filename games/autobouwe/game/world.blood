@@ -1622,7 +1622,7 @@ fn tree_draw(mut p: kit.Picture, first: u32, n: u64, t: (f32, f32, u32, f32), w:
 }
 /// The whole world as it is seen from `p.camera`, which has to be set before. `first`: the number of `world_meshes()[0]` among the game's
 /// own shapes. What is far away or behind the camera is left out.
-pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32, w: Wreck, snow: f32, slabs: [Slab]) {
+pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32, w: Wreck, snow: f32, slabs: [Slab], night: f32) {
     let c = p.camera
     let white = snow > 0.02
     // it lies deeper and deeper: the thickest places come out first
@@ -1637,6 +1637,8 @@ pub fn world_draw(mut p: kit.Picture, first: u32, clock: f32, w: Wreck, snow: f3
             if !near && kind != WORLD_GREEN && kind != WORLD_BUSH && kind != WORLD_HARD { continue }
             let (stuff, rough) = world_stuff(kind)
             let ground_ = kind <= WORLD_SLIME
+            // behind the windows somebody is at home
+            if kind == WORLD_GLASS && night > 0.0 { p.add(kit.Thing { shape: .Own(first + (piece * WORLD_KINDS + kind).to_u32()), at: kit.Vec3 {}, stuff, rough, color: WHITE.mix(kit.rgb(0xFFC060), night), glow: 2.6 * night, casts: false, lights: false }) ; continue }
             p.add(kit.Thing { shape: .Own(first + (piece * WORLD_KINDS + kind).to_u32()), at: kit.Vec3 {}, stuff, rough, casts: !ground_ && kind != WORLD_GLASS && kind != WORLD_BUSH })
         }
         if white { p.add(kit.Thing { shape: .Own(first + WORLD_SNOW + piece.to_u32()), ..coat }) }
