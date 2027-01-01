@@ -1,0 +1,6 @@
+instrument spanner(hz, force, held) {
+  voices 8
+  note_hz = once(hz)
+  blow = if age < 1.2ms then once(force) * noise(7) else 0
+  sum(mode(blow, note_hz * [1, 2.76, 5.4, 8.93], [320ms, 210ms, 120ms, 60ms]) * [1, 0.6, 0.35, 0.2])
+}

@@ -1,0 +1,12 @@
+use "../../../../../kkfonie-plugins/textures/outdoors.kkf"
+
+tempo 60bpm
+
+phrase morning {
+  type 0
+  density 42%
+  distance 55%
+  note C4 for 60 beats, force 70%
+}
+
+play outdoors(morning)

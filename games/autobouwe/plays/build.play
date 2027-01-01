@@ -1,0 +1,27 @@
+# the tractor gets tools and a trailer, the hose cleans a part of it, and the portal the rest
+wait 1s
+tap drive
+wait 4s
+see at 1s dirty
+hold tap 6 point 0.21 -0.82
+wait 20 point 0.21 -0.82
+hold tap 6 point 0.62 -0.82
+wait 20 point 0.62 -0.82
+wait 1s
+expect chosen3 = 1
+expect chosen4 = 3
+expect dirt > 0.3
+see trailer
+hold tap 6 point 0.0 0.82
+wait 10 point 0.0 0.82
+hold tap 150 point -0.1 0.0
+see hose
+expect dirt < 0.385
+hold tap 6 point 0.0 0.82
+wait 10 point 0.0 0.82
+hold tap 6 point 0.41 0.82
+wait 6s
+see portal
+wait 11s
+expect dirt = 0
+see clean

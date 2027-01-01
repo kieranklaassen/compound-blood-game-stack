@@ -1,0 +1,578 @@
+/// The wild land in the west: 600 m by 600 m of forest, heath, dunes, tulips, mountains and beach, with a road round it, tracks through it
+/// and a river from the waterfall to the sea. It begins where the old land ends, at x = -180, and is as high there.
+///
+///     wild_base(x, z)                       // how high one drives, bridges too: `world_base` asks it by itself
+///     w.wood                                // its trees and boulders, by piece, in the Wreck
+///     wild_draw(mut p, first, ...)          // after `world_draw`
+namespace game
+
+const WILD_X0: f32 = -780.0
+const WILD_X1: f32 = -180.0
+const WILD_Z: f32 = 300.0
+/// It is cut into pieces of 75 m, eight by eight.
+const WILD_PIECE: f32 = 75.0
+const WILD_ACROSS: u64 = 8
+const WILD_PIECES: u64 = 64
+/// Mountains: x, z, how wide, how high. The road goes over the pass between them.
+const WILD_PEAKS: [(f32, f32, f32, f32); 11] = [(-560.0, -300.0, 82.0, 46.0), (-470.0, -300.0, 66.0, 30.0), (-655.0, -262.0, 84.0, 52.0), (-725.0, -205.0, 60.0, 27.0), (-538.0, -158.0, 52.0, 30.0), (-598.0, -128.0, 58.0, 27.0), (-505.0, -168.0, 40.0, 17.0), (-740.0, -285.0, 70.0, 34.0),
+    (-390.0, -285.0, 60.0, 13.0), (-300.0, -240.0, 60.0, 7.0), (-630.0, -80.0, 34.0, 8.0)]
+/// Level places where something stands: x, z, how wide, how high.
+const WILD_PLACES: [(f32, f32, f32, f32); 12] = [(-731.0, -64.0, 10.0, 3.2), (-640.0, -112.0, 13.0, 6.6), (-452.0, -256.0, 13.0, 11.0), (-590.0, 128.0, 56.0, 0.9), (-448.0, 152.0, 12.0, 1.8), (-532.0, -32.0, 11.0, 1.3), (-352.0, -101.0, 9.0, 2.0),
+    (-338.0, 202.0, 9.0, 2.4), (-374.0, 133.0, 11.0, 1.6), (-712.0, 104.0, 9.0, 0.5), (-262.0, -165.0, 14.0, 2.2), (-478.0, -108.0, 7.0, 1.5)]
+const PLACE_LIGHT: u64 = 0
+const PLACE_PIT: u64 = 1
+const PLACE_CASTLE: u64 = 2
+const PLACE_TULIPS: u64 = 3
+const PLACE_FOLD: u64 = 4
+const PLACE_CAMP: u64 = 5
+const PLACE_GNOMES: u64 = 6
+const PLACE_STONES: u64 = 7
+const PLACE_BONES: u64 = 8
+const PLACE_SHIP: u64 = 9
+const PLACE_DEER: u64 = 10
+const PLACE_FALLS: u64 = 11
+/// Beds of tulips: x and z from, x and z to.
+const WILD_BEDS: [(f32, f32, f32, f32); 6] = [(-640.0, 84.0, -606.0, 112.0), (-602.0, 84.0, -566.0, 112.0), (-640.0, 118.0, -606.0, 146.0), (-602.0, 118.0, -566.0, 146.0), (-602.0, 152.0, -566.0, 172.0), (-562.0, 96.0, -540.0, 140.0)]
+const WILD_LANE: f32 = 3.5
+const WILD_PATH: f32 = 2.7
+
+@derive(Copy, Eq, Show)
+pub enum Wilds { Meadow, Forest, Heath, Beach, Rock, Snow, Tulips }
+
+// ---- how high ----------------------------------------------------------------------------------------------------------------
+
+/// How far from a road, and how high the road is there; 999 where it is farther than `near`.
+fn wild_line(x: f32, z: f32, path: [(f32, f32, f32)], near: f32, mut best: (f32, f32)) {
+    let n: u64 = 0
+    while n + 1 < path.len() {
+        let end = std.num.min(n + 8, path.len() - 1)
+        let mid = path[(n + end) / 2]
+        let (mx, mz) = (x - mid.0, z - mid.1)
+        let reach = near + 26.0
+        if mx * mx + mz * mz < reach * reach {
+            for k in n..end {
+                let (a, b) = (path[k], path[k + 1])
+                let (dx, dz) = (b.0 - a.0, b.1 - a.1)
+                let (px, pz) = (x - a.0, z - a.1)
+                let t = ((px * dx + pz * dz) / (dx * dx + dz * dz)).clamp(0.0, 1.0)
+                let (ox, oz) = (px - dx * t, pz - dz * t)
+                let d = (ox * ox + oz * oz).sqrt()
+                if d < near && d < best.0 { best = (d, a.2 + (b.2 - a.2) * t) }
+            }
+        }
+        n = end
+    }
+}
+/// The tarred road: the ring and the way to it.
+fn wild_road(x: f32, z: f32, near: f32) -> (f32, f32) {
+    let best: (f32, f32) = (999.0, 0.0)
+    wild_line(x, z, WILD_RING, near, mut best)
+    if x > -262.0 { wild_line(x, z, WILD_GATE, near, mut best) }
+    best
+}
+fn wild_track(x: f32, z: f32, near: f32) -> (f32, f32) {
+    let best: (f32, f32) = (999.0, 0.0)
+    if x > -276.0 { return best }
+    if z > -64.0 && z < 96.0 { wild_line(x, z, WILD_LONG, near, mut best) }
+    if z < 32.0 && x > -492.0 { wild_line(x, z, WILD_WOODS, near, mut best) }
+    if z > 24.0 && x > -442.0 && x < -374.0 { wild_line(x, z, WILD_MOOR, near, mut best) }
+    best
+}
+fn wild_river(x: f32, z: f32, near: f32) -> f32 { if x > -470.0 || z < -140.0 || z > 80.0 { 999.0 } else { world_far(x, z, WILD_RIVER, near) } }
+/// How high the mountains are there.
+fn wild_peaks(x: f32, z: f32) -> f32 {
+    if z > -30.0 { return 0.0 }
+    let h: f32 = 0.0
+    for m in WILD_PEAKS {
+        let (dx, dz) = (x - m.0, z - m.1)
+        let d2 = dx * dx + dz * dz
+        if d2 >= m.2 * m.2 { continue }
+        let u = 1.0 - d2.sqrt() / m.2
+        // ridges run down from the top
+        let a = std.f32.atan2(dz, dx)
+        let ridge = 1.0 + 0.20 * (a * 5.0 + m.0).sin() * (1.0 - u) + 0.10 * (a * 9.0 + m.1 + u * 4.0).sin()
+        h = h.max(m.3 * u * u * (2.1 - 1.1 * u) * ridge) + 0.12 * m.3 * u * u
+    }
+    h
+}
+/// The land before roads, river and places.
+fn wild_rough(x: f32, z: f32) -> f32 {
+    let h = 1.15 + 0.62 * ((x * 0.031 + 0.4).sin() * (z * 0.027 + 1.0).cos()) + 0.40 * (x * 0.013 - z * 0.041).sin() + 0.12 * (x * 0.11).sin() * (z * 0.09).cos()
+    // drifting sand on the heath
+    let (sx, sz) = (x + 374.0, z - 133.0)
+    let sand = (sx * sx + sz * sz * 1.3).sqrt()
+    if sand < 52.0 { h += (1.0 - world_soft(18.0, 52.0, sand)) * (1.5 + 1.4 * (x * 0.16 + (z * 0.09).sin() * 2.0).sin()) }
+    h += wild_peaks(x, z)
+    if x < -690.0 {
+        // dunes, the beach and the sea
+        let shore = -733.0 + 7.0 * (z * 0.028).sin() + 4.0 * (z * 0.071 + 1.0).sin()
+        h += 2.6 * world_soft(-690.0, -706.0, x) * world_soft(shore + 2.0, -712.0, x) * (0.6 + 0.4 * (z * 0.12).sin())
+        let out = world_soft(shore + 13.0, shore - 24.0, x)
+        h = h * (1.0 - out) + (-4.2) * out
+    }
+    h
+}
+/// The land as one sees it. The river runs under the bridges.
+fn wild_land(x: f32, z: f32) -> f32 {
+    let h = wild_rough(x, z)
+    for p in WILD_PLACES {
+        let (dx, dz) = (x - p.0, z - p.1)
+        let far = p.2 + 16.0
+        let d2 = dx * dx + dz * dz
+        if d2 < far * far { h = glide(p.3, h, world_soft(p.2, far, d2.sqrt())) }
+    }
+    if x > -262.0 { h = glide(world_old(x, z), h, world_soft(-182.0, -250.0, x)) }
+    // its outer edge is a bank, but not on the side of the sea
+    let rim = (z.abs() - 291.0).max(if z.abs() > 176.0 { x + 189.0 } else { -9.0 })
+    if rim > 0.0 && x > -742.0 { h += 4.4 * world_soft(0.0, 9.0, rim) }
+    let steep = h.max(0.0)
+    let track = wild_track(x, z, 16.0)
+    if track.0 < 16.0 { h = glide(track.1, h, world_soft(3.4, 11.0 + steep.min(5.0), track.0)) }
+    let road = wild_road(x, z, 30.0)
+    if road.0 < 30.0 { h = glide(road.1, h, world_soft(5.2, (12.0 + steep * 1.3).min(30.0), road.0)) }
+    let river = wild_river(x, z, 17.0)
+    if river < 17.0 { h = glide(-2.1, h, world_soft(4.0, 15.0 - 3.0 * world_soft(-560.0, -480.0, x), river)) }
+    h
+}
+/// Whether one is on a bridge, and how high its floor is.
+fn wild_deck(x: f32, z: f32) -> Option<f32> {
+    if x > -482.0 || x < -712.0 || z < -60.0 || z > 70.0 { return .None }
+    if wild_river(x, z, 15.0) > 14.9 { return .None }
+    let road = wild_road(x, z, 5.0)
+    if road.0 < 4.1 { return .Some(road.1) }
+    let track = wild_track(x, z, 4.0)
+    if track.0 < 2.9 { return .Some(track.1) }
+    .None
+}
+pub fn wild_base(x: f32, z: f32) -> f32 { wild_deck(x, z) ?? wild_land(x, z) }
+
+// ---- what of -----------------------------------------------------------------------------------------------------------------
+
+fn wild_bed(x: f32, z: f32) -> bool { for b in WILD_BEDS { if x > b.0 && x < b.2 && z > b.1 && z < b.3 { return true } } ; false }
+/// What grows there. `h`: how high it is.
+pub fn wild_kind(x: f32, z: f32, h: f32) -> Wilds {
+    let wave = 9.0 * (x * 0.041).sin() * (z * 0.053).cos()
+    if h > 27.0 + wave * 0.5 { return .Snow }
+    if z < -40.0 && h > 8.5 + wave * 0.3 { return .Rock }
+    if x < -706.0 + wave * 0.4 { return .Beach }
+    let (sx, sz) = (x + 374.0, z - 133.0)
+    if sx * sx + sz * sz * 1.3 < 1500.0 + wave * 40.0 { return .Beach }
+    if wild_bed(x, z) { return .Tulips }
+    if x > -462.0 && z < -36.0 + wave { return .Forest }
+    if x > -470.0 + wave && z > 88.0 + wave { return .Heath }
+    .Meadow
+}
+pub fn wild_ground(x: f32, z: f32) -> Ground {
+    let road = wild_road(x, z, 5.0)
+    if road.0 < WILD_LANE { return .Road }
+    let track = wild_track(x, z, 4.0)
+    if track.0 < WILD_PATH { return .Dust }
+    let h = wild_base(x, z)
+    if h < WORLD_WATER { return .Water }
+    match wild_kind(x, z, h) { .Beach => .Sand, .Tulips => .Field, .Rock => .Dust, .Snow => .Dust, _ => .Grass }
+}
+fn wild_color(x: f32, z: f32, h: f32) -> kit.Vec3 {
+    let (wide, small) = (world_patchy(x, z, 23.0), world_patchy(x + 40.0, z, 6.5))
+    let c = match wild_kind(x, z, h) {
+        .Meadow => world_light_of(0x668E3C).mix(world_light_of(0x9FAA54), wide * 0.7).mix(world_light_of(0x4F7C36), small * 0.5),
+        .Forest => world_light_of(0x4C5A2A).mix(world_light_of(0x6B5A34), wide * 0.8).mix(world_light_of(0x3F6A30), small * 0.7),
+        .Heath => world_light_of(0x8A5C86).mix(world_light_of(0xA6699A), wide).mix(world_light_of(0x7D7A42), world_soft(0.45, 0.85, small)),
+        .Beach => world_light_of(0xDCC898).mix(world_light_of(0xCBB07C), small),
+        .Rock => world_light_of(0x7C7A74).mix(world_light_of(0x8E8678), wide).mix(world_light_of(0x5E6A4A), world_soft(16.0, 8.0, h) * 0.8 * small),
+        .Snow => world_light_of(0xEEF2F8).mix(world_light_of(0xB9BEC4), world_soft(0.55, 0.95, small) * world_soft(40.0, 27.0, h)),
+        .Tulips => world_light_of(0x5A4630).mix(world_light_of(0x6E563A), small),
+    }
+    // wet sand and mud where the water is
+    if h < 0.35 { c = c.mix(world_light_of(if x < -700.0 { 0xAE9668 } else { 0x7D6B4B }), world_soft(0.35, -0.4, h)) }
+    c
+}
+
+// ---- trees and boulders ------------------------------------------------------------------------------------------------------
+
+/// All that grows and lies there, piece by piece. A tree: x, z, kind as in WORLD_TREES, size. Kind 4 is a boulder.
+pub struct Wood { pub all: Vec<(f32, f32, u32, f32)>, from: Vec<u32> }
+fn wild_piece(x: f32, z: f32) -> u64 { ((z + WILD_Z) / WILD_PIECE).floor().clamp(0.0, 7.0).to_u64() * WILD_ACROSS + ((x - WILD_X0) / WILD_PIECE).floor().clamp(0.0, 7.0).to_u64() }
+fn wild_middle(n: u64) -> kit.Vec3 { kit.vec3(WILD_X0 + ((n % WILD_ACROSS).to_f32() + 0.5) * WILD_PIECE, 2.0, -WILD_Z + ((n / WILD_ACROSS).to_f32() + 0.5) * WILD_PIECE) }
+/// What stands in one square of seven and a half metres, if anything does.
+fn wild_plant(i: u32, j: u32) -> Option<(f32, f32, u32, f32)> {
+    let (u, v) = (i.to_f32(), j.to_f32())
+    let x = WILD_X0 + (u + 0.18 + 0.64 * world_chance(u, v + 3.0)) * 7.5
+    let z = -WILD_Z + (v + 0.18 + 0.64 * world_chance(v + 5.0, u)) * 7.5
+    if x > -187.0 || x < -735.0 { return .None }
+    let luck = world_chance(u + 11.0, v + 17.0)
+    if luck > 0.86 { return .None }
+    let h = wild_rough(x, z)
+    if h < 0.5 { return .None }
+    let what = wild_kind(x, z, h)
+    let grove = world_patchy(x, z, 34.0)
+    let often = match what { .Forest => 0.55 + 0.40 * grove, .Meadow => 0.05 + 0.30 * world_soft(0.72, 0.95, grove), .Heath => 0.065, .Rock => if h < 19.0 { 0.42f32 } else { 0.14 }, .Snow => 0.03, .Beach => 0.012, .Tulips => 0.0 }
+    // between the last mountains and the plain
+    if what is .Meadow && z < -40.0 { often = 0.42 }
+    if luck > often { return .None }
+    if wild_road(x, z, 9.0).0 < 7.2 || wild_track(x, z, 7.0).0 < 5.4 || wild_river(x, z, 14.0) < 13.0 { return .None }
+    for p in WILD_PLACES { let (dx, dz) = (x - p.0, z - p.1) ; if dx * dx + dz * dz < (p.2 + 4.0) * (p.2 + 4.0) { return .None } }
+    let pick = world_chance(v + 23.0, u + 7.0)
+    let size = 0.85 + 0.5 * world_chance(u + 31.0, v)
+    .Some((x, z, match what {
+        .Forest => if pick < 0.16 + 0.6 * world_soft(-120.0, -230.0, z) { 2u32 } else if pick < 0.66 { 0 } else { 1 },
+        .Heath => if pick < 0.5 { 2 } else if pick < 0.75 { 4 } else { 3 },
+        .Rock => if pick < 0.62 && h < 21.0 { 2 } else { 4 },
+        .Snow => 4, .Beach => 4,
+        _ => if pick < 0.5 { 0 } else if pick < 0.8 { 1 } else { 2 },
+    }, if what is .Heath { size * 0.72 } else { size }))
+}
+pub fn wood_new() -> Wood {
+    let w = Wood { all: [], from: [] }
+    for n in 0..WILD_PIECES {
+        w.from.push(w.all.len().to_u32())
+        let (a, b) = ((n % WILD_ACROSS).to_u32() * 10, (n / WILD_ACROSS).to_u32() * 10)
+        for j in 0..10u32 { for i in 0..10u32 { if wild_plant(a + i, b + j) is .Some(t) { w.all.push(t) } } }
+    }
+    w.from.push(w.all.len().to_u32())
+    w
+}
+/// How wide a tree or a boulder is for who runs into it.
+fn wild_thick(t: (f32, f32, u32, f32)) -> f32 { if t.2 == 4 { 0.95 * t.3 } else { 0.32 * t.3 } }
+
+/// How many of them can be walls at once: those round the vehicle.
+const WOOD_NEAR: u64 = 48
+/// The walls round here: trees of the wild land take turns, for a wall is asked about many times in each step.
+pub fn Wreck.near_wood(mut w: Wreck, at: kit.Vec3, mut walls: Vec<Wall>, now: bool) {
+    let away = at.x > -150.0
+    if away && w.near_none { return }
+    if !now && w.clock % 8 != 0 { return }
+    let k = walls.len() - WOOD_NEAR
+    let was = k
+    if !away {
+        for reach in [14.0f32, 27.0] { for piece in 0..WILD_PIECES {
+            let m = wild_middle(piece)
+            if (m.x - at.x).abs() > 66.0 || (m.z - at.z).abs() > 66.0 { continue }
+            for n in w.wood.from[piece].to_u64()..w.wood.from[piece + 1].to_u64() {
+                let t = w.wood.all[n]
+                let d = (t.0 - at.x).abs().max((t.1 - at.z).abs())
+                if d > reach || (reach > 20.0 && d <= 14.0) || w.fallen[WORLD_TREES.len() + n] != 0 || k >= walls.len() { continue }
+                let r = wild_thick(t)
+                walls[k] = Wall { at: kit.vec3(t.0, wild_land(t.0, t.1) + 1.5, t.1), half: kit.vec3(r, 2.0, r), yaw: 0.0 }
+                k += 1
+            }
+        } }
+    }
+    let _ = was
+    while k < walls.len() { walls[k].at.x = 9000.0 ; k += 1 }
+    w.near_none = away
+}
+/// A tree by its number: first those of the old land, then the wild ones.
+pub fn Wreck.tree(w: Wreck, n: u64) -> (f32, f32, u32, f32) { if n < WORLD_TREES.len() { WORLD_TREES[n] } else { w.wood.all[n - WORLD_TREES.len()] } }
+/// The numbers of the trees within 12 m.
+fn Wreck.trees_near(w: Wreck, at: kit.Vec3) -> Vec<u64> {
+    let out: Vec<u64> = []
+    if at.x > -192.0 { for n in 0..WORLD_TREES.len() { let t = WORLD_TREES[n] ; if (t.0 - at.x).abs() < 12.0 && (t.1 - at.z).abs() < 12.0 { out.push(n) } } }
+    if at.x < -170.0 { for piece in 0..WILD_PIECES {
+        let m = wild_middle(piece)
+        if (m.x - at.x).abs() > 50.0 || (m.z - at.z).abs() > 50.0 { continue }
+        for n in w.wood.from[piece].to_u64()..w.wood.from[piece + 1].to_u64() { let t = w.wood.all[n] ; if t.2 != 4 && (t.0 - at.x).abs() < 12.0 && (t.1 - at.z).abs() < 12.0 { out.push(WORLD_TREES.len() + n) } }
+    } }
+    out
+}
+
+/// Where wheels may go: the old land and the wild one, which lie against each other.
+pub fn land_holds(at: kit.Vec3) -> kit.Vec3 {
+    let a = kit.vec3(at.x.clamp(-DRIVE_LAND, DRIVE_LAND), at.y, at.z.clamp(-DRIVE_LAND, DRIVE_LAND))
+    let b = kit.vec3(at.x.clamp(-768.0, -160.0), at.y, at.z.clamp(-289.0, 289.0))
+    // beyond the old land's side the wild one ends sooner
+    if b.z.abs() > DRIVE_LAND { b.x = b.x.min(-190.0) }
+    if a.minus(at).length() <= b.minus(at).length() { a } else { b }
+}
+
+// ---- shapes ------------------------------------------------------------------------------------------------------------------
+
+/// The shapes of each piece: grass, sand and rock of the land, tar, tracks, its trees from afar, its coat of snow.
+const WILD_KINDS: u64 = 7
+const WILD_GREEN: u64 = 0
+const WILD_SAND: u64 = 1
+const WILD_ROCK: u64 = 2
+const WILD_TAR: u64 = 3
+const WILD_SOIL: u64 = 4
+const WILD_FAR: u64 = 5
+const WILD_COAT: u64 = 6
+const WILD_LINES: u64 = 448
+/// Behind them: what lies on the roads, and then the places, each with what is of stone, brick, paint, leaves and wood.
+fn wild_first(first: u32) -> u32 { first + WORLD_WILD }
+
+fn wild_grounds(mut w: WorldSet) {
+    let n: u64 = 201
+    let highs: Vec<f32> = []
+    for j in 0..n { for i in 0..n { highs.push(wild_land(WILD_X0 + i.to_f32() * 3.0, -WILD_Z + j.to_f32() * 3.0)) } }
+    let shades: Vec<f32> = [0.0f32 for _ in 0..n * n]
+    for t in wood_new().all {
+        let (ci, cj) = (((t.0 - WILD_X0) / 3.0).round().to_i64(), ((t.1 + WILD_Z) / 3.0).round().to_i64())
+        for a in 0..5i64 { for b in 0..5i64 {
+            let (i, j) = (ci + a - 2, cj + b - 2)
+            if i < 0 || j < 0 || i > 200 || j > 200 { continue }
+            let (dx, dz) = (WILD_X0 + i.to_f32() * 3.0 - t.0, -WILD_Z + j.to_f32() * 3.0 - t.1)
+            let k = j.to_u64() * n + i.to_u64()
+            shades[k] = shades[k].max(1.0 - (dx * dx + dz * dz) / 30.0)
+        } }
+    }
+    let kinds: Vec<Wilds> = []
+    let colors: Vec<kit.Vec3> = []
+    let ats: Vec<kit.Vec3> = []
+    let ups: Vec<kit.Vec3> = []
+    for j in 0..n { for i in 0..n {
+        let (x, z) = (WILD_X0 + i.to_f32() * 3.0, -WILD_Z + j.to_f32() * 3.0)
+        let k = j * n + i
+        let h = highs[k]
+        kinds.push(wild_kind(x, z, h))
+        let c = wild_color(x, z, h).mix(world_light_of(0x4A4A26), shades[k] * 0.6)
+        let sunk: f32 = 0.0
+        let road = wild_road(x, z, 8.0).0
+        if road < 8.0 { sunk = 0.12 * (1.0 - world_soft(WILD_LANE, WILD_LANE + 2.6, road)) ; c = c.mix(world_light_of(0x9A8E58), 0.5 * (1.0 - world_soft(4.0, 7.5, road))) }
+        let track = wild_track(x, z, 7.0).0
+        if track < 7.0 { sunk = sunk.max(0.16 * (1.0 - world_soft(WILD_PATH + 0.4, WILD_PATH + 3.0, track))) ; c = c.mix(world_light_of(0x9A8E58), 0.4 * (1.0 - world_soft(3.0, 7.0, track))) }
+        colors.push(c)
+        ats.push(kit.vec3(x, h - sunk, z))
+        let (l, r) = (highs[if i > 0 { k - 1 } else { k }], highs[if i + 1 < n { k + 1 } else { k }])
+        let (f, b) = (highs[if j > 0 { k - n } else { k }], highs[if j + 1 < n { k + n } else { k }])
+        ups.push(kit.vec3(l - r, 6.0, f - b).unit())
+    } }
+    // each piece of land has its own corners, shared by its squares
+    for piece in 0..WILD_PIECES {
+        let (a, b) = (piece % WILD_ACROSS * 25, piece / WILD_ACROSS * 25)
+        for kind in 0..3u64 {
+            let m = piece * WILD_KINDS + kind
+            let place: Vec<u32> = [4294967295u32 for _ in 0..676]
+            for j in 0..25u64 { for i in 0..25u64 {
+                let what = match kinds[(b + j) * n + a + i] { .Beach => WILD_SAND, .Rock => WILD_ROCK, .Snow => WILD_ROCK, .Tulips => WILD_SAND, _ => WILD_GREEN }
+                if what != kind { continue }
+                let q: [u32; 4] = [0, 0, 0, 0]
+                for c in 0..4u64 {
+                    let (u, v) = (i + (if c == 1 || c == 2 { 1u64 } else { 0 }), j + (if c < 2 { 1u64 } else { 0 }))
+                    let e = v * 26 + u
+                    if place[e] == 4294967295u32 { let k = (b + v) * n + a + u ; place[e] = w.all[m].painted(ats[k], ups[k], colors[k]) }
+                    q[c] = place[e]
+                }
+                w.all[m].join(q[0], q[1], q[2])
+                w.all[m].join(q[0], q[2], q[3])
+            } }
+        }
+    }
+}
+fn wild_flat(path: [(f32, f32, f32)]) -> Vec<(f32, f32)> { [(p.0, p.1) for p in path] }
+fn wild_roads(mut w: WorldSet) {
+    let tar = world_light_of(0x5A5A5B)
+    let (rim, rut) = (world_light_of(0x6C685F), world_light_of(0x4C4C4E))
+    let verge = world_light_of(0x8B7B57)
+    for which in 0..2u32 {
+        let path = if which == 0 { wild_flat(WILD_RING) } else { wild_flat(WILD_GATE) }
+        world_band(mut w, WILD_SOIL, path, [(-WORLD_TAR - 0.9, -0.06, verge), (-WORLD_TAR + 0.1, -0.012, verge), (-WORLD_TAR + 0.4, -0.30, verge), (WORLD_TAR - 0.4, -0.30, verge), (WORLD_TAR - 0.1, -0.012, verge), (WORLD_TAR + 0.9, -0.06, verge)], 0.10)
+        world_band(mut w, WILD_TAR, path, [(-WORLD_TAR, 0.0, rim), (-2.6, 0.006, tar), (-1.8, 0.006, rut), (-0.9, 0.006, tar), (0.9, 0.006, tar), (1.8, 0.006, rut), (2.6, 0.006, tar), (WORLD_TAR, 0.0, rim)], 0.03)
+    }
+    let (grass, soil, pale) = (world_light_of(0x56682C), world_light_of(0x86704C), world_light_of(0xA48C64))
+    for which in 0..3u32 {
+        let path = match which { 0 => wild_flat(WILD_LONG), 1 => wild_flat(WILD_WOODS), _ => wild_flat(WILD_MOOR) }
+        world_band(mut w, WILD_SOIL, path, [(-4.0, -0.15, grass), (-2.7, 0.01, soil), (-1.6, 0.0, pale), (-0.8, 0.01, soil), (0.0, 0.03, grass), (0.8, 0.01, soil), (1.6, 0.0, pale), (2.7, 0.01, soil), (4.0, -0.15, grass)], 0.22)
+    }
+}
+/// The white dashes on the road, all in one shape for each quarter of the land.
+fn wild_dashes(quarter: u32) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let c = world_light_of(WORLD_WHITE)
+    for k in 0..WILD_RING.len() - 1 {
+        let (a, b) = (WILD_RING[k], WILD_RING[k + 1])
+        if (if a.0 > -470.0 { 0u32 } else { 1 }) + (if a.1 > 0.0 { 0u32 } else { 2 }) != quarter { continue }
+        let (dx, dz) = (b.0 - a.0, b.1 - a.1)
+        let long = (dx * dx + dz * dz).sqrt()
+        let (rx, rz) = (-dz / long * 0.065, dx / long * 0.065)
+        let (ex, ez) = (a.0 + dx * 0.5, a.1 + dz * 0.5)
+        let (ya, yb) = (a.2 + 0.03, (a.2 + b.2) * 0.5 + 0.03)
+        let q = [m.painted(kit.vec3(a.0 - rx, ya, a.1 - rz), kit.UP, c), m.painted(kit.vec3(a.0 + rx, ya, a.1 + rz), kit.UP, c), m.painted(kit.vec3(ex + rx, yb, ez + rz), kit.UP, c), m.painted(kit.vec3(ex - rx, yb, ez - rz), kit.UP, c)]
+        m.join(q[0], q[1], q[2]) ; m.join(q[0], q[2], q[3])
+    }
+    m
+}
+/// The trees of a piece as they are seen from far away: a few corners each.
+fn wild_far_trees(mut m: kit.Mesh, wood: Wood, piece: u64) {
+    for n in wood.from[piece].to_u64()..wood.from[piece + 1].to_u64() {
+        let t = wood.all[n]
+        let at = kit.vec3(t.0, wild_land(t.0, t.1), t.1)
+        let s = t.3
+        let tone = world_chance(t.0, t.1)
+        if t.2 == 4 { world_lump(mut m, at.plus(kit.UP.times(0.3 * s)), kit.vec3(2.4, 1.5, 2.0).times(s), 5, 0.2, world_light_of(0x5A5852), world_light_of(0x98948A)) ; continue }
+        if t.2 == 2 {
+            let (low, high) = (world_light_of(0x1E3324), world_light_of(0x3E6140).mix(world_light_of(0x55703C), tone))
+            for (y, r, top) in [(1.0f32, 2.3f32, 5.4f32), (3.8, 1.6, 8.6)] {
+                let tip = m.painted(at.plus(kit.UP.times(top * s)), kit.UP, high)
+                let ring = m.corners.len().to_u32()
+                for k in 0..6u32 { let a = k.to_f32() * std.f32.TAU / 6.0 + tone * 3.0 ; let out = kit.vec3(a.cos(), 0.0, a.sin()) ; let _ = m.painted(at.plus(out.times(r * s)).plus(kit.UP.times(y * s)), out.plus(kit.UP.times(0.5)).unit(), low) }
+                for k in 0..6u32 { m.join(tip, ring + (k + 1) % 6, ring + k) }
+            }
+            continue
+        }
+        let s = if t.2 == 3 { s * 0.52 } else { s }
+        let (low, high) = (world_light_of(0x2B4423), world_light_of(if t.2 == 1 { 0x7E9A48 } else { 0x628A3C }).mix(world_light_of(0x8A9A4C), tone * 0.6))
+        world_lump(mut m, at.plus(kit.UP.times(4.4 * s)), kit.vec3(5.6, 5.2, 5.6).times(s), 8, 0.22, low, high)
+        world_bar(mut m, at, at.plus(kit.UP.times(2.6 * s)), 0.24 * s, 0.11 * s, 4, world_light_of(0x4A3C2C), world_light_of(0x4A3C2C))
+    }
+}
+/// Heather, seen from near: small round bushes with flowers. It stands where grass tufts stand elsewhere.
+fn wild_heather() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    for k in 0..26u32 {
+        let (u, v) = (world_chance(k.to_f32(), 1.0), world_chance(k.to_f32(), 2.0))
+        let big = 0.28 + 0.34 * world_chance(k.to_f32(), 5.0)
+        let at = kit.vec3((u - 0.5) * 4.2, big * 0.12, (v - 0.5) * 4.2)
+        let tone = world_chance(k.to_f32(), 8.0)
+        world_lump(mut m, at, kit.vec3(big * 1.5, big * 0.62, big * 1.5), 7, 0.22, world_light_of(0x3E4226), world_light_of(0x6E5A48).mix(world_light_of(0x8E4C8C), 0.35 + 0.4 * tone))
+        // sprigs all over it, green below and in flower above
+        for s in 0..17u32 {
+            let a = s.to_f32() * 2.4 + tone * 6.0
+            let far = (s.to_f32() / 17.0).sqrt()
+            let out = kit.vec3(a.cos(), 0.0, a.sin()).times(big * 0.62 * far)
+            let high = big * (0.95 - 0.35 * far) * (0.8 + 0.4 * world_chance(s.to_f32(), k.to_f32()))
+            let mid = at.plus(out.times(1.1)).plus(kit.UP.times(high * 0.45))
+            world_bar(mut m, mid, at.plus(out.times(1.45)).plus(kit.UP.times(high)), 0.050, 0.010, 3, world_light_of(0x8A4A86), if (s + k) % 4 == 0 { world_light_of(0xE6B4DE) } else { world_light_of(0xC07AB8) })
+        }
+    }
+    m
+}
+/// A bed of tulips, two metres long and one wide: six rows of flowers, white, to be given a colour. And their leaves.
+fn wild_tulips(leaves: bool) -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let white = kit.vec3(1.0, 1.0, 1.0)
+    for i in 0..4u32 { for j in 0..9u32 {
+        let (u, v) = (i.to_f32(), j.to_f32())
+        let at = kit.vec3((u - 1.5) * 0.26 + 0.05 * (world_chance(u, v) - 0.5), 0.0, (v - 4.0) * 0.225 + 0.08 * (world_chance(v, u) - 0.5))
+        let high = 0.36 + 0.10 * world_chance(u + 3.0, v)
+        if leaves {
+            world_bar(mut m, at, at.plus(kit.UP.times(high)), 0.012, 0.010, 3, world_light_of(0x4E7A34), world_light_of(0x6A9A44))
+            for s in [-1.0f32, 1.0] { let n = kit.vec3(s * 0.4, 0.6, 0.3).unit() ; let (a, b, c) = (m.painted(at.plus(kit.vec3(0.0, 0.02, -0.03)), n, world_light_of(0x3F6B34)), m.painted(at.plus(kit.vec3(0.0, 0.02, 0.03)), n, world_light_of(0x3F6B34)), m.painted(at.plus(kit.vec3(s * 0.11, 0.24, 0.02)), n, world_light_of(0x7FA858))) ; m.join(a, b, c) ; m.join(a, c, b) }
+        } else { world_lump(mut m, at.plus(kit.UP.times(high + 0.05)), kit.vec3(0.105, 0.16, 0.105), 5, 0.05, white.times(0.72), white) }
+    } }
+    m
+}
+/// Every shape of the wild land, in the order in which `wild_draw` counts them.
+pub fn wild_meshes() -> Vec<kit.Mesh> {
+    let w = WorldSet { all: [], at: 0, wild: true }
+    for _ in 0..WILD_LINES { w.all.push(kit.Mesh.new()) }
+    wild_grounds(mut w)
+    wild_roads(mut w)
+    let wood = wood_new()
+    for piece in 0..WILD_PIECES {
+        wild_far_trees(mut w.all[(piece * WILD_KINDS + WILD_FAR)], wood, piece)
+        let coat = kit.Mesh.new()
+        for kind in [WILD_GREEN, WILD_SAND, WILD_ROCK, WILD_TAR, WILD_SOIL] { world_snowed(w.all[piece * WILD_KINDS + kind], mut coat, 0.45, 0.05) }
+        w.all[piece * WILD_KINDS + WILD_COAT] = coat
+    }
+    let all = w.all
+    for k in 0..4u32 { all.push(wild_dashes(k)) }
+    all.push(wild_heather())
+    all.push(wild_tulips(false))
+    all.push(wild_tulips(true))
+    all.push(wild_far_land())
+    all.append_move(spot_meshes())
+    all
+}
+const WILD_DASHES: u32 = 448
+const WILD_HEATHER: u32 = 452
+const WILD_TULIPS: u32 = 453
+const WILD_FAR_LAND: u32 = 455
+/// Hills round it as far as one sees, but not where the sea is.
+fn wild_far_land() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let rings: [f32; 5] = [0.0, 24.0, 90.0, 210.0, 420.0]
+    let many: u32 = 60
+    for side in [-1.0f32, 1.0] {
+        let first = m.corners.len().to_u32()
+        for r in 0..5u64 { for k in 0..=many {
+            let x = -745.0 + k.to_f32() * 14.0
+            let rough = (x * 0.021 + r.to_f32() * 1.9 + side).sin() * 0.5 + (x * 0.057 - r.to_f32() * 2.3).sin() * 0.3 + 0.5
+            // higher behind the mountains
+            let high = if side < 0.0 { 1.0 + 2.4 * world_soft(-380.0, -560.0, x) } else { 1.0 }
+            let y = (if r == 0 { 4.6f32 } else { 4.0 + r.to_f32() * r.to_f32() * 1.7 * high * (0.6 + rough) }) - 9.0 * world_soft(-690.0, -745.0, x)
+            let color = world_light_of(0x6E8A44).mix(world_light_of(0x3E5C34), world_chance(k.to_f32(), r.to_f32() * 3.0) * 0.8).mix(world_light_of(0x6B8478), r.to_f32() * 0.11)
+            let _ = m.painted(kit.vec3(x, y, side * (297.0 + rings[r])), kit.vec3(0.0, 1.0, -side * 0.35).unit(), color)
+        } }
+        for r in 0..4u32 { for k in 0..many {
+            let (a, b) = (first + r * (many + 1) + k, first + (r + 1) * (many + 1) + k)
+            if side > 0.0 { m.join(a, b, b + 1) ; m.join(a, b + 1, a + 1) } else { m.join(a, b + 1, b) ; m.join(a, a + 1, b + 1) }
+        } }
+        for k in 0..110u32 {
+            let x = -690.0 + k.to_f32() * 6.6
+            let deep = world_chance(k.to_f32(), 7.0 + side)
+            let big = 7.0 + 6.0 * world_chance(k.to_f32(), 3.0 + side)
+            world_lump(mut m, kit.vec3(x, 4.2 + big * 0.36, side * (303.0 + deep * 34.0)), kit.vec3(big * 1.15, big, big * 1.15), 8, 0.17, world_light_of(0x24371F), world_light_of(0x5C7A3C).mix(world_light_of(0x6F8A50), deep))
+        }
+    }
+    m
+}
+
+// ---- drawing -----------------------------------------------------------------------------------------------------------------
+
+/// The wild land as it is seen from the camera. `first`: the number of `world_meshes()[0]` among the game's own shapes.
+pub fn wild_draw(mut p: kit.Picture, first: u32, w: Wreck, snow: f32) {
+    let c = p.camera
+    let own = first + WORLD_WILD
+    if c.at.x > 300.0 || c.at.z > 700.0 { return }
+    let white = snow > 0.02
+    let sinks = kit.vec3(0.0, (snow - 1.0).min(0.0) * 0.085, 0.0)
+    for piece in 0..WILD_PIECES {
+        let at = wild_middle(piece)
+        if !world_seen(c, at, 56.0, 620.0) { continue }
+        let n = own + (piece * WILD_KINDS).to_u32()
+        let near = world_seen(c, at, 56.0, 300.0)
+        p.add(kit.Thing { shape: .Own(n), at: kit.Vec3 {}, stuff: .Grass, rough: 0.9, casts: false })
+        p.add(kit.Thing { shape: .Own(n + 1), at: kit.Vec3 {}, stuff: .Plain, rough: 0.9, casts: false })
+        p.add(kit.Thing { shape: .Own(n + 2), at: kit.Vec3 {}, stuff: .Stone, rough: 0.9, casts: false })
+        p.add(kit.Thing { shape: .Own(n + 3), at: kit.Vec3 {}, stuff: .Limestone, rough: 0.85, casts: false })
+        if near { p.add(kit.Thing { shape: .Own(n + 4), at: kit.Vec3 {}, stuff: .Limestone, rough: 0.85, casts: false }) }
+        if white { p.add(kit.Thing { shape: .Own(n + 6), at: sinks, stuff: .Plain, rough: 0.85, casts: false }) }
+        // its trees one by one, or all in one shape
+        let (dx, dz) = (at.x - c.at.x, at.z - c.at.z)
+        if dx * dx + dz * dz > 92.0 * 92.0 {
+            p.add(kit.Thing { shape: .Own(n + 5), at: kit.Vec3 {}, stuff: .Leaves, rough: 0.9, casts: false, color: if white { WHITEST.mix(kit.rgb(0xFFFFFF), 1.0) } else { WHITEST } })
+            continue
+        }
+        for k in w.wood.from[piece].to_u64()..w.wood.from[piece + 1].to_u64() {
+            let t = w.wood.all[k]
+            if t.2 == 4 {
+                let at = kit.vec3(t.0, wild_land(t.0, t.1) + 0.25 * t.3, t.1)
+                if world_seen(c, at, 3.0, 170.0) { p.add(kit.Thing { shape: .Own(first + WORLD_STONE), at, turn: kit.turn_about(kit.UP, t.0), size: kit.vec3(2.3, 1.7, 2.0).times(t.3), stuff: .Stone, color: kit.rgb(0x9A968C).mix(kit.rgb(0xB2A896), world_chance(t.0, t.1)), rough: 0.9 }) }
+                continue
+            }
+            tree_draw(mut p, first, WORLD_TREES.len() + k, t, w, snow, 170.0)
+        }
+    }
+    for k in 0..4u32 { p.add(kit.Thing { shape: .Own(own + WILD_DASHES + k), at: kit.Vec3 {}, stuff: .Plain, rough: 0.6, casts: false }) }
+    p.add(kit.Thing { shape: .Own(own + WILD_FAR_LAND), at: kit.Vec3 {}, stuff: .Leaves, rough: 0.9, casts: false, shaded: false })
+    if c.at.x < -480.0 { wild_flowers(mut p, own, c) }
+}
+/// Rows of tulips in the beds: single flowers near by, and bands of colour far off.
+const TULIP_COLORS: [u32; 7] = [0xD8202A, 0xF4C21E, 0xE8669A, 0xF6F2E6, 0xF07A20, 0x7A3A9A, 0xC81848]
+fn wild_flowers(mut p: kit.Picture, own: u32, c: kit.Camera) {
+    let q: u64 = 0
+    for b in WILD_BEDS {
+        let rows = ((b.2 - b.0) / 1.7).floor().to_u32()
+        for r in 0..rows {
+            let x = b.0 + 0.85 + r.to_f32() * 1.7
+            let color = kit.rgb(TULIP_COLORS[(q + (r / 3).to_u64()) % 7])
+            let mid = kit.vec3(x, 1.0, (b.1 + b.3) * 0.5)
+            let half = (b.3 - b.1) * 0.5
+            if !world_seen(c, mid, half, 330.0) { continue }
+            let near = c.at.z.clamp(b.1, b.3)
+            let off = ((x - c.at.x) * (x - c.at.x) + (near - c.at.z) * (near - c.at.z)).sqrt()
+            // the soil between is what makes them rows
+            p.add(kit.Thing { shape: .Box, at: kit.vec3(x, 1.0, mid.z), size: kit.vec3(1.15, 0.30, half * 2.0), stuff: .Leaves, color: kit.rgb(0x4E7A3A), rough: 0.9, casts: false })
+            if off > 34.0 { p.add(kit.Thing { shape: .Box, at: kit.vec3(x, 1.27, mid.z), size: kit.vec3(1.05, 0.26, half * 2.0 - 0.2), stuff: .Leaves, color, rough: 0.8, casts: false }) ; continue }
+            let many = (half * 2.0 / 2.0).floor().to_u32()
+            for k in 0..many {
+                let z = b.1 + 1.0 + k.to_f32() * 2.0
+                let at = kit.vec3(x, 1.05, z)
+                if (z - c.at.z).abs() > 36.0 { p.add(kit.Thing { shape: .Box, at: kit.vec3(x, 1.27, z), size: kit.vec3(1.05, 0.26, 2.0), stuff: .Leaves, color, rough: 0.8, casts: false }) ; continue }
+                if !world_seen(c, at, 1.5, 60.0) { continue }
+                p.add(kit.Thing { shape: .Own(own + WILD_TULIPS), at, color, rough: 0.6, casts: false, sway: 0.05 })
+                p.add(kit.Thing { shape: .Own(own + WILD_TULIPS + 1), at, stuff: .Plain, rough: 0.8, casts: false, sway: 0.05 })
+            }
+        }
+        q += 2
+    }
+}

@@ -1,0 +1,35 @@
+# the whole round: out of the gate, a coin on the road, back, through the wash, and new rims with a sum
+wait 1s
+tap drive
+wait 4s
+hold tap 6 point -0.41 0.82
+wait 30 point 0.0 0.0
+expect outside = true
+until money = 41 within 8s hold ahead
+see at 3s gate
+tap home
+wait 20
+tap home
+wait 90
+expect outside = false
+hold tap 6 point 0.41 0.82
+wait 17s
+expect dirt = 0
+hold tap 6 point -0.62 -0.82
+wait 20 point 0.0 0.0
+expect chosen1 = 1
+see shown
+hold tap 6 point 0.0 -0.54
+wait 20 point 0.0 0.0
+see sum
+hold tap 6 point -0.62 -0.65
+wait 20 point 0.0 0.3
+hold tap 6 point 0.0 -0.65
+wait 20 point 0.0 0.3
+hold tap 6 point 0.62 -0.65
+wait 20 point 0.0 0.3
+expect money < 41
+hold tap 6 point 0.0 -0.69
+wait 30 point 0.0 0.3
+see bought
+expect chosen1 = 1

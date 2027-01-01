@@ -1,0 +1,28 @@
+use "../../../../../kkfonie-plugins/bells/tierce_bells.kkf"
+use "../../../../../kkfonie-plugins/effects/reverbs/hall.kkf"
+
+tempo 60bpm
+
+bell = tierce_bells
+
+phrase stroke {
+  root 2
+  scale 1
+  decay 34s
+  doublet 0.7Hz
+  hardness 0.8
+  hum_level 0.62
+  quint 0.4
+  upper 0.62
+  damping 0.42
+  spread 0.3
+  force 90%
+  note D4 for 10 beats
+}
+
+play bell(stroke)
+
+mix {
+  tower = hall(mix: 100%)
+  bell to tower -14dB
+}

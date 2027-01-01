@@ -1,0 +1,287 @@
+/// Roads that one makes oneself, anywhere: the bulldozer makes a bed of sand, the paver lays asphalt or stones on it, the roller
+/// presses it flat, and the cart with paint draws the lines. What lies there stays, also after the game was put away.
+namespace game
+
+/// One piece of road, a car's length across. `step`: 1 sand, 2 laid, 3 pressed, 4 with its line. `stone`: 0 asphalt, 1 bricks, 2 slabs.
+@derive(Copy)
+pub struct Slab { pub at: kit.Vec3, pub yaw: f32, pub stone: u32, pub step: u32, since: u32 }
+const SLABS: u64 = 340
+const SLAB_WIDE: f32 = 4.4
+const SLAB_LONG: f32 = 2.2
+const SLAB_APART: f32 = 1.45
+/// Where a road is wanted: from, to, and what it is for. The town wants a short cut, and the jumping ground a way in.
+const ROADS_WANTED: [(f32, f32, f32, f32); 2] = [(4.5, -17.0, 40.0, -17.0), (-89.8, 122.5, -92.0, 130.5)]
+fn road_name(n: u64) -> str { match n { 0 => "NAAR DE STAD", _ => "NAAR DE SPRINGBAAN" } }
+const ROADS: u64 = 2
+
+/// Somebody small in a small car who tries the new road, there and back.
+@derive(Copy)
+struct Tester { far: f32, was: f32, back: bool, rolled: f32 }
+pub struct Roads {
+    pub slabs: Vec<Slab>, next: u64, clock: u32
+    /// Which of the wanted roads are open, and when the last one was.
+    pub open: [bool; 2], opened: (u64, u32)
+    /// Pieces of work done, for the euros.
+    pub laid: u32
+    goal: Option<(kit.Vec3, str)>, pub ready: bool
+    told: u32, testers: [Tester; 4]
+}
+pub fn roads_new() -> Roads {
+    let t = Tester { far: 0.0, was: 0.0, back: false, rolled: 0.0 }
+    Roads { slabs: [], next: 0, clock: 0, open: [false, false], opened: (0, 0), laid: 0, goal: .None, ready: false, told: 0, testers: [t, Tester { far: 14.0, was: 14.0, back: true, rolled: 0.0 }, t, Tester { far: 5.0, was: 5.0, back: true, rolled: 0.0 }] }
+}
+fn road_long(n: u64) -> f32 { let w = ROADS_WANTED[n] ; route_off((w.0, w.1), (w.2, w.3)) }
+fn road_at(n: u64, far: f32) -> kit.Vec3 {
+    let w = ROADS_WANTED[n]
+    let u = (far / road_long(n)).clamp(0.0, 1.0)
+    let (x, z) = (glide(w.0, w.2, u), glide(w.1, w.3, u))
+    kit.vec3(x, height(x, z), z)
+}
+fn road_marks(n: u64) -> u32 { (road_long(n) / 3.0).ceil().to_u32() + 1 }
+fn flat_off(a: kit.Vec3, b: kit.Vec3) -> f32 { route_off((a.x, a.z), (b.x, b.z)) }
+/// The piece of road under a place, the furthest one there is.
+fn Roads.under(q: Roads, at: kit.Vec3, near: f32) -> u32 {
+    let best: u32 = 0
+    for s in q.slabs { if s.step > best && flat_off(s.at, at) < near { best = s.step } }
+    best
+}
+/// Whether one drives on a road of one's own. Sand is not one yet.
+pub fn Roads.holds(q: Roads, at: kit.Vec3) -> bool { q.under(at, 2.3) >= 2 }
+/// What work is next, and where: the nearest place on the wanted road where this machine has something to do.
+fn Roads.looks(mut q: Roads, at: kit.Vec3, machine: u32) {
+    q.goal = .None
+    q.ready = false
+    for n in 0..ROADS {
+        if q.open[n] { continue }
+        let best: f32 = 1.0e9
+        let least: u32 = 4
+        for k in 0..road_marks(n) {
+            let m = road_at(n, k.to_f32() * 3.0)
+            let step = q.under(m, 2.9)
+            least = std.num.min(least, step)
+            if step == machine && flat_off(m, at) < best { best = flat_off(m, at) ; q.goal = .Some((m, machine_work(machine))) }
+        }
+        if least >= 4 { q.open[n] = true ; q.opened = (n, q.clock) ; continue }
+        if q.goal.is_none() { q.ready = true ; q.goal = .Some((road_at(n, 0.0), "wissel: ${machine_name(least)}")) }
+        return
+    }
+}
+pub fn machine_name(m: u32) -> str { match m { 0 => "bulldozer", 1 => "asfaltmachine", 2 => "wals", _ => "strepenwagen" } }
+fn machine_work(m: u32) -> str { match m { 0 => "zand schuiven", 1 => "asfalt leggen", 2 => "plat walsen", _ => "strepen trekken" } }
+fn machine_job(m: u32) -> Job { match m { 0 => .Doze, 1 => .Pave, 2 => .Press, _ => .Line } }
+pub fn Roads.aims(q: Roads) -> Option<(kit.Vec3, str)> { if q.goal is .Some(it) { .Some((it.0, it.1.clone())) } else { .None } }
+
+/// One step. `on`: the machine works. Says how many euros it brought, and how much of its speed the vehicle keeps.
+pub fn Roads.step(mut q: Roads, on: bool, b: Bully, r: Ride, mut k: Work, mut v: Village, mut w: Wreck, mut s: kit.Sound) -> (u32, f32) {
+    q.clock += 1
+    q.drives(b)
+    if r.car != MAKER { return (0, 1.0) }
+    let machine = r.has(.Machine)
+    let euros: u32 = 0
+    if q.clock % 10 == 0 {
+        let was = q.open
+        let ready = q.ready
+        q.looks(b.at, machine)
+        if q.ready && !ready { k.tells("Klaar! Druk op wissel voor de volgende machine.", true) ; s.play(.Own(SHINES), kit.How { loud: 0.7 }) }
+        for n in 0..ROADS { if q.open[n] && !was[n] {
+            euros = 10
+            v.laughs += 1
+            k.on = false
+            k.riddle = .Some(.Stones)
+            k.tells("De weg is open! Je bent een echte stratenmaker.", true)
+            s.play(.Own(RIGHT_ANSWER), kit.How { loud: 0.9 })
+            s.play(.Own(HEY), kit.How { loud: 0.7 })
+            s.play(.Own(MOO), kit.How { loud: 0.7, pitch: 1.1 })
+        } }
+    }
+    if !on { return (euros, 1.0) }
+    let quick = b.speed.abs()
+    let turn = kit.turn_about(kit.UP, b.yaw)
+    let dice = kit.dice(q.clock.to_u64(), "roads")
+    match machine {
+        0 => s.hold(.Own(TRACKS_ROLL), kit.How { loud: 0.4, pitch: 0.6, fade_out: 0.2 })
+        1 => s.hold(.Own(STEAM), kit.How { loud: 0.35, pitch: 0.8, fade_in: 0.2, fade_out: 0.4 })
+        2 => s.hold(.Own(PUMP), kit.How { loud: 0.5, pitch: 0.5, fade_out: 0.2 })
+        _ => s.hold(.Own(JET), kit.How { loud: 0.4, pitch: 1.5, fade_out: 0.1 })
+    }
+    if quick < 0.2 { return (euros, 1.0) }
+    // slow enough to do it well
+    let keeps: f32 = if quick > 4.2 { 0.95 } else { 1.0 }
+    // where the tool touches the ground
+    let at = b.at.plus(turn.apply(kit.vec3(0.0, 0.0, match machine { 0 => -0.6, 1 => 2.2, 2 => 0.0, _ => 1.8 })))
+    let did: u32 = 0
+    if machine == 0 {
+        let on_ = ground(at.x, at.z)
+        let near: f32 = 99.0
+        for it in q.slabs { near = near.min(flat_off(it.at, at)) }
+        if on_ == .Road || on_ == .Yard || on_ == .Water {
+            if near > 4.0 && q.clock > q.told + 500 && q.goal.is_none() { q.told = q.clock ; k.tells(if on_ == .Water { "Oeps! Zand drijft niet." } else { "Hier ligt al een weg. Zoek een stuk gras!" }, true) }
+        } else if near > SLAB_APART {
+            let it = Slab { at: kit.vec3(at.x, height(at.x, at.z), at.z), yaw: b.yaw, stone: r.has(.Stone), step: 1, since: q.clock }
+            if q.slabs.len() < SLABS { q.slabs.push(it) } else { q.slabs[q.next % SLABS] = it }
+            q.next += 1
+            did = 1
+        }
+        // what the blade rolls before it
+        for _ in 0..2u32 { w.throws(b.at.plus(turn.apply(kit.vec3(dice.range_f32(-1.5, 1.5), 0.25, -2.6))), turn.apply(kit.vec3(dice.range_f32(-0.8, 0.8), dice.range_f32(0.6, 1.9), dice.range_f32(-2.2, -0.6))).plus(b.moves().times(0.8)), dice.range_f32(0.04, 0.10), if dice.unit_f32() < 0.5 { PEAT } else { SAND_BED }) }
+    } else {
+        let low: u32 = 9
+        for n in 0..q.slabs.len() {
+            let it = q.slabs[n]
+            if flat_off(it.at, at) > 2.4 { continue }
+            low = std.num.min(low, it.step)
+            let other = machine == 1 && it.step >= 2 && it.stone != r.has(.Stone)
+            if it.step == machine || other {
+                q.slabs[n].step = machine + 1
+                q.slabs[n].since = q.clock
+                if machine == 1 { q.slabs[n].stone = r.has(.Stone) }
+                did += 1
+            }
+        }
+        if did > 0 { match machine {
+            1 => { s.play(.Own(if r.has(.Stone) == 0 { SPLAT } else { RUBBLE }), kit.How { loud: 0.35, pitch: 0.8 + 0.3 * dice.unit_f32() }) }
+            2 => { s.play(.Own(PLANK), kit.How { loud: 0.25, pitch: 0.5 }) }
+            _ => { s.play(.Own(SPRAY_CAN), kit.How { loud: 0.35, pitch: 1.2 }) }
+        } }
+        if did == 0 && (low == 9 || low < machine) && q.clock > q.told + 420 {
+            q.told = q.clock
+            k.tells(if low == 9 { "Hier ligt nog niets. Eerst de bulldozer!" } else { "Eerst is de ${machine_name(low)} aan de beurt." }, true)
+        }
+    }
+    q.laid += did
+    if q.laid >= 14 { q.laid -= 14 ; euros += 1 }
+    (euros, keeps)
+}
+/// The first who drive over it: there and back, and they wait for who stands in their way.
+fn Roads.drives(mut q: Roads, b: Bully) {
+    for n in 0..4u64 {
+        let t = q.testers[n]
+        q.testers[n].was = t.far
+        q.testers[n].rolled = t.rolled
+        if !q.open[n / 2] { continue }
+        let (at, way) = tester_at(n, t)
+        if b.touches(at.plus(way.times(1.8)), 1.6, 0.0) { continue }
+        let far = t.far + (if t.back { -1.0f32 } else { 1.0 }) * 4.6 * kit.STEP
+        q.testers[n].rolled = t.rolled + 4.6 * kit.STEP
+        let long = road_long(n / 2)
+        if far > long { q.testers[n].back = true ; far = long }
+        if far < 0.0 { q.testers[n].back = false ; far = 0.0 }
+        q.testers[n].far = far
+    }
+}
+fn tester_at(n: u64, t: Tester) -> (kit.Vec3, kit.Vec3) {
+    let w = ROADS_WANTED[n / 2]
+    let along = kit.vec3(w.2 - w.0, 0.0, w.3 - w.1).unit()
+    let way = if t.back { along.times(-1.0) } else { along }
+    (road_at(n / 2, t.far).plus(kit.vec3(-way.z, 0.0, way.x).times(1.1)).plus(kit.UP.times(0.08)), way)
+}
+
+const SAND_BED: kit.Color = kit.Color { r: 212, g: 182, b: 122 }
+fn stone_look(s: Slab) -> (kit.Color, kit.Stuff, f32) {
+    if s.step == 1 { return (SAND_BED, .Snow, 0.95) }
+    match s.stone {
+        0 => if s.step == 2 { (kit.rgb(0x26262A), .Limestone, 0.55) } else { (kit.rgb(0x5C5E61), .Limestone, 0.80) },
+        1 => (if s.step == 2 { kit.rgb(0xB98A66) } else { kit.rgb(0xA4553C) }, .Brick, 0.80),
+        _ => (if s.step == 2 { kit.rgb(0xC9B994) } else { kit.rgb(0xB9B6AE) }, .Tile, 0.75),
+    }
+}
+/// The roads, the pegs where one is wanted, and who drives there.
+pub fn Roads.draw(q: Roads, mut p: kit.Picture, building: bool, asks: bool) {
+    let c = p.camera
+    for n in 0..q.slabs.len() {
+        let s = q.slabs[n]
+        if !world_seen(c, s.at, 3.0, 150.0) { continue }
+        let turn = kit.turn_about(kit.UP, s.yaw).then(kit.turn_from_to(kit.UP, world_up(s.at.x, s.at.z)))
+        let age = (q.clock - s.since).to_f32() * kit.STEP
+        // it comes up out of the ground, and the roller presses it down again
+        let high = (match s.step { 1 => 0.06f32, 2 => 0.13, _ => 0.09 }) * (0.4 + 0.6 * (age * 3.0).min(1.0)) + (n % 3).to_f32() * 0.004
+        let (color, stuff, rough) = stone_look(s)
+        let wide = if s.step == 1 { SLAB_WIDE + 0.5 } else { SLAB_WIDE }
+        p.add(kit.Thing { shape: .Box, at: s.at.plus(turn.apply(kit.UP.times(high - 0.15))), turn, size: kit.vec3(wide, 0.30, SLAB_LONG), color, stuff, rough, casts: false })
+        if s.step == 1 || c.at.minus(s.at).length() > 90.0 { continue }
+        for e in [-1.0f32, 1.0] { p.add(kit.Thing { shape: .Box, at: s.at.plus(turn.apply(kit.vec3(e * (SLAB_WIDE * 0.5 + 0.08), high - 0.12, 0.0))), turn, size: kit.vec3(0.18, 0.32, SLAB_LONG - 0.5), color: kit.rgb(0xA9A79F), stuff: .Stone, rough: 0.8, casts: false }) }
+        if s.step == 4 {
+            let top = high + 0.004
+            if n % 2 == 0 { p.add(kit.Thing { shape: .Box, at: s.at.plus(turn.apply(kit.vec3(0.0, top, 0.0))), turn, size: kit.vec3(0.16, 0.016, 1.45), color: kit.rgb(0xF6F4EC), rough: 0.6, casts: false }) }
+            for e in [-1.0f32, 1.0] { p.add(kit.Thing { shape: .Box, at: s.at.plus(turn.apply(kit.vec3(e * (SLAB_WIDE * 0.5 - 0.22), top, 0.0))), turn, size: kit.vec3(0.11, 0.014, SLAB_APART + 0.12), color: kit.rgb(0xF6F4EC), rough: 0.6, casts: false }) }
+        }
+        // fresh asphalt steams
+        if s.step == 2 && s.stone == 0 && age < 5.0 && n % 2 == 0 { p.stream(n + 9000, "steam", s.at.plus(kit.UP.times(0.2)), kit.Burst { look: .Smoke, count: 5, speed: 0.5, life: 1.8, size: 0.55, color: WHITE, bright: 1.6, falls: -0.5, way: kit.UP, spread: 0.5 }) }
+    }
+    let t = p.time
+    for n in 0..ROADS {
+        let w = ROADS_WANTED[n]
+        let way = kit.vec3(w.2 - w.0, 0.0, w.3 - w.1).unit()
+        let side = kit.vec3(-way.z, 0.0, way.x)
+        let yaw = kit.yaw_of(way)
+        if !q.open[n] {
+            if !building { continue }
+            // red and white pegs along both sides
+            for k in 0..road_marks(n) { for e in [-1.0f32, 1.0] {
+                let at = road_at(n, k.to_f32() * 3.0).plus(side.times(e * 3.0))
+                if !world_seen(c, at, 1.0, 110.0) { continue }
+                for m in 0..4u32 { p.add(kit.Thing { shape: .Cylinder, at: at.plus(kit.UP.times(0.13 + 0.24 * m.to_f32())), size: kit.vec3(0.08, 0.24, 0.08), color: if m % 2 == 0 { kit.rgb(0xF4F1E8) } else { kit.rgb(0xD8392B) }, rough: 0.5 }) }
+            } }
+        }
+        // the board at its beginning
+        let at = road_at(n, 0.0).plus(side.times(-3.9))
+        if !world_seen(c, at, 3.0, 110.0) { continue }
+        for e in [-1.0f32, 1.0] { p.add(kit.Thing { shape: .Cylinder, at: at.plus(way.times(-0.2)).plus(side.times(e * 1.2)).plus(kit.UP.times(1.0)), size: kit.vec3(0.10, 2.0, 0.10), color: kit.rgb(0x9DA3A8), metal: 1.0, rough: 0.4 }) }
+        let turn = kit.turn_about(kit.UP, yaw)
+        p.add(kit.Thing { shape: .Box, at: at.plus(way.times(-0.2)).plus(kit.UP.times(1.75)), turn, size: kit.vec3(3.4, 1.0, 0.10), color: if q.open[n] { kit.rgb(0x2467C9) } else { kit.rgb(0xF0B41C) }, rough: 0.5 })
+        p.sign(kit.Sign { at: at.plus(way.times(-0.27)).plus(kit.UP.times(1.75)), turn, wide: 3.1, high: 0.55, color: if q.open[n] { WHITE } else { INK }, glow: 0.5, text: if q.open[n] { road_name(n) } else { "HIER KOMT EEN WEG" } })
+    }
+    let since = (q.clock - q.opened.1).to_f32() * kit.STEP
+    if q.opened.1 > 0 && since < 5.0 {
+        for k in 0..road_marks(q.opened.0) {
+            let at = road_at(q.opened.0, k.to_f32() * 3.0).plus(kit.UP.times(1.2))
+            let color = match k % 4 { 0 => SUN, 1 => kit.rgb(0xD8392B), 2 => kit.rgb(0x2F7BD0), _ => kit.rgb(0x5FB04A) }
+            p.burst(k.to_u64() + 9500, "party", at, since - 0.12 * k.to_f32(), kit.Burst { count: 18, speed: 4.5, life: 2.2, size: 0.09, color, bright: 2.0, falls: 3.5, way: kit.UP, spread: 0.8 })
+        }
+    }
+    for n in 0..4u64 {
+        if !q.open[n / 2] { continue }
+        let m = q.testers[n]
+        let (at, way) = tester_at(n, m)
+        let at = at.plus(way.times((m.was - m.far).abs() * (p.between - 1.0)))
+        if !world_seen(c, at, 3.0, 150.0) { continue }
+        mini_draw(mut p, at, kit.turn_about(kit.UP, kit.yaw_of(way)), m.rolled, 5 + n.to_u32(), kit.rgb(RACE_COLORS[n + 1]), false, 0.0)
+        if since > 4.0 && since < 12.0 && !asks && q.opened.1 > 0 && n / 2 == q.opened.0 { says_at(mut p, at.plus(kit.UP.times(2.5)), 4.6, WHITE, if n % 2 == 0 { "Wat een mooie weg!" } else { "Hij is glad!" }) }
+    }
+}
+/// For the save: a piece in one number, and back. Half metres are far too coarse, so a quarter.
+fn Slab.packed(s: Slab) -> i64 {
+    let turns = s.yaw / std.f32.TAU
+    let yaw = ((turns - turns.floor()) * 64.0).floor().clamp(0.0, 63.0).to_i64()
+    // the wild land came later: what lies there is counted on from the last number of the old land
+    let wild = s.at.x < -180.0
+    let (x0, z0, most): (f32, f32, f32) = if wild { (780.0, 300.0, 2399.0) } else { (180.0, 180.0, 1439.0) }
+    let x = ((s.at.x + x0) * 4.0).round().clamp(0.0, most).to_i64()
+    let z = ((s.at.z + z0) * 4.0).round().clamp(0.0, most).to_i64()
+    (((x * (if wild { 2400i64 } else { 1440 }) + z) * 64 + yaw) * 3 + s.stone.to_i64()) * 4 + s.step.to_i64() - 1 + (if wild { SLAB_WILD } else { 0i64 })
+}
+fn slab_of(packed: i64) -> Slab {
+    let wild = packed >= SLAB_WILD
+    let n = if wild { packed - SLAB_WILD } else { packed }
+    let (x0, z0, wide): (f32, f32, i64) = if wild { (780.0, 300.0, 2400) } else { (180.0, 180.0, 1440) }
+    let step = (n % 4).to_u32() + 1
+    let rest = n / 4
+    let stone = (rest % 3).to_u32()
+    let rest = rest / 3
+    let yaw = ((rest % 64).to_f32() + 0.5) * std.f32.TAU / 64.0
+    let rest = rest / 64
+    let (x, z) = ((rest / wide).to_f32() / 4.0 - x0, (rest % wide).to_f32() / 4.0 - z0)
+    Slab { at: kit.vec3(x, height(x, z), z), yaw, stone, step, since: 0 }
+}
+const SLAB_WILD: i64 = 1592524800
+const SLAB_MOST: i64 = 6016204799
+pub fn Roads.saved(q: Roads) -> Vec<i64> { [s.packed() for s in q.slabs] }
+pub fn Roads.loads(mut q: Roads, all: [i64]) {
+    q.slabs = [slab_of(n) for n in all]
+    q.next = q.slabs.len()
+    // a road that was open is open again, without a party
+    q.looks(kit.Vec3 {}, 0)
+    q.opened = (0, 0)
+    // everything is as old as it looks
+    q.clock = 3000
+}

@@ -1,0 +1,70 @@
+use "../../../../../kkfonie-plugins/voices/schola.kkf"
+
+tempo 60bpm
+
+monks = schola by 4
+ground = schola by 3
+
+phrase song {
+  volume -18dB
+  room 60%
+  church 5s
+  vowel 0.4
+  force 50%
+  note D3 for 3/2 beats, force 30% -> 50%
+  note F3 for 1/2 beats
+  note G3 for 1 beat
+  note A3 for 3 beats, force 55% -> 40%
+  note G3 for 1 beat
+  note A3 for 1/2 beats
+  note C4 for 3/2 beats, force 62%
+  note A3 for 3 beats, force 50% -> 30%
+  rest for 1 beat
+  note A3 for 1 beat, force 45%
+  note G3 for 1/2 beats
+  note F3 for 1/2 beats
+  note G3 for 2 beats, force 50%
+  note F3 for 1 beat
+  note E3 for 1 beat
+  note D3 for 4 beats, force 45% -> 20%
+  rest for 3 beats
+  note D3 for 3/2 beats, force 30% -> 50%
+  note F3 for 1/2 beats
+  note G3 for 1 beat
+  note A3 for 3 beats, force 55% -> 40%
+  note G3 for 1 beat
+  note A3 for 1/2 beats
+  note C4 for 3/2 beats, force 62%
+  note A3 for 3 beats, force 50% -> 30%
+  rest for 1 beat
+  note A3 for 1 beat, force 45%
+  note G3 for 1/2 beats
+  note F3 for 1/2 beats
+  note G3 for 2 beats, force 50%
+  note F3 for 1 beat
+  note E3 for 1 beat
+  note D3 for 4 beats, force 45% -> 20%
+  rest for 3 beats
+}
+
+phrase low {
+  volume -24dB
+  room 65%
+  church 5s
+  vowel 2
+  note D3 for 11 beats, force 20% -> 40% -> 20%
+  rest for 1 beat
+  note D3 for 11 beats, force 20% -> 38% -> 15%
+  rest for 1 beat
+  note D3 for 11 beats, force 20% -> 40% -> 20%
+  rest for 1 beat
+  note D3 for 11 beats, force 20% -> 38% -> 15%
+  rest for 1 beat
+}
+
+play monks(song)
+play ground(low)
+
+mix {
+  all 0dB, loudness -18LUFS, peak -2dB
+}

@@ -1,0 +1,40 @@
+namespace game
+
+test "roads: a piece of road comes back out of the save as it went in" {
+    for step in 1..5u32 {
+        for stone in 0..3u32 {
+            let was = Slab { at: kit.vec3(-88.4, 0.0, 127.3), yaw: -1.2, stone, step, since: 0 }
+            let packed = was.packed()
+            assert packed >= 0
+            assert packed <= SLAB_MOST
+            let now = slab_of(packed)
+            assert now.step == step
+            assert now.stone == stone
+            assert flat_off(now.at, was.at) < 0.3
+            assert (kit.turn_about(kit.UP, now.yaw).apply(kit.vec3(0.0, 0.0, -1.0)).dot(kit.turn_about(kit.UP, was.yaw).apply(kit.vec3(0.0, 0.0, -1.0)))) > 0.99
+        }
+    }
+}
+
+test "roads: a wanted road opens only when each part of it has its lines" {
+    let q = roads_new()
+    for k in 0..road_marks(0) { q.slabs.push(Slab { at: road_at(0, k.to_f32() * 3.0), yaw: 0.0, stone: 0, step: if k == 3 { 3 } else { 4 }, since: 0 }) }
+    q.looks(kit.vec3(6.0, 0.0, -17.0), 3)
+    assert !q.open[0]
+    assert q.goal.is_some()
+    q.looks(kit.vec3(6.0, 0.0, -17.0), 2)
+    assert q.ready
+    q.slabs[3].step = 4
+    q.looks(kit.vec3(6.0, 0.0, -17.0), 3)
+    assert q.open[0]
+    assert !q.open[1]
+}
+
+test "roads: a piece laid in the wild land comes back where it was" {
+    let was = Slab { at: kit.vec3(-612.3, 0.0, -271.8), yaw: 0.8, stone: 2, step: 3, since: 0 }
+    let packed = was.packed()
+    assert packed <= SLAB_MOST
+    let now = slab_of(packed)
+    assert flat_off(now.at, was.at) < 0.3
+    assert now.step == 3 && now.stone == 2
+}

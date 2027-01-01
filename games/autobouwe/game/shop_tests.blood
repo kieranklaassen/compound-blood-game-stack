@@ -1,0 +1,237 @@
+namespace game
+
+fn shop_test_items() -> Vec<Item> {
+    let out: Vec<Item> = []
+    for car in 0..SHOP_CARS { for part in 0..SHOP_PARTS { for choice in 0..SHOP_CHOICES { out.push(Item { car, part, choice }) } } }
+    out
+}
+/// A press at a place from the middle, in a picture whose width is `shape` of its height where that is less than 1.
+fn shop_test_press(x: f32, y: f32, shape: f32) -> kit.Input {
+    kit.Input { now: kit.Moves { held: kit.holding([0]), point_x: x * shape / 50.0, point_y: -y * shape / 50.0 }, before: 0 }
+}
+fn shop_test_tap(mut s: Shop, at: [f32; 4], shape: f32) -> Option<Item> {
+    let sound = kit.Sound.new(kit.about("t"))
+    s.step(shop_test_press(at[0], at[1], shape), 0, 77, mut sound)
+}
+fn shop_test_right(s: Shop) -> u64 { if s.sum.answers[0] == s.sum.right { 0 } else if s.sum.answers[1] == s.sum.right { 1 } else { 2 } }
+/// Klaar, later than a double tap.
+fn shop_test_done(mut s: Shop) {
+    let sound = kit.Sound.new(kit.about("t"))
+    let _ = s.step(shop_test_press(SHOP_FINE[0], SHOP_FINE[1], 1.0), 0, 200, mut sound)
+}
+fn shop_test_buy(mut s: Shop, i: Item) -> Option<Item> {
+    s.offer(i, "banden", 5)
+    let at = SHOP_ANSWER[shop_test_right(s)]
+    let got = shop_test_tap(mut s, at, 1.0)
+    shop_test_done(mut s)
+    got
+}
+const SHOP_TEST_TYRES: Item = Item { car: 0, part: 2, choice: 1 }
+
+test "shop: prices keep to what each part may cost, and choice 0 is free" {
+    let (round, paid) = (0u32, 0u32)
+    for i in shop_test_items() {
+        let (low, high): (u32, u32) = if i.choice == 0 { (0u32, 0u32) } else { match i.part { 0 => (5u32, 12u32), 1 => (8, 18), 2 => (15, 35), _ => (12, 45) } }
+        assert price(i) >= low
+        assert price(i) <= high
+        if i.choice > 0 { paid += 1 }
+        if i.choice > 0 && price(i) % 10 == 0 { round += 1 }
+    }
+    // most sums are not a round ten
+    assert round * 5 < paid
+    assert price(Item { car: 99, part: 0, choice: 1 }) == 0
+}
+
+test "shop: every sum adds up, for all prices, all money from 0 to 130, and both turns" {
+    let (minus, plus) = (0u32, 0u32)
+    for i in shop_test_items() {
+        if i.choice == 0 { continue }
+        for money in 0..131u32 {
+            for bought in 0..2u32 {
+                if money < price(i) { continue }
+                let q = shop_sum(money, i, bought)
+                if q.plus { plus += 1 ; assert q.a + q.b == q.right ; assert q.paid == q.right }
+                else { minus += 1 ; assert q.a == q.right + q.b ; assert q.paid == price(i) }
+                assert q.a <= 100
+                assert q.right <= 100
+                assert q.paid <= money
+                if !q.plus && !q.change { assert q.a == money }
+                if q.change { assert money > 100 }
+                let hits = 0u32
+                for a in q.answers { if a == q.right { hits += 1 } ; assert a <= 100 }
+                assert hits == 1
+                assert q.answers[0] != q.answers[1]
+                assert q.answers[1] != q.answers[2]
+                assert q.answers[0] != q.answers[2]
+            }
+        }
+    }
+    assert minus > 1000
+    assert plus > 1000
+}
+
+test "shop: the right answer is about as often in each of the three places" {
+    let places: [u32; 3] = [0, 0, 0]
+    for i in shop_test_items() {
+        if i.choice == 0 { continue }
+        let q = shop_sum(60, i, i.car)
+        for n in 0..3u64 { if q.answers[n] == q.right { places[n] += 1 } }
+    }
+    for n in 0..3u64 { assert places[n] > 70 }
+}
+
+test "shop: the question says the numbers of the sum" {
+    let s = shop_new()
+    s.offer(SHOP_TEST_TYRES, "banden", 5)
+    let cost = price(SHOP_TEST_TYRES)
+    assert s.asks()[0] == "Je hebt 40 euro."
+    assert s.asks()[1] == "Banden kosten $cost euro."
+    s.sum = shop_sum(120, SHOP_TEST_TYRES, 0)
+    assert s.asks()[1] == "Je betaalt met ${s.sum.a} euro."
+    s.sum = shop_sum(120, SHOP_TEST_TYRES, 1)
+    assert s.asks()[1] == "Monteren kost ${s.sum.b} euro."
+    assert shop_costs("Balenwagen") == "kost"
+}
+
+test "shop: a wrong answer costs nothing, goes dim, and the right one still counts" {
+    let s = shop_new()
+    s.offer(SHOP_TEST_TYRES, "banden", 5)
+    let right = shop_test_right(s)
+    for n in 0..3u64 {
+        if n == right { continue }
+        for _ in 0..3u32 { assert shop_test_tap(mut s, SHOP_ANSWER[n], 1.0) == Option<Item>.None }
+        assert s.tried[n]
+    }
+    assert s.money == 40
+    assert !s.owns(SHOP_TEST_TYRES)
+    assert shop_test_tap(mut s, SHOP_ANSWER[right], 1.0) == Option.Some(SHOP_TEST_TYRES)
+    assert s.money == 40 - price(SHOP_TEST_TYRES)
+    assert s.owns(SHOP_TEST_TYRES)
+}
+
+test "shop: nothing is bought twice" {
+    let s = shop_new()
+    s.earn(500)
+    assert shop_test_buy(mut s, SHOP_TEST_TYRES) == Option.Some(SHOP_TEST_TYRES)
+    let left = s.money
+    assert !s.is_open()
+    s.offer(SHOP_TEST_TYRES, "banden", 9)
+    assert !s.is_open()
+    assert s.money == left
+}
+
+test "shop: minus and plus take turns, and plus pays the total" {
+    let s = shop_new()
+    s.earn(50)
+    let _ = shop_test_buy(mut s, SHOP_TEST_TYRES)
+    let left = s.money
+    let rims = Item { car: 0, part: 1, choice: 1 }
+    s.offer(rims, "velgen", 9)
+    assert s.sum.plus
+    let at = SHOP_ANSWER[shop_test_right(s)]
+    assert shop_test_tap(mut s, at, 1.0) == Option.Some(rims)
+    assert s.money == left - price(rims) - shop_fitting(rims)
+}
+
+test "shop: too little money says how much is missing and closes with its button" {
+    let s = shop_new()
+    s.money = 3
+    s.offer(SHOP_TEST_TYRES, "banden", 5)
+    assert s.page == ShopPage.Short
+    assert s.missing() == price(SHOP_TEST_TYRES) - 3
+    for at in SHOP_ANSWER { if at[0] != 0.0 { assert shop_test_tap(mut s, at, 1.0) == Option<Item>.None } }
+    assert s.is_open()
+    shop_test_done(mut s)
+    assert !s.is_open()
+    assert s.money == 3
+}
+
+test "shop: the press that opens it isn't an answer" {
+    let s = shop_new()
+    s.offer(SHOP_TEST_TYRES, "banden", 77)
+    for at in SHOP_ANSWER { let _ = shop_test_tap(mut s, at, 1.0) }
+    assert s.money == 40
+    assert s.tried == [false, false, false]
+}
+
+test "shop: a press finds only its own button, in wide and in high pictures" {
+    for shape in [1.0f32, 0.75, 0.695, 0.5] {
+        let all: [[f32; 4]; 4] = [SHOP_ANSWER[0], SHOP_ANSWER[1], SHOP_ANSWER[2], SHOP_CLOSE]
+        for n in 0..4u64 {
+            for (dx, dy) in [(0.0f32, 0.0f32), (-0.24, 0.24), (0.24, -0.24), (0.24, 0.24), (-0.24, -0.24)] {
+                let now = shop_test_press(all[n][0] + dx * all[n][2], all[n][1] + dy * all[n][3], shape).now
+                for k in 0..4u64 { assert shop_over(now, all[k]) == (k == n) }
+            }
+        }
+    }
+}
+
+test "shop: closing loses nothing and the same sum comes again" {
+    let s = shop_new()
+    s.offer(SHOP_TEST_TYRES, "banden", 5)
+    let q = s.sum
+    let _ = shop_test_tap(mut s, SHOP_CLOSE, 0.75)
+    assert !s.is_open()
+    assert s.money == 40
+    s.offer(SHOP_TEST_TYRES, "banden", 9)
+    assert s.sum == q
+}
+
+test "shop: the purse holds 999 at most" {
+    let s = shop_new()
+    s.earn(5)
+    assert s.money == 45
+    s.earn(std.u32.MAX)
+    assert s.money == 999
+}
+
+test "shop: what is saved comes back, also with everything owned" {
+    let s = shop_new()
+    s.earn(77)
+    let _ = shop_test_buy(mut s, SHOP_TEST_TYRES)
+    let back = shop_load(s.save())
+    assert back.save() == s.save()
+    assert back.owns(SHOP_TEST_TYRES)
+    assert back.money == s.money
+    for i in shop_test_items() { s.gives(i) }
+    let all = shop_load(s.save())
+    for i in shop_test_items() { assert all.owns(i) }
+}
+
+test "shop: rubbish gives a new shop" {
+    let fresh = shop_new().save()
+    for text in ["", " ", "autobouwe1", "autobouwe1 40", "autobouwe2 90 0", "autobouwe1 -5 0", "autobouwe1 veel 0", "autobouwe1 5 x", "autobouwe1 99999999999999999999999 0", "€€€ é", "autobouwe1  40 0"] {
+        assert shop_load(text).save() == fresh
+    }
+    let long = "autobouwe1 40 0"
+    for _ in 0..2000u32 { long.push(" 021") }
+    assert shop_load(long).save() == fresh
+}
+
+test "shop: money too high is held, and items that aren't there are left out" {
+    assert shop_load("autobouwe1 5000 3 021 999 0211 02 €  921 061 020 0a1").save() == "autobouwe1 999 3 021 921"
+}
+
+test "a kind sits where its button is" {
+    let wrong: u32 = 0
+    for car in 0..CARS { let all = kinds(car) ; for k in 0..all.len() { if slot(car, all[k]) != k { wrong += 1 } } }
+    assert wrong == 0
+}
+test "Little E's cart keeps its own dirt" {
+    let d = grime_new()
+    let little = fresh(LITTLE)
+    little.chosen[4] = 1
+    let big = fresh(TRACTOR)
+    big.chosen[4] = 1
+    d.all(big, 1.0)
+    assert d.much(little) == 0.0
+    d.all(little, 0.0)
+    assert d.much(big) == 1.0
+}
+test "shop: the second half of a double tap is no answer" {
+    let s = shop_new()
+    s.offer(SHOP_TEST_TYRES, "x", 60)
+    let right = shop_test_right(s)
+    assert shop_test_tap(mut s, SHOP_ANSWER[right], 1.0) == Option<Item>.None
+    assert s.money == 40
+}

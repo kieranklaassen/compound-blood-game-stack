@@ -1,0 +1,83 @@
+/// The night: the sun goes down over the sea, windows, street lamps and headlights light up, the lighthouse turns, and in the grass
+/// there are fireflies.
+namespace game
+
+/// How far the lights are on, 0 to 1.
+pub fn Weather.lamps(w: Weather) -> f32 { ((w.night - 0.18) / 0.30).clamp(0.0, 1.0) }
+/// The light of the evening and the night, over whatever the day's was.
+pub fn Weather.night_light(w: Weather, mut p: kit.Picture) {
+    let n = w.night
+    if n <= 0.0 { return }
+    let d = kit.daylight(16.6 + 6.0 * n, kit.Day { peak: 58.0, turn: 0.25 })
+    let k = (n / 0.18).min(1.0)
+    p.sun = p.sun.unit().mix(d.sun, k).unit_or(kit.UP)
+    p.sun_color = p.sun_color.mix(d.sun_color, k)
+    p.sky = p.sky.mix(d.sky, k)
+    p.horizon = p.horizon.mix(d.horizon, k)
+    // a night for children: one can see where one goes
+    p.shade = glide(p.shade, d.shade + 0.26 * n, k)
+    p.exposure = p.exposure * (1.0 + 0.50 * n * n + 1.5 * n * (1.0 - n))
+    p.stars = d.stars * (1.0 - w.dull)
+    p.clouds = glide(p.clouds, 0.25, n)
+    if n > 0.35 { p.cloud_shade = .None }
+}
+/// Everything that shines at night, but for windows and street lamps.
+fn Play.night_draw(g: Play, mut p: kit.Picture, r: Ride, o: Place) {
+    let on = g.weather.lamps()
+    if on <= 0.0 { return }
+    let c = p.camera
+    let t = p.time
+    let k = p.between
+    // two pools of light before the vehicle
+    let ahead = body_of(r).ahead
+    let warm = kit.rgb(0xFFE9C0)
+    for (far, bright) in [(3.5f32, 7.0f32), (11.0, 16.0)] {
+        let at = o.point(kit.vec3(0.0, 0.0, -ahead - far))
+        at.y = height(at.x, at.z).max(o.at.y - 1.0) + 1.9
+        p.lamps.push(kit.Lamp { at, color: warm, reach: 11.0 + far, bright: bright * on, priority: true })
+    }
+    // everybody else on the road
+    for a in g.traffic.cars {
+        let at = a.was.mix(a.at, k)
+        if !world_seen(c, at, 5.0, 260.0) || a.rolls != 0.0 { continue }
+        let q = Place { at, turn: kit.turn_about(kit.UP, a.yaw_was + kit.turn_between(a.yaw_was, a.yaw) * k) }
+        let (_, long, _, _) = wheels_of(a.kind)
+        let (half, front, high): (f32, f32, f32) = match a.kind { .Bus => (0.85, 4.4, 0.8), .Mini => (0.36, 1.05, 0.5), .Tractor => (0.45, 1.9, 1.1), _ => (0.62, (long * 0.5 + 0.75).max(1.95), 0.66) }
+        for s in [-1.0f32, 1.0] {
+            let to = q.point(kit.vec3(s * half, high, -front))
+            p.sprite(kit.Sprite { look: .Dust, at: to, tail: to, size: 0.62, color: warm, bright: 5.0 * on, fade: 0.9 })
+            let back = q.point(kit.vec3(s * half, high, front))
+            p.sprite(kit.Sprite { look: .Dust, at: back, tail: back, size: 0.36, color: kit.rgb(0xFF2A18), bright: 4.0 * on, fade: 0.9 })
+        }
+        if at.minus(c.at).length() < 70.0 { p.lamp(q.point(kit.vec3(0.0, 1.3, -front - 3.5)), warm, 12.0, 7.0 * on) }
+    }
+    // the beam of the lighthouse: it goes round with the light
+    let l = spot_at(PLACE_LIGHT).plus(kit.UP.times(18.9))
+    if l.minus(c.at).level().length() < 640.0 {
+        let a = t * 0.9
+        for half in [0.0f32, std.f32.PI] {
+            let way = kit.vec3((a + half).cos(), -0.02, (a + half).sin())
+            for n in 0..5u32 {
+                let (from, to) = (n.to_f32() * 22.0 + 1.0, (n + 1).to_f32() * 22.0 + 1.0)
+                p.lines.push(kit.Line { from: kit.End { at: l.plus(way.times(from)) }, to: kit.End { at: l.plus(way.times(to)) }, width: 1.4 + n.to_f32() * 1.5, color: kit.rgb(0xFFF2C8), bright: 0.9, fade: 0.26 * on * (1.0 - n.to_f32() * 0.18) })
+            }
+        }
+    }
+    // the camp fire lights the tents
+    let fire = spot_at(PLACE_CAMP)
+    if world_seen(c, fire, 12.0, 160.0) { p.lamp(fire.plus(kit.UP.times(1.5)), kit.rgb(0xFF9A3C), 16.0, (4.6 + 0.7 * (t * 9.0).sin() + 0.5 * (t * 23.0).sin()) * on) }
+    // fireflies: each has its own patch of grass, and glows when it feels like it
+    let (mx, mz) = ((c.at.x + c.ahead.x * 14.0) / 5.0, (c.at.z + c.ahead.z * 14.0) / 5.0)
+    if g.weather.lies < 0.1 && g.weather.rain < 0.1 { for i in 0..64u32 {
+        let (gx, gz) = (mx.floor() + (i % 8).to_f32() - 4.0, mz.floor() + (i / 8).to_f32() - 4.0)
+        let own = world_chance(gx * 1.7 + 0.3, gz * 2.3 + 0.7)
+        if own > 0.62 { continue }
+        let x = gx * 5.0 + 2.5 + 2.2 * (t * (0.5 + own) + own * 40.0).sin()
+        let z = gz * 5.0 + 2.5 + 2.2 * (t * (0.4 + own * 0.8) + own * 70.0).cos()
+        if ground(x, z) != .Grass { continue }
+        let glows = ((t * (0.9 + own) + own * 90.0).sin() * 1.6).clamp(0.0, 1.0)
+        if glows <= 0.0 { continue }
+        let at = kit.vec3(x, height(x, z) + 0.6 + 0.9 * own + 0.35 * (t * 1.3 + own * 20.0).sin(), z)
+        p.sprite(kit.Sprite { look: .Spark, at, tail: at, size: 0.10, color: kit.rgb(0xD8FF6A), bright: 9.0 * glows * on, fade: glows * on })
+    } }
+}

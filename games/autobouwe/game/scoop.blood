@@ -1,0 +1,601 @@
+/// Loading and tipping, seen from close by: a machine drives into the heap, curls its bucket and lifts, a body goes up and lets its load
+/// slide, the grain runs up into the silo. What is taken is gone from the heap, and what is brought stays where it was brought.
+namespace game
+
+/// How the arms of a machine stand, see `Ride`.
+@derive(Copy)
+pub struct Pose { pub arm: f32 = 0.0, pub stick: f32 = 0.0, pub curl: f32 = 0.0, pub swing: f32 = 0.0 }
+pub fn Ride.posed(r: Ride, q: Pose) -> Ride { let o = r ; o.arm = q.arm ; o.stick = q.stick ; o.curl = q.curl ; o.swing = q.swing ; o }
+fn Pose.toward(a: Pose, b: Pose, k: f32) -> Pose { Pose { arm: glide(a.arm, b.arm, k), stick: glide(a.stick, b.stick, k), curl: glide(a.curl, b.curl, k), swing: glide(a.swing, b.swing, k) } }
+
+/// The machine that comes to help: it loads what cannot load itself. A small one for Little E.
+@derive(Copy)
+pub struct Aid { ride: Ride, at: kit.Vec3, yaw: f32, full: f32, rolled: f32, since: u32, leaves: u32 }
+/// A piece in the air from one place to another, which it reaches.
+@derive(Copy)
+struct Fall { from: kit.Vec3, to: kit.Vec3, since: u32, long: u32, what: Cargo, tone: f32, stays: u64 }
+
+/// What moves from value to value: at each time the value, softly between them.
+fn keys(t: f32, all: Vec<(f32, f32)>) -> f32 {
+    if t <= all[0].0 { return all[0].1 }
+    for n in 1..all.len() { if t < all[n].0 { let u = (t - all[n - 1].0) / (all[n].0 - all[n - 1].0) ; return glide(all[n - 1].1, all[n].1, u * u * (3.0 - 2.0 * u)) } }
+    all[all.len() - 1].1
+}
+fn soft(a: f32, b: f32, t: f32) -> f32 { let u = ((t - a) / (b - a)).clamp(0.0, 1.0) ; u * u * (3.0 - 2.0 * u) }
+
+/// Where a load lies: in which part, half its width, from where to where along it, its floor, how high it can lie, and the edge it falls over.
+@derive(Copy)
+struct Tray { g: Group, half: f32, front: f32, back: f32, floor: f32, high: f32, lip: kit.Vec3 }
+fn tray_of(r: Ride) -> Option<Tray> {
+    if r.car > MONSTER { return .None }
+    for g in groups(r) {
+        if !g.tray { continue }
+        let (half, front, back, floor, high): (f32, f32, f32, f32, f32) = match r.car {
+            1 => (1.19, -3.36, 1.98, 1.32, 0.80)
+            3 => match r.has(.Front) { 1 => (0.60, -4.36, -3.26, 0.32, 0.60), 2 => (1.15, -3.95, -3.12, 0.22, 0.55), _ => (1.31, -3.98, -2.99, 0.12, 0.52) }
+            4 => (0.44, -0.30, 0.34, -0.72, 0.45)
+            5 => (0.70, -3.08, -2.68, 0.09, 0.28)
+            _ => if g.behind { (1.17, 2.16, 6.14, 1.10, 0.98) } else { (1.10, -5.08, -4.32, 0.12, 0.45) }
+        }
+        let lip = if r.car == DIGGER { kit.vec3(0.0, -0.75, 0.35) } else if back > 0.0 { kit.vec3(0.0, floor, back + 0.08) } else { kit.vec3(0.0, floor, front - 0.10) }
+        return .Some(Tray { g, half, front, back, floor, high, lip })
+    }
+    .None
+}
+/// What can fill itself, for it carries its load before it.
+fn scoops(r: Ride) -> bool { r.car == SHOVEL || r.car == COMPACT || (r.car == TRACTOR && r.has(.Rear) == 0) }
+
+/// Whether nothing stands there.
+fn free_at(walls: Vec<Wall>, at: kit.Vec3, r: f32) -> bool {
+    for w in walls {
+        let d = at.minus(w.at).level()
+        if d.x.abs() > 22.0 || d.z.abs() > 22.0 { continue }
+        let q = d.turned(-w.yaw)
+        if q.x.abs() < w.half.x + r && q.z.abs() < w.half.z + r { return false }
+    }
+    true
+}
+fn on_ground(at: kit.Vec3) -> kit.Vec3 { kit.vec3(at.x, height(at.x, at.z), at.z) }
+
+/// Which side of a line is free, for the machine that helps on one and the eye on the other: 1 or -1.
+fn free_side(walls: Vec<Wall>, mid: kit.Vec3, across: kit.Vec3, far: f32) -> f32 {
+    let count: [u32; 2] = [0, 0]
+    for n in 0..2u64 { for k in 1..5u32 {
+        let way = across.times(if n == 0 { 1.0f32 } else { -1.0 })
+        if free_at(walls, mid.plus(way.times(far * k.to_f32() * 0.28)), 1.3) { count[n] += 2 }
+        if free_at(walls, mid.minus(way.times(far * k.to_f32() * 0.25)), 0.5) { count[n] += 1 }
+    } }
+    if count[1] > count[0] { -1.0 } else { 1.0 }
+}
+
+pub fn Work.is_busy(k: Work) -> bool { k.does != .Idle }
+fn Work.wide_of(k: Work, n: u64) -> f32 { if n < k.heaps.len() { (1.6 + 2.4 * k.heaps[n].much) * 0.5 } else { 0.8 } }
+
+/// It begins: where the vehicle has to stand, and from which side one looks.
+fn Work.starts(mut k: Work, does: Does_, b: Bully, r: Ride, walls: Vec<Wall>) {
+    k.does = does
+    k.since = 0
+    k.t = 0.0
+    k.pace = 1.0
+    k.bites = 0
+    k.stand_from = (b.at, b.yaw)
+    k.stand = k.stand_from
+    k.pose_from = k.pose
+    k.eye_new = true
+    k.lies = k.much
+    if k.heap_n < k.heaps.len() { k.heap_was = k.heaps[k.heap_n].much }
+    let ahead = kit.way_of(b.yaw, 0.0)
+    let right = ahead.turned(-std.f32.PI * 0.5)
+    if does == .Loads && scoops(r) {
+        let way = k.from.minus(b.at).level().unit_or(ahead)
+        let reach = if tray_of(r) is .Some(t) { -t.lip.z } else { 4.0 }
+        k.stand = (on_ground(k.from.minus(way.times(reach + k.wide_of(k.heap_n) * 0.75 + 0.7))), kit.yaw_of(way))
+        k.side = free_side(walls, k.from.minus(way.times(2.5)), way.turned(-std.f32.PI * 0.5), 7.0)
+    } else if does == .Loads {
+        let to = if tray_of(r) is .Some(t) { Place { at: b.at, turn: kit.turn_about(kit.UP, b.yaw) }.point(t.g.point(kit.vec3(0.0, t.floor, (t.front + t.back) * 0.5))) } else { b.at.plus(ahead.times(-4.0)) }
+        k.tray_at = to
+        let line = to.minus(k.from).level()
+        let across = line.unit_or(right).turned(std.f32.PI * 0.5)
+        k.side = free_side(walls, k.from.mix(to, 0.5), across, 9.0)
+        let far = (line.length() * 0.35 + 3.0).clamp(4.6, 8.0) * (if r.car == LITTLE { 0.75f32 } else { 1.0 })
+        k.apex = k.from.mix(to, 0.5).plus(across.times(k.side * far))
+        let helper = fresh(if r.car == LITTLE { COMPACT } else { SHOVEL })
+        if r.car == LITTLE { helper.chosen[3] = 1 } else { helper.chosen[0] = 3 ; if k.cargo == .Bales { helper.chosen[3] = 2 } }
+        helper.out = true
+        let start = k.apex.plus(across.times(k.side * 9.0))
+        k.aid = .Some(Aid { ride: helper, at: on_ground(start), yaw: kit.yaw_of(k.from.minus(start).level()), full: 0.0, rolled: 0.0, since: k.clock, leaves: 0 })
+    } else { k.side = free_side(walls, b.at.plus(ahead.times(if scoops(r) || r.car == DIGGER { 4.0f32 } else { -5.0 })), right, 7.0) }
+}
+
+/// The machine that helps drives to a place.
+fn Aid.goes(mut a: Aid, at: kit.Vec3, yaw: f32) {
+    let to = on_ground(at)
+    a.rolled += to.minus(a.at).dot(kit.way_of(a.yaw, 0.0))
+    a.at = to
+    a.yaw = yaw
+}
+
+/// A piece falls to where it stays. `stays`: the place that wanted it, or 9999.
+fn Work.lets_fall(mut k: Work, what: Cargo, from: kit.Vec3, to: kit.Vec3, long: u32, tone: f32, stays: u64) { if k.falls.len() < 60 { k.falls.push(Fall { from, to, since: k.clock, long, what, tone, stays }) } }
+
+/// Material that breaks loose at an edge: clods for what is loose, whole pieces for the rest.
+fn sprinkles(mut w: Wreck, what: Cargo, at: kit.Vec3, across: kit.Vec3, half: f32, vel: kit.Vec3, many: u32, mut dice: std.rand.Rng) {
+    // earth for nothing; what is fine comes as many small grains
+    let color = if what == .Nothing { LOAM } else if what == .Sand { kit.rgb(0xC79F5C) } else { cargo_color(what) }
+    for _ in 0..(if what == .Stones { many } else { many * 2 + 1 }) {
+        let u = dice.range_f32(-half, half)
+        let x = dice.range_f32(-0.5, 0.5)
+        let y = dice.range_f32(-0.3, 0.6)
+        let z = dice.range_f32(-0.5, 0.5)
+        let size = if what == .Stones { dice.range_f32(0.07, 0.20) } else { dice.range_f32(0.010, 0.036) }
+        let tone = dice.range_f32(-0.12, 0.16)
+        w.throws(at.plus(across.times(u)), vel.plus(kit.vec3(x, y, z)), size, if tone > 0.0 { color.mix(WHITEST, tone * 0.5) } else { color.mix(INK, -tone) })
+    }
+}
+fn Work.sounds_of(k: Work, mut s: kit.Sound, at: kit.Vec3, loud: f32, mut dice: std.rand.Rng) {
+    let (what, pitch): (u32, f32) = match k.cargo { .Stones => (RUBBLE, 1.0), .Ducks => (QUACK, 1.5), .Pumpkins => (PLOP, 0.7), .Bales => (PLANK, 0.8), .Grain => (POURS, 1.35), _ => (POURS, 1.0) }
+    let up = dice.range_f32(0.9, 1.15)
+    s.play(.Own(what), kit.How { loud, pitch: pitch * up, at: .Some(at), reach: 60.0 })
+}
+
+/// One step of loading.
+fn Work.loads(mut k: Work, b: Bully, r: Ride, mut w: Wreck, mut dice: std.rand.Rng, mut s: kit.Sound) {
+    let t = k.t
+    let left = (if k.heap_n < OWN_HEAPS { 0.42f32 } else { 0.0 }).min(k.heap_was)
+    let here = Place { at: b.at, turn: kit.turn_about(kit.UP, b.yaw) }
+    if scoops(r) {
+        let way = kit.way_of(k.stand.1, 0.0)
+        let deep = k.wide_of(k.heap_n) * 0.55 + 0.95
+        let on = keys(t, [(0.9, 0.0), (1.9, deep), (2.7, deep + 0.1), (3.7, -0.6)])
+        let near = soft(0.0, 0.9, t)
+        k.now = (on_ground(k.stand_from.0.mix(k.stand.0, near).plus(way.times(on))), k.stand_from.1 + kit.turn_between(k.stand_from.1, k.stand.1) * near)
+        let bale = k.cargo == .Bales
+        k.pose = Pose { arm: keys(t, [(0.0, k.pose_from.arm), (0.8, if bale { 0.08 } else { -0.02 }), (2.3, if bale { 0.08 } else { 0.0 }), (3.8, 0.62), (4.8, 0.30)]), curl: keys(t, [(0.0, k.pose_from.curl), (0.8, -0.05), (1.8, 0.02), (2.8, if bale { 0.22 } else { 0.86 }), (3.5, if bale { 0.22 } else { 0.78 })]) + (if t > 3.6 && t < 4.3 && !bale { 0.07 * (t * 42.0).sin() } else { 0.0 }) }
+        let taken = if bale { (if t > 1.85 { 1.0f32 } else { 0.0 }) } else { soft(1.3, 2.9, t) }
+        k.much = taken
+        if k.heap_n < k.heaps.len() { k.heaps[k.heap_n].much = (k.heap_was - (if r.car == SHOVEL { 0.42f32 } else { 0.26 }) * taken).max(left) }
+        if tray_of(r) is .Some(tray) {
+            let lip = here.point(tray.g.point(tray.lip))
+            let across = here.turn.apply(kit.RIGHT)
+            if t > 1.3 && t < 3.0 && !bale { sprinkles(mut w, k.cargo, lip.plus(kit.UP.times(0.25 + 0.5 * dice.unit_f32())), across, tray.half, kit.vec3(0.0, 1.5, 0.0).plus(way.times(-0.4)), 3, mut dice) }
+            if t > 3.0 && t < 4.4 && !bale && k.since % 2 == 0 { sprinkles(mut w, k.cargo, lip, across, tray.half, kit.vec3(0.0, -0.4, 0.0), 1, mut dice) }
+            if k.bites == 0 && t > 1.35 { k.bites = 1 ; k.sounds_of(mut s, lip, 0.9, mut dice) }
+            if k.bites == 1 && t > 2.3 { k.bites = 2 ; k.sounds_of(mut s, lip, 0.7, mut dice) }
+            if k.bites == 2 && t > 3.65 { k.bites = 3 ; s.play(.Own(CLANK), kit.How { loud: 0.7, pitch: 0.7 }) }
+        }
+        s.hold(.Own(PUMP), kit.How { loud: 0.5, pitch: if t < 2.0 { 0.85 } else { 1.05 }, fade_out: 0.2 })
+        s.hold(.Own(LOAD), kit.How { loud: 0.5 * soft(1.2, 1.8, t) * (1.0 - soft(2.8, 3.6, t)), pitch: 0.8, fade_out: 0.3 })
+        if t >= 4.8 { k.full(mut s) }
+        return
+    }
+    // somebody else fills it: into the heap, back, round, over the side, back again
+    if k.aid is .Some(a_) {
+        let a = a_
+        let small = a.ride.car == COMPACT
+        let (reach, up_reach): (f32, f32) = if small { (3.1, 2.75) } else { (4.0, 3.25) }
+        let bites = if r.car == LITTLE { 2u32 } else { 3 }
+        let turn = 4.6f32
+        let first = 0.9f32
+        let n = ((t - first) / turn).floor().clamp(0.0, bites.to_f32() - 1.0)
+        let u = t - first - n * turn
+        let heap_at = k.from
+        let to_heap = heap_at.minus(k.apex).level().unit_or(kit.AHEAD)
+        let to_tray = k.tray_at.minus(k.apex).level().unit_or(kit.AHEAD)
+        let at_heap = heap_at.minus(to_heap.times(reach - 0.1))
+        let half = if r.car == TRUCK { 1.25f32 } else if r.car == LITTLE { 0.52 } else { 1.25 }
+        let at_tray = k.tray_at.minus(to_tray.times(up_reach + half * 0.35))
+        let (yaw_heap, yaw_tray) = (kit.yaw_of(to_heap), kit.yaw_of(to_tray))
+        let there = if t < first { k.apex.minus(to_heap.times(9.0 * (1.0 - soft(0.0, first, t)))) }
+            else if u < 1.9 { k.apex.mix(at_heap, keys(u, [(0.0, 0.0), (0.8, 0.93), (1.1, 1.0), (1.3, 1.0), (1.9, 0.12)])) }
+            else { k.apex.mix(at_tray, keys(u, [(1.9, 0.05), (2.3, 0.10), (3.1, 1.0), (3.7, 1.0), (4.3, 0.12), (4.6, 0.0)])) }
+        let yaw = if t < first { yaw_heap } else { yaw_heap + kit.turn_between(yaw_heap, yaw_tray) * (soft(1.6, 2.6, u) - soft(3.95, 4.6, u)) }
+        a.goes(there, yaw)
+        let most: f32 = if r.car == LITTLE { 0.45 } else if small { 0.9 } else { 1.22 }
+        a.ride.arm = keys(u, [(0.0, 0.0), (1.2, 0.0), (1.9, 0.45), (2.9, most), (3.7, most), (4.5, 0.0)])
+        a.ride.curl = keys(u, [(0.0, 0.0), (0.8, 0.0), (1.3, 0.85), (3.0, 0.75), (3.5, -0.95), (3.75, -0.95), (4.3, 0.0)])
+        a.full = if t < first { 0.0 } else { soft(0.8, 1.25, u) - soft(3.05, 3.6, u) }
+        // the heap gives what the bucket takes, and the tray gets what falls out of it
+        let gone = (n + soft(0.8, 1.35, u)) / bites.to_f32()
+        let got = (n + soft(3.2, 3.8, u)) / bites.to_f32()
+        if t > first {
+            if k.heap_n < k.heaps.len() { k.heaps[k.heap_n].much = (k.heap_was - (if small { 0.3f32 } else { 1.05 }) * gone).max(left) }
+            k.much = got.min(1.0)
+        }
+        if tray_of(a.ride) is .Some(tray) {
+            let me = Place { at: a.at, turn: kit.turn_about(kit.UP, a.yaw) }
+            let lip = me.point(tray.g.point(tray.lip))
+            let across = me.turn.apply(kit.RIGHT)
+            let ahead = kit.way_of(a.yaw, 0.0)
+            if t > first && u > 0.7 && u < 1.4 { sprinkles(mut w, k.cargo, lip.plus(kit.UP.times(0.4)), across, tray.half, kit.vec3(0.0, 1.6, 0.0).minus(ahead.times(0.6)), 3, mut dice) }
+            if t > first && u > 3.1 && u < 3.75 {
+                if piece_of(k.cargo).is_some() && k.since % 4 == 0 { let x = dice.range_f32(-0.8, 0.8) * tray.half ; let z = dice.range_f32(-0.3, 0.5) ; let tone = dice.unit_f32() ; k.lets_fall(k.cargo, lip.plus(across.times(x)), k.tray_at.plus(across.times(x)).plus(ahead.times(z)).plus(kit.UP.times(0.3 + 0.5 * k.much)), 22, tone, 9999) }
+                if k.cargo != .Bales { sprinkles(mut w, k.cargo, lip, across, tray.half * 0.9, ahead.times(0.5).plus(kit.vec3(0.0, -0.8, 0.0)), if piece_of(k.cargo).is_some() && k.cargo != .Stones { 1 } else { 6 }, mut dice) }
+            }
+            let due = n.to_u32() * 2 + (if u > 3.15 { 2u32 } else if u > 0.8 { 1 } else { 0 })
+            if t > first && due > k.bites { k.bites = due ; k.sounds_of(mut s, lip, 0.9, mut dice) ; if due % 2 == 0 { k.dip = 1.0 } }
+        }
+        s.hold(.Own(BIG_MOTOR), kit.How { loud: 0.45, pitch: 1.15 + 0.35 * (soft(0.3, 0.9, u) - soft(1.3, 1.9, u) + soft(2.3, 2.8, u) - soft(3.2, 3.6, u)), at: .Some(a.at), reach: 70.0, who: .Some(2), fade_out: 0.3 })
+        s.hold(.Own(PUMP), kit.How { loud: 0.4, pitch: 1.0, at: .Some(a.at), reach: 50.0, fade_out: 0.2 })
+        if u > 1.3 && u < 1.9 && k.since % 18 == 0 { s.play(.Own(BEEP), kit.How { loud: 0.3, at: .Some(a.at), reach: 60.0 }) }
+        k.aid = .Some(a)
+        if t >= first + turn * bites.to_f32() { a.leaves = k.clock ; k.aid = .Some(a) ; k.full(mut s) }
+    } else { k.does = .Idle }
+}
+fn Work.full(mut k: Work, mut s: kit.Sound) {
+    k.does = .Idle
+    k.much = 1.0
+    k.since = 0
+    k.tells("Vol met ${cargo_name(k.cargo)}!", true)
+    s.play(.Own(PRESS), kit.How { loud: 0.8 })
+}
+
+/// Where a piece goes at the place that wanted it: into a crate, onto the stack, onto the water.
+fn Work.stays_at(k: Work, n: u64, many: u32) -> kit.Vec3 {
+    let at = kit.vec3(WANTED[n].0, 0.0, WANTED[n].1)
+    match n {
+        3 => {
+            // the lowest place across the brook is where the water is
+            let z = at.z + ((many.to_f32() * 0.618).fract() - 0.5) * 16.0
+            let best = kit.vec3(at.x, 90.0, z)
+            for m in 0..48u32 { let x = at.x - 12.0 + m.to_f32() * 0.5 ; let y = height(x, z) ; if y < best.y { best = kit.vec3(x, y, z) } }
+            best.plus(kit.vec3(((many * 7 % 10).to_f32() - 4.5) * 0.14, 0.42, 0.0))
+        }
+        5 | 11 => {
+            let m = many % 12
+            let (row, col, up): (u32, u32, u32) = if m < 6 { (m / 3, m % 3, 0) } else if m < 10 { ((m - 6) / 2, (m - 6) % 2, 1) } else { (m - 10, 0, 2) }
+            let base = on_ground(at.plus(kit.vec3(5.8, 0.0, -1.5)))
+            base.plus(kit.vec3((col.to_f32() + up.to_f32() * 0.5) * 1.30, 0.66 + up.to_f32() * 1.12, row.to_f32() * 1.40))
+        }
+        _ => {
+            let crate = (many / 7) % 6
+            let base = crate_at(n, crate)
+            let q = many % 7
+            let a = q.to_f32() * 1.047
+            base.plus(if q == 6 { kit.vec3(0.0, 0.78, 0.0) } else { kit.vec3(a.sin() * 0.34, 0.50, a.cos() * 0.34) })
+        }
+    }
+}
+/// The crates stand in two rows beside the sign.
+fn crate_at(n: u64, crate: u32) -> kit.Vec3 { on_ground(kit.vec3(WANTED[n].0 + 5.4 + (crate % 3).to_f32() * 1.35, 0.0, WANTED[n].1 - 0.7 + (crate / 3).to_f32() * 1.35)) }
+
+/// The foot of the auger that brings the grain into the silo, and its head.
+const SILO_X: f32 = -86.2
+const SILO_Z: f32 = 9.0
+const AUGER_HOME: kit.Vec3 = kit.Vec3 { x: -80.6, y: 0.0, z: 13.0 }
+fn silo_top() -> kit.Vec3 { kit.vec3(SILO_X, height(SILO_X, SILO_Z) + 10.7, SILO_Z) }
+
+/// One step of tipping: over the edge, onto the heap or to whoever wanted it. Says how many euros it brings.
+fn Work.lets_go(mut k: Work, b: Bully, r: Ride, mut w: Wreck, mut v: Village, mut dice: std.rand.Rng, mut s: kit.Sound) -> u32 {
+    let t = k.t
+    let euros: u32 = 0
+    let o = Place { at: b.at, turn: kit.turn_about(kit.UP, b.yaw) }
+    let ahead = kit.way_of(b.yaw, 0.0)
+    let pours = b.car == COMBINE
+    let front = scoops(r)
+    // when it begins to flow, and for how long
+    let (wait, long): (f32, f32) = if pours { (1.6, 3.2) } else if front { (1.7, if k.cargo == .Bales { 0.3 } else { 1.3 }) } else { (1.5, if b.car == LITTLE { 1.8 } else { 3.4 }) }
+    let after = wait + long
+    let size: f32 = if b.car == LITTLE { 0.42 } else { 1.0 }
+    let lip = if pours { o.point(kit.vec3(-4.6, 2.6, -1.0)) } else if r.car == TRACTOR && r.has(.Rear) == 4 { o.point(holds_at(r).2) } else if tray_of(r) is .Some(tray) { o.point(tray.g.point(tray.lip)) } else { o.point(kit.vec3(0.0, 1.0, 4.0)) }
+    let half = if pours { 0.12 } else if tray_of(r) is .Some(tray) { tray.half * tray.g.size * 0.85 } else { 0.8 }
+    if front {
+        let high: f32 = if b.car == SHOVEL { 0.92 } else { 0.75 }
+        k.pose = Pose { arm: keys(t, [(0.0, k.pose_from.arm), (1.4, high), (after + 0.7, high), (after + 1.6, 0.12)]), curl: keys(t, [(0.0, k.pose_from.curl), (1.4, if k.cargo == .Bales { 0.15 } else { 0.65 }), (2.4, -0.95), (after + 0.8, -0.90), (after + 1.5, 0.0)]) + (if t > after && t < after + 0.7 { 0.10 * (t * 38.0).sin() } else { 0.0 }) }
+        if k.bites == 0 && t > after { k.bites = 1 ; s.play(.Own(CLANK), kit.How { loud: 0.8, pitch: 0.65 }) }
+    }
+    // the lorry creeps on, so that the heap gets room
+    let on = if front || pours { 0.0 } else { keys(t, [(wait + 0.8, 0.0), (after + 0.4, 1.9 * size)]) }
+    k.now = (on_ground(k.stand_from.0.plus(ahead.times(on))), k.stand_from.1)
+    s.hold(.Own(PUMP), kit.How { loud: 0.45, pitch: if t < after { 1.0 } else { 0.8 }, fade_out: 0.2 })
+    let across = o.turn.apply(kit.RIGHT)
+    let way = if pours { kit.vec3(0.0, -1.0, 0.0) } else { ahead.times(if front { 0.8f32 } else { -1.3 }).plus(kit.vec3(0.0, -0.6, 0.0)) }
+    if t > wait && k.much > 0.0 {
+        k.much = (k.lies * (1.0 - (t - wait) / long)).max(0.0)
+        let there = k.wanted_here(lip)
+        if there.is_none() { there = k.wanted_here(b.at) }
+        let step: u32 = match k.cargo { .Bales => if front { 1 } else { 30 }, .Stones => 6, _ => 6 }
+        if piece_of(k.cargo).is_some() && k.since % step == 0 && (k.cargo != .Bales || k.falls.len() < (if front { 1u64 } else { 6 })) {
+            let x = dice.range_f32(-half, half)
+            let tone = dice.unit_f32()
+            let from = lip.plus(across.times(x)).plus(kit.UP.times(0.2))
+            if there is .Some(n) && k.cargo != .Stones { k.lets_fall(k.cargo, from, k.stays_at(n, k.given[n]), 44, tone, n) ; k.given[n] += 1 }
+            else { drops(mut w, k.cargo, from, way.plus(kit.UP.times(dice.range_f32(0.0, 0.9))), mut dice) }
+        }
+        if k.cargo == .Sand || k.cargo == .Stones || k.cargo == .Grain {
+            sprinkles(mut w, k.cargo, lip, across, half, way, if pours { 3 } else { 6 }, mut dice)
+            let silo = pours && k.at_silo
+            if silo { k.silo = (k.silo + 0.34 / (long * 60.0) * k.pace).min(1.0) }
+            else if k.since % 3 == 0 { let down = (lip.y - height(lip.x, lip.z)).max(0.0) ; let spot = lip.plus(way.level().times((down / 4.9).sqrt() * 0.7)) ; k.heaps_up(spot, k.cargo, k.lies * 3.0 / (long * 60.0) * k.pace * (if b.car == LITTLE { 0.35f32 } else if front { 0.45 } else { 1.1 })) }
+        }
+        if k.since % (if k.cargo == .Bales { 30u32 } else { 14 }) == 0 { k.sounds_of(mut s, lip, 0.75, mut dice) }
+        // whoever stands behind it gets it over them
+        for n in 0..v.folk.len() {
+            let f = v.folk[n]
+            if f.at.minus(lip).level().length() < 2.0 * size.max(0.6) && f.does != .Leaps {
+                v.folk[n].mud = 1.0
+                v.folk[n].dirt = cargo_color(k.cargo)
+                v.folk[n].leaps(f.at.minus(b.at).level(), 2.6, 3.4)
+                if !f.who.is_beast() { v.folk[n].says(21, 130) ; f.voice(OOPS, mut s, 1.0) } else { f.cries(mut s, 1.0) }
+                v.laughs += 1
+            }
+        }
+        if k.much <= 0.0 {
+            // where it falls counts, and so does where one stands: the line leads the vehicle, not its tail
+            if there is .Some(n) {
+                euros = WANTED[n].3
+                k.tells(match k.cargo { .Ducks => "De eendjes zwemmen weg! Dank je wel!", .Grain => "De silo is weer voller. Dank je wel!", _ => "Dank je wel! Precies goed voor ${wanted_name(n)}." }, true)
+                k.riddle = .Some(k.cargo)
+            } else {
+                let road = ground(lip.x, lip.z) is .Road
+                k.tells(match k.cargo { .Ducks => "Oeps! Overal badeendjes!", .Pumpkins => "Oeps! Daar rollen de pompoenen!", .Grain => "Oeps! De kippen vinden het lekker.", .Bales => "Oeps! Dat is geen boerderij.", _ => if road { "Oeps! Nu ligt de weg vol ${cargo_name(k.cargo)}!" } else { "Oeps! Hier hoort geen ${if k.cargo == .Sand { "zand" } else { "steen" }}." } }, false)
+                s.play(.Own(OOPS2), kit.How { loud: 0.7 })
+                w.bang = (lip, 0.8)
+            }
+            if k.cargo == .Grain && !k.at_silo { v.food = .Some(lip) }
+            k.cargo = .Nothing
+        }
+    }
+    if t > after + 1.6 { k.does = .Idle ; k.since = 0 ; if k.much <= 0.0 { k.cargo = .Nothing } }
+    euros
+}
+
+/// The boom of the digger: twice down into the ground, up, round, and out beside the hole.
+const DIG_TURN: f32 = 3.7
+fn dig_pose(t: f32, from: Pose) -> Pose {
+    if t > DIG_TURN * 2.0 { let k = soft(DIG_TURN * 2.0, DIG_TURN * 2.0 + 0.8, t) ; return dig_pose(DIG_TURN * 2.0 - 0.001, from).toward(Pose {}, k) }
+    let u = t % DIG_TURN
+    let q = Pose { arm: keys(u, [(0.0, -0.02), (0.6, -0.38), (1.5, -0.44), (2.2, 0.22), (3.3, 0.18), (3.7, -0.02)]), stick: keys(u, [(0.0, 0.10), (0.6, 0.62), (1.5, -0.42), (2.2, -0.20), (2.9, 0.40), (3.3, 0.45), (3.7, 0.10)]),
+        curl: keys(u, [(0.0, 0.1), (0.6, 0.55), (1.5, -0.95), (2.7, -1.05), (3.15, 1.0), (3.35, 0.9), (3.7, 0.1)]), swing: keys(u, [(0.0, 0.0), (2.0, 0.0), (2.8, -1.35), (3.25, -1.35), (3.7, 0.0)]) }
+    if t < 0.5 { from.toward(q, soft(0.0, 0.5, t)) } else { q }
+}
+fn Work.digs(mut k: Work, b: Bully, r: Ride, mut w: Wreck, mut dice: std.rand.Rng, mut s: kit.Sound) -> u32 {
+    let t = k.t
+    let euros: u32 = 0
+    let o = Place { at: b.at, turn: kit.turn_about(kit.UP, b.yaw) }
+    k.pose = dig_pose(t, k.pose_from)
+    k.now = k.stand_from
+    let at = on_ground(o.point(kit.vec3(0.05, 0.0, -4.7)))
+    let u = t % DIG_TURN
+    let turn = (t / DIG_TURN).to_u32()
+    s.hold(.Own(PUMP), kit.How { loud: 0.6, pitch: 0.85 + 0.3 * soft(0.6, 1.5, u), fade_out: 0.2 })
+    if turn < 2 {
+        k.much = soft(0.9, 1.5, u) - soft(2.9, 3.3, u)
+        let tip = if tray_of(r) is .Some(tray) { o.point(tray.g.point(tray.lip)) } else { at }
+        let across = o.turn.apply(kit.RIGHT)
+        if u > 0.6 && u < 1.6 { sprinkles(mut w, .Nothing, at.plus(kit.UP.times(0.15)), across, 0.6, kit.vec3(0.0, 2.4, 0.0), 2, mut dice) ; for _ in 0..2u32 { let x = dice.range_f32(-1.4, 1.4) ; let y = dice.range_f32(1.2, 3.2) ; let z = dice.range_f32(-1.4, 1.4) ; w.throws(at.plus(kit.UP.times(0.1)), kit.vec3(x, y, z), dice.range_f32(0.04, 0.13), PEAT) } }
+        if u > 2.85 && u < 3.35 { for _ in 0..5u32 { let x = dice.range_f32(-0.4, 0.4) ; let y = dice.range_f32(-0.6, 0.3) ; let z = dice.range_f32(-0.4, 0.4) ; w.throws(tip.plus(kit.vec3(x, 0.0, z)), kit.vec3(x, y, z), dice.range_f32(0.04, 0.14), PEAT) } ; if k.since % 3 == 0 { k.heaps_up(tip, .Sand, 0.036 * k.pace) } }
+        let due = turn * 2 + (if u > 2.85 { 2u32 } else if u > 0.6 { 1 } else { 0 })
+        if due > k.bites {
+            k.bites = due
+            s.play(.Own(POURS), kit.How { loud: 0.9, pitch: 0.75 })
+            // the hole is there with the first scoop; what was in it shows with the second
+            if due == 1 { if k.holes.len() >= 14 { let _ = k.holes.remove(0) ?? k.holes[0] } ; k.holes.push(Hole { at, since: k.clock, find: 9 }) }
+        }
+        if k.bites == 3 && u > 2.0 && k.holes.len() > 0 && k.holes[k.holes.len() - 1].find == 9 {
+            let last = k.holes.len() - 1
+            let which = (last.to_u32() + k.clock / 97) % 5
+            let hard = ground(b.at.x, b.at.z) is .Road || ground(at.x, at.z) is .Road
+            let again = false
+            for h in 0..last { if k.holes[h].at.minus(at).level().length() < 3.0 { again = true } }
+            let find: u32 = if hard { 4 } else if again { 3 } else { [0u32, 1, 2, 4, 3][which.to_u64()] }
+            k.holes[last].find = find
+            k.holes[last].since = k.clock
+            match find {
+                0 => { euros = 3 ; k.tells("Een schatkist! Drie euro erbij.", true) }
+                1 => { k.tells("Een oude schoen. Bah, die stinkt!", true) ; s.play(.Own(RASP2), kit.How { loud: 0.7 }) }
+                2 => { euros = 2 ; k.tells("Een bot van een dinosaurus!", true) ; s.play(.Own(SHINES), kit.How { loud: 0.6 }) }
+                3 => { k.tells("Alleen maar een regenworm. Hoi, worm!", true) ; s.play(.Own(WHEE), kit.How { loud: 0.5 }) }
+                _ => { k.tells("Oeps! Dat was de waterleiding!", false) ; s.play(.Own(SPLASH), kit.How { loud: 1.0 }) ; w.bang = (at, 0.8) }
+            }
+            if find != 4 { k.riddle = .Some(.Nothing) }
+        }
+    } else { k.much = 0.0 }
+    if t > DIG_TURN * 2.0 + 0.8 { k.does = .Idle ; k.since = 0 ; k.much = 0.0 ; k.pose = Pose {} }
+    euros
+}
+
+/// What goes on by itself: pieces in the air, the helper that drives off, the auger, heaps that grow again far from sight.
+fn Work.drifts(mut k: Work, b: Bully, r: Ride) {
+    let n: u64 = 0
+    while n < k.falls.len() { if k.clock - k.falls[n].since > k.falls[n].long { let _ = k.falls.remove(n) ?? k.falls[0] } else { n += 1 } }
+    if k.aid is .Some(a_) { if k.does != .Loads {
+        let a = a_
+        if a.leaves == 0 { a.leaves = k.clock }
+        let age = (k.clock - a.leaves).to_f32() * kit.STEP
+        a.ride.arm *= 0.94
+        a.ride.curl *= 0.94
+        a.full = 0.0
+        // it backs away, for there is nothing behind it: it came from there
+        a.goes(a.at.minus(kit.way_of(a.yaw, 0.0).times(kit.STEP * 6.0 * soft(0.0, 0.8, age))), a.yaw)
+        k.aid = if age > 5.0 { .None } else { .Some(a) }
+    } }
+    k.auger_was = k.auger
+    let o = Place { at: b.at, turn: kit.turn_about(kit.UP, b.yaw) }
+    let goal = if r.car == COMBINE && k.at_silo && (k.does == .Tips || k.much > 0.15) { let q = o.point(kit.vec3(-4.6, 0.0, -1.0)) ; if q.minus(silo_top()).level().length() < 15.0 && q.minus(silo_top()).level().length() > 3.2 { q } else { AUGER_HOME } } else { AUGER_HOME }
+    k.auger = k.auger.mix(on_ground(goal), 0.06)
+    for m in 0..OWN_HEAPS { if k.heaps[m].much < 1.6 && k.heaps[m].at.minus(b.at).level().length() > 48.0 { k.heaps[m].much += 0.0012 } }
+    k.dip *= 0.90
+    if k.does == .Idle {
+        // with a load it drives with the bucket curled and off the ground
+        let rest = if scoops(r) && k.much > 0.0 && k.cargo != .Nothing { Pose { arm: 0.30, curl: if k.cargo == .Bales { 0.22 } else { 0.78 } } } else if scoops(r) { Pose { arm: 0.10 } } else { Pose {} }
+        k.pose = k.pose.toward(rest, 0.07)
+    }
+    k.looks(b, r)
+}
+/// Where the eye is while there is work, and what it looks at.
+fn Work.looks(mut k: Work, b: Bully, r: Ride) {
+    k.eye_was = k.eye
+    if k.does == .Idle { return }
+    let o = Place { at: b.at, turn: kit.turn_about(kit.UP, b.yaw) }
+    let ahead = kit.way_of(b.yaw, 0.0)
+    let right = ahead.turned(-std.f32.PI * 0.5)
+    let (from, to): (kit.Vec3, kit.Vec3) = if k.does == .Loads && k.aid.is_some() {
+        let a = k.aid ?? Aid { ride: r, at: b.at, yaw: 0.0, full: 0.0, rolled: 0.0, since: 0, leaves: 0 }
+        let mid = k.from.mix(k.tray_at, 0.5)
+        let away = mid.minus(k.apex).level().unit_or(right)
+        let bucket = if tray_of(a.ride) is .Some(tray) { Place { at: a.at, turn: kit.turn_about(kit.UP, a.yaw) }.point(tray.g.point(tray.lip)) } else { a.at }
+        let near = if r.car == LITTLE { 5.5f32 } else { 7.6 }
+        // from over the heap and the tray, turned a little toward the heap so that the vehicle does not hide the bucket
+        (mid.plus(away.turned(k.side * 0.35).times(near + 0.35 * k.from.minus(k.tray_at).length())).plus(kit.UP.times(if r.car == LITTLE { 3.0f32 } else { 5.2 })), bucket.mix(mid.plus(kit.UP.times(1.2)), 0.45))
+    } else if r.car == DIGGER {
+        let tool = if tray_of(r) is .Some(tray) { o.point(tray.g.point(kit.vec3(0.0, -0.4, 0.0))) } else { b.at }
+        (b.at.plus(ahead.times(6.4)).plus(right.times(-6.4)).plus(kit.UP.times(3.0)), tool.mix(b.at.plus(ahead.times(3.4)).plus(kit.UP.times(0.8)), 0.5))
+    } else if r.car == COMBINE {
+        let foot = k.auger
+        let out = foot.minus(silo_top()).level().unit_or(right)
+        if !k.at_silo { (o.point(kit.vec3(-10.5, 3.6, -5.5)), o.point(kit.vec3(-3.4, 1.4, -0.6))) }
+        // first the spout, then up along with the grain
+        // and from a side where the combine does not stand
+        else {
+            let side = 0.9f32
+            for a in [0.9f32, -0.9, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5] {
+                let way = out.turned(a)
+                if !b.touches(foot.plus(way.times(6.0)), 1.6, 0.0) && !b.touches(foot.plus(way.times(3.5)), 1.0, 0.0) && !b.touches(foot.plus(way.times(10.0)), 1.6, 0.0) { side = a ; break }
+            }
+            let up = soft(2.6, 4.6, k.t) ; (foot.plus(out.turned(side).times(6.0 + 7.0 * up)).plus(kit.UP.times(2.6 + 2.0 * up)), foot.plus(kit.UP.times(1.5)).mix(silo_top().minus(kit.UP.times(3.8)), up * 0.75)) }
+    } else {
+        let tray = tray_of(r)
+        let edge = if tray is .Some(q) { o.point(q.g.point(kit.vec3(0.0, q.floor + 0.2, q.lip.z))) } else { o.point(holds_at(r).2) }
+        if scoops(r) {
+            let far = if r.car == COMPACT { 3.6f32 } else { 4.9 }
+            (o.point(kit.vec3(0.0, 0.0, -ahead_of(r))).plus(right.times(k.side * -far)).plus(ahead.times(if k.does == .Loads { 1.4f32 } else { 2.0 })).plus(kit.UP.times(2.3)), edge.plus(kit.UP.times(0.3)).minus(ahead.times(0.7)))
+        } else {
+            let far = if r.car == LITTLE { 2.6f32 } else { 5.4 }
+            (o.point(kit.vec3(0.0, 0.0, behind_of(r))).plus(right.times(k.side * -far)).minus(ahead.times(far * 0.85)).plus(kit.UP.times(if r.car == LITTLE { 1.5f32 } else { 2.9 })), kit.vec3(edge.x, height(edge.x, edge.z) + (if r.car == LITTLE { 0.4f32 } else { 1.0 }), edge.z))
+        }
+    }
+    let least = height(from.x, from.z) + 0.9
+    let seat = kit.vec3(from.x, from.y.max(from.y + height(b.at.x, b.at.z) * 0.0).max(least), from.z)
+    k.eye = if k.eye_new { (seat, to) } else { (k.eye.0.mix(seat, 0.045), k.eye.1.mix(to, 0.10)) }
+    if k.eye_new { k.eye_was = k.eye ; k.eye_new = false }
+}
+
+// ---- how it looks
+
+/// What lies in a tray: as high as there is of it, slid to the back when the body is up, and in the shape of the tray.
+fn fill_draw(mut p: kit.Picture, r: Ride, o: Place, what: Cargo, much: f32) {
+    if much <= 0.01 { return }
+    if what == .Bales { bales_draw(mut p, r, o, much) ; return }
+    if tray_of(r) is .Some(t) {
+        let turn = t.g.turn.then(o.turn)
+        let k = t.g.size
+        let wide = t.half / 1.19
+        let slid = if r.bed > 0.02 { glide(1.0, 0.30 + 0.70 * much, (r.bed * 3.0).min(1.0)) } else { 1.0 }
+        let long = (t.back - t.front) / 5.34 * slid
+        let hump = (if t.half > 1.0 && t.back - t.front > 2.0 { 1.0f32 } else { t.half * 0.75 }) * (0.45 + 0.55 * much)
+        let top = t.floor + 0.02 + t.high * much
+        let rock = what == .Stones
+        let whole = !rock && what != .Sand && what != .Grain
+        let color = match what { .Sand => WHITEST, .Grain => kit.rgb(0xFFDF92), .Pumpkins => kit.rgb(0x9A4A1C), .Ducks => kit.rgb(0xB58A20), .Nothing => kit.rgb(0x7A5A3E), _ => WHITEST }
+        // the models lie at 2.10 and 1.95 above the ground, their backs at 1.98
+        let foot = kit.vec3(0.0, top - (if rock { 1.95f32 } else { 2.10 }) * hump, t.back - 1.98 * long)
+        p.add(kit.Thing { shape: .Model(if rock { F_ROCK_IRON } else { F_SAND_IRON }), at: o.point(t.g.point(foot)), turn, size: kit.vec3(wide, hump, long).times(k), color })
+        if !whole { return }
+        let dice = kit.dice(what.number().to_u64() + 5, "fill")
+        let size: f32 = if k < 0.6 { 1.9 } else if t.half < 0.8 { 0.8 } else { 1.1 }
+        let area = t.half * 2.0 * (t.back - t.front) * slid
+        let many = (area / (0.20 * size * size) * (0.5 + 0.5 * much)).to_u32()
+        for _ in 0..std.num.min(many, 46) {
+            let (x, z, a, tone) = (dice.range_f32(-0.88, 0.88), dice.range_f32(0.06, 0.94), dice.range_f32(0.0, 6.28), dice.unit_f32())
+            let y = top + 0.46 * hump * (1.0 - x * x) * (z * 3.14).sin() + 0.06
+            piece_draw(mut p, what, o.point(t.g.point(kit.vec3(x * t.half, y, t.back - z * (t.back - t.front) * slid))), kit.turn_about(kit.UP, a).then(turn), size * k * (0.85 + 0.3 * tone), tone)
+        }
+    }
+}
+fn bales_draw(mut p: kit.Picture, r: Ride, o: Place, much: f32) {
+    let side = kit.turn_about(kit.UP, std.f32.PI * 0.5)
+    if r.car == TRACTOR && r.has(.Rear) == 4 {
+        let all = groups(r)
+        let g = all[all.len() - 1]
+        for n in 0..(much * 6.0).ceil().to_u32() { let row = (n / 2).to_f32() ; p.add(kit.Thing { shape: .Model(F_BALE), at: o.point(g.point(kit.vec3(if n % 2 == 0 { 0.61 } else { -0.61 }, 1.73, 2.98 + row * 1.36))), turn: kit.turn_about(kit.RIGHT, row * 1.3).then(g.turn).then(o.turn) }) }
+    } else if tray_of(r) is .Some(t) {
+        let (at, k): (kit.Vec3, f32) = if r.car == SHOVEL { (kit.vec3(0.0, 0.88, -3.62), 1.0) } else { (kit.vec3(0.0, 0.72, -5.02), 1.0) }
+        if much > 0.3 { p.add(kit.Thing { shape: .Model(F_BALE), at: o.point(t.g.point(at)), turn: side.then(t.g.turn).then(o.turn), size: kit.vec3(k, k, k) }) }
+    }
+}
+/// A crate of planks.
+fn crate_draw(mut p: kit.Picture, at: kit.Vec3) {
+    let wood = kit.rgb(0xC09A62)
+    p.add(kit.Thing { shape: .Box, at: at.plus(kit.UP.times(0.10)), size: kit.vec3(1.14, 0.06, 1.14), color: wood.mix(INK, 0.3), stuff: .Wood })
+    for n in 0..2u32 { let y = 0.20 + n.to_f32() * 0.26 ; for d in [-0.57f32, 0.57] {
+        p.add(kit.Thing { shape: .Box, at: at.plus(kit.vec3(d, y, 0.0)), size: kit.vec3(0.05, 0.20, 1.18), color: wood, stuff: .Wood })
+        p.add(kit.Thing { shape: .Box, at: at.plus(kit.vec3(0.0, y, d)), size: kit.vec3(1.18, 0.20, 0.05), color: wood, stuff: .Wood })
+    } }
+    for x in [-0.53f32, 0.53] { for z in [-0.53f32, 0.53] { p.add(kit.Thing { shape: .Box, at: at.plus(kit.vec3(x, 0.28, z)), size: kit.vec3(0.08, 0.56, 0.08), color: wood.mix(INK, 0.15), stuff: .Wood }) } }
+}
+fn aid_place(a: Aid) -> Place { Place { at: a.at, turn: kit.turn_about(kit.UP, a.yaw) } }
+/// All that belongs to loading and tipping and is not the vehicle itself.
+fn Work.draw_scoops(k: Work, mut p: kit.Picture, d: Grime) {
+    let c = p.camera
+    if k.aid is .Some(a) {
+        let o = aid_place(a)
+        ride_draw(mut p, a.ride, o, d, Look { bales: false, far: true, lit: true, beacon: true, rolled: a.rolled, sees: c.at, clock: p.time })
+        fill_draw(mut p, a.ride, o, k.cargo, a.full)
+    }
+    for f in k.falls {
+        let u = ((k.clock - f.since).to_f32() / f.long.to_f32()).min(1.0)
+        let high = f.from.y.max(f.to.y) + 0.9
+        let y = glide(f.from.y, f.to.y, u) + 4.0 * u * (1.0 - u) * (high - (f.from.y + f.to.y) * 0.5) * 0.6
+        let at = kit.vec3(glide(f.from.x, f.to.x, u), y, glide(f.from.z, f.to.z, u))
+        let spin = kit.turn_about(kit.RIGHT, (1.0 - u) * 5.0 * (0.4 + f.tone)).then(kit.turn_about(kit.UP, f.tone * 6.0))
+        if f.what == .Bales { p.add(kit.Thing { shape: .Model(F_BALE), at, turn: kit.turn_about(kit.RIGHT, (1.0 - u) * 4.0) }) } else { piece_draw(mut p, f.what, at, spin, 1.1, f.tone) }
+    }
+    // what was brought: crates, a stack of bales, ducks on the water
+    for n in 0..WANTED.len() {
+        let at = kit.vec3(WANTED[n].0, 0.0, WANTED[n].1)
+        if !world_seen(c, at, 9.0, 120.0) { continue }
+        let what = cargo_of(WANTED[n].2)
+        if what == .Pumpkins { for m in 0..6u32 { crate_draw(mut p, crate_at(n, m)) } }
+        let flying: u32 = 0
+        for f in k.falls { if f.stays == n { flying += 1 } }
+        let have = k.given[n] - std.num.min(flying, k.given[n])
+        if what == .Pumpkins { for m in 0..std.num.min(have, 42) { piece_draw(mut p, what, k.stays_at(n, m), kit.turn_about(kit.UP, m.to_f32() * 2.4), 1.05, (m.to_f32() * 0.618).fract()) } }
+        if what == .Bales { for m in 0..std.num.min(have, 12) { p.add(kit.Thing { shape: .Model(F_BALE), at: k.stays_at(n, m), turn: kit.turn_about(kit.RIGHT, m.to_f32()) }) } }
+        if what == .Ducks { for m in 0..std.num.min(have, 26) { let q = k.stays_at(n, m) ; let sway = p.time * 0.7 + m.to_f32() * 1.7 ; piece_draw(mut p, what, q.plus(kit.vec3(0.35 * sway.sin(), 0.03 * (sway * 2.3).sin(), 0.6 * (sway * 0.6).cos())), kit.turn_about(kit.UP, sway.sin() * 1.2 + m.to_f32()), 1.1, 0.5) } }
+    }
+    k.draw_silo(mut p)
+}
+/// The auger that runs the grain into the silo, and the window that shows how full it is.
+fn Work.draw_silo(k: Work, mut p: kit.Picture) {
+    let top = silo_top()
+    if !world_seen(p.camera, top, 12.0, 150.0) { return }
+    let foot = k.auger_was.mix(k.auger, p.between)
+    let low = foot.plus(kit.UP.times(0.75))
+    let line = top.minus(low)
+    let far = line.length()
+    let way = line.times(1.0 / far)
+    let turn = kit.turn_about(kit.UP, kit.yaw_of(way.level()))
+    let slope = kit.turn_about(kit.RIGHT, std.f32.atan2(line.y, line.level().length())).then(turn)
+    let runs = k.does == .Tips && k.at_silo && k.t > 1.6
+    let green = kit.rgb(0x2F7D4A)
+    let steel = kit.rgb(0xB9BEC2)
+    // the trough, open on top so that one sees the grain go up
+    p.add(kit.Thing { shape: .Box, at: low.plus(way.times(far * 0.5)), turn: slope, size: kit.vec3(0.52, 0.06, far), color: steel, metal: 1.0, rough: 0.4 })
+    for x in [-0.27f32, 0.27] { p.add(kit.Thing { shape: .Box, at: low.plus(way.times(far * 0.5)).plus(slope.apply(kit.vec3(x, 0.12, 0.0))), turn: slope, size: kit.vec3(0.04, 0.28, far), color: green, rough: 0.5 }) }
+    p.add(kit.Thing { shape: .Cylinder, at: top.plus(kit.vec3(0.0, -0.25, 0.0)), size: kit.vec3(0.7, 0.9, 0.7), color: green })
+    // the hopper on its wheels
+    for (x, z, a) in [(0.0f32, 0.62f32, 0.5f32), (0.0, -0.62, -0.5)] { p.add(kit.Thing { shape: .Box, at: low.plus(turn.apply(kit.vec3(x, 0.22, z))), turn: kit.turn_about(kit.RIGHT, a).then(turn), size: kit.vec3(1.5, 0.75, 0.05), color: green, rough: 0.5 }) }
+    for x in [-0.72f32, 0.72] { p.add(kit.Thing { shape: .Box, at: low.plus(turn.apply(kit.vec3(x, 0.22, 0.0))), turn: kit.turn_about(kit.AHEAD, x * 0.6).then(turn), size: kit.vec3(0.05, 0.75, 1.3), color: green, rough: 0.5 }) ; p.add(kit.Thing { shape: .Cylinder, at: foot.plus(turn.apply(kit.vec3(x, 0.26, 0.0))), turn: kit.turn_about(kit.AHEAD, std.f32.PI * 0.5).then(turn), size: kit.vec3(0.52, 0.16, 0.52), color: kit.rgb(0x1E2022) }) }
+    // legs under the trough
+    let mid = low.plus(way.times(far * 0.45))
+    for x in [-0.5f32, 0.5] { let a = mid.plus(turn.apply(kit.vec3(x, 0.0, 0.0))) ; let y = height(a.x, a.z) ; p.add(kit.Thing { shape: .Cylinder, at: kit.vec3(a.x, (a.y + y) * 0.5, a.z), size: kit.vec3(0.07, a.y - y, 0.07), color: green }) }
+    let grain = kit.rgb(0xE8BC50)
+    if runs {
+        let dice = kit.dice(3, "grain")
+        p.add(kit.Thing { shape: .Ball, at: low.plus(kit.UP.times(0.12)), size: kit.vec3(1.05, 0.5, 0.95), turn, color: grain, rough: 0.9 })
+        for _ in 0..90u32 {
+            let (u, x, y, q) = (dice.unit_f32(), dice.range_f32(-0.19, 0.19), dice.range_f32(0.04, 0.16), dice.range_f32(0.07, 0.15))
+            let at = low.plus(way.times(((u + p.time * 0.22).fract()) * far)).plus(slope.apply(kit.vec3(x, y, 0.0)))
+            if (at.minus(low).length() / far) < (k.t - 1.6) * 0.45 { p.add(kit.Thing { shape: .Ball, at, size: kit.vec3(q, q * 0.7, q * 1.3), turn: slope, color: grain.mix(WHITEST, u * 0.25), rough: 0.9, casts: false }) }
+        }
+        p.stream(731, "silo", top.minus(kit.UP.times(0.4)), kit.Burst { look: .Smoke, count: 20, speed: 0.7, life: 1.2, size: 0.30, color: kit.rgb(0xF0D898), bright: 0.8, falls: -0.3, way: kit.UP, spread: 0.7 })
+    }
+    // the window: how full it is
+    let y = height(SILO_X, SILO_Z)
+    let glass = kit.vec3(SILO_X + 2.06, y + 4.6, SILO_Z + 0.35)
+    p.add(kit.Thing { shape: .Box, at: glass, size: kit.vec3(0.10, 6.4, 0.86), color: kit.rgb(0xF2EFE6), rough: 0.5 })
+    p.add(kit.Thing { shape: .Box, at: glass.plus(kit.vec3(0.04, 0.0, 0.0)), size: kit.vec3(0.07, 6.1, 0.60), color: kit.rgb(0x22303A), rough: 0.08 })
+    let high = 6.1 * k.silo.max(0.02)
+    p.add(kit.Thing { shape: .Box, at: glass.plus(kit.vec3(0.075, -3.05 + high * 0.5, 0.0)), size: kit.vec3(0.05, high, 0.58), color: grain, rough: 0.9 })
+    for n in 1..4u32 { p.add(kit.Thing { shape: .Box, at: glass.plus(kit.vec3(0.10, -3.05 + n.to_f32() * 1.525, 0.22)), size: kit.vec3(0.05, 0.05, 0.22), color: WHITEST }) }
+}

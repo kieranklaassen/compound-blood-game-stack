@@ -1,0 +1,59 @@
+/// Horns, lamps that turn, and sirens: one of each for every vehicle, and each its own.
+namespace game
+
+pub fn sound_horn(mut s: kit.Sound, r: Ride) {
+    match r.car {
+        9 => match r.has(.Whistle) { 1 => s.play(.Own(AIR_HORN), kit.How { loud: 0.9, pitch: 0.7 }), 2 => s.play(.Own(MOO), kit.How { loud: 1.0, pitch: 0.7 }), _ => s.play(.Own(STEAM_WHISTLE), kit.How { loud: 0.9 }) }
+        10 => { s.play(.Own(TOOT), kit.How { loud: 0.8, pitch: 1.5 }) }
+        11 => s.play(.Own(SHIP_HORN), kit.How { loud: 0.9 })
+        12 => { s.play(.Own(WHEE), kit.How { loud: 0.7, pitch: 1.2 }) ; s.play(.Own(HISS), kit.How { loud: 0.5 }) }
+        _ => sound_toot(mut s, r.car)
+    }
+}
+/// The siren that goes on until one presses again.
+pub fn sound_wail(mut s: kit.Sound, r: Ride, clock: u32) {
+    match r.car {
+        1 | 2 | 5 | 10 => s.hold(.Own(POLICE), kit.How { loud: 0.45, pitch: match r.car { 5 => 1.3, 10 => 1.15, _ => 1.0 }, fade_in: 0.1, fade_out: 0.3 })
+        3 | 4 | 0 => s.hold(.Own(CAR_ALARM), kit.How { loud: 0.42, pitch: match r.car { 4 => 0.7, 3 => 0.85, _ => 1.0 }, fade_in: 0.05, fade_out: 0.2 })
+        6 => s.hold(.Own(CAR_ALARM), kit.How { loud: 0.4, pitch: 1.75, fade_in: 0.05, fade_out: 0.2 })
+        8 => s.hold(.Own(SIREN), kit.How { loud: 0.5, pitch: 0.6, fade_in: 0.1, fade_out: 0.4 })
+        9 => if clock % 38 == 0 { s.play(.Own(BELL), kit.How { loud: 0.8 }) }
+        11 => if clock % 170 == 0 { s.play(.Own(SHIP_HORN), kit.How { loud: 0.8, pitch: 1.0 + 0.2 * (clock / 170 % 2).to_f32() }) }
+        12 => s.hold(.Own(SIREN), kit.How { loud: 0.45, pitch: 1.5, fade_in: 0.1, fade_out: 0.3 })
+        _ => s.hold(.Own(SIREN), kit.How { loud: 0.55, fade_in: 0.1, fade_out: 0.4 })
+    }
+}
+/// Where the lamps stand on it: how far to the side each, how high, and how far back.
+fn lamps_at(r: Ride) -> [(f32, f32, f32); 2] {
+    let (x, z): (f32, f32) = match r.car { 0 => (0.42f32, 0.35f32), 1 => (0.62, -5.05), 2 => (0.62, -1.9), 3 => (0.45, 0.35), 4 => (0.0, -0.1), 5 => (0.30, 0.35), 6 => (0.0, 0.1), 8 => (0.48, 0.1), 9 => (0.50, 1.0), 10 => (0.0, 0.9), 11 => (0.0, 0.1), 13 => (0.0, 0.98), 14 => (0.0, 0.0), _ => (0.0, 0.0) }
+    let y = match r.car { 0 => 2.95f32, 1 => 3.05, 2 => 3.72, 3 => 3.20, 4 => 2.95, 5 => 2.42, 6 => 1.30, 8 => 3.55, 9 => 3.28, 10 => 0.40, 11 => 3.02, 13 => 0.98, 14 => if r.has(.Machine) == 3 { 2.15 } else { 2.74 }, _ => 3.5 }
+    [(-x, y, z), (x, y, z)]
+}
+/// Lamps that turn: orange for who works, blue for who comes to the rescue.
+pub fn beacon_draw(mut p: kit.Picture, r: Ride, o: Place, clock: f32, wails: bool) {
+    let blue = r.car == HELI || wails && r.car != TRACTOR && r.car != LITTLE
+    let color = if blue { kit.rgb(0x2F6BFF) } else { kit.rgb(0xFF8A12) }
+    let at = lamps_at(r)
+    if r.car == ROCKET {
+        // its fins blink instead
+        for n in 0..3u32 { let a = n.to_f32() * 2.094 ; let q = o.point(kit.vec3(a.sin() * 1.15, 1.35 + a.cos() * 1.15, 2.1)) ; let on = (clock * 3.0 + n.to_f32() / 3.0).fract() < 0.5 ; p.add(kit.Thing { shape: .Ball, at: q, size: kit.vec3(0.2, 0.2, 0.2), color, glow: if on { 9.0 } else { 0.2 }, lights: false }) }
+        return
+    }
+    let top = groups(r)[0].size
+    let many: u64 = if at[1].0 < 0.01 { 1 } else { 2 }
+    for n in 0..many {
+        let q = kit.vec3(at[n].0, at[n].1, at[n].2)
+        let up: f32 = if r.car == HELI { -1.0 } else { 1.0 }
+        let a = clock * 7.5 + n.to_f32() * 2.0
+        let way = kit.vec3(a.sin(), 0.0, a.cos())
+        let to_eye = o.turn.apply(way).dot(p.camera.at.minus(o.at).unit()).max(0.0)
+        let small: f32 = if r.car == LITTLE { 0.6 } else { 1.0 }
+        p.add(kit.Thing { shape: .Cylinder, at: o.point(q.plus(kit.UP.times(0.04 * up))), turn: o.turn, size: kit.vec3(0.24, 0.09, 0.24).times(small), color: INK, rough: 0.5 })
+        p.add(kit.Thing { shape: .Cylinder, at: o.point(q.plus(kit.UP.times(0.17 * up * small))), turn: o.turn, size: kit.vec3(0.20, 0.18, 0.20).times(small), color, rough: 0.15, glow: 1.2 + 9.0 * to_eye * to_eye, lights: false })
+        p.add(kit.Thing { shape: .Ball, at: o.point(q.plus(kit.UP.times(0.26 * up * small))), turn: o.turn, size: kit.vec3(0.20, 0.12, 0.20).times(small), color, rough: 0.15, glow: 1.2 + 9.0 * to_eye * to_eye, lights: false })
+        let from = o.point(q.plus(kit.UP.times(0.18 * up)))
+        for s in [1.0f32, -1.0] { p.lines.push(kit.Line { from: kit.End { at: from }, to: kit.End { at: from.plus(o.turn.apply(way.times(s * 3.2))) }, width: 0.30, color, bright: 2.2, fade: 0.22 }) }
+        let _ = top
+        p.lamp(from.plus(o.turn.apply(way.times(1.6))).plus(kit.UP.times(0.3)), color, 11.0, 3.2)
+    }
+}

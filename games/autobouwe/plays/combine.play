@@ -1,0 +1,23 @@
+# The combine is wider than the portal, and still comes out of it clean. A sum in between holds the wash up, no more.
+wait 1s
+tap drive
+wait 4s
+hold right 4
+wait 20
+hold right 4
+wait 1s
+expect car = 2
+hold tap 6 point 0.41 0.82
+wait 4s point 0.0 0.0
+hold tap 6 point -0.206 -0.82
+wait 20 point 0.0 0.0
+hold tap 6 point 0.0 -0.54
+wait 5s point 0.0 0.0
+see sum
+hold tap 6 point 0.81 0.79
+wait 4s point 0.0 0.0
+see ahead
+wait 10s
+expect money = 40
+expect dirt = 0
+see clean

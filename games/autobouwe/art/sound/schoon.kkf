@@ -1,0 +1,44 @@
+use "../../../../../kkfonie-plugins/bells/mallets.kkf"
+use "../../../../../kkfonie-plugins/effects/reverbs/plate.kkf"
+
+tempo 120bpm
+key G major
+
+ring = mallets
+wood = mallets
+
+phrase ring_s1 {
+  bars 3
+  mallet 0.35
+  force 70%
+  note B5 for 1/4 beats
+  note D6 for 1/4 beats
+  note G6 for 1/4 beats
+  note B6 for 1/4 beats
+  note D7 for 3 beats
+}
+
+phrase ring_s2 {
+  bars 3
+  force 45%
+  rest for 1 beat
+  note G5 for 3 beats
+}
+
+phrase wood_s3 {
+  bars 1
+  motor 0.6
+  force 45%
+  rest for 1 beat
+  note B5 for 3 beats
+}
+
+play ring(ring_s1)
+play ring(ring_s2)
+play wood(wood_s3)
+
+mix {
+  room = plate(decay: 45%, amount: 100%)
+  ring to room -8dB
+  wood -4dB, to room -8dB
+}

@@ -1,0 +1,230 @@
+/// The jumping ground south of the main road: two lanes with ramps over parked cars and one with bumps, to race up and down.
+/// The ramps are part of `height`, and what flies is in `Drive.step`.
+namespace game
+
+/// x and z from, x and z to.
+const RACE_BOX: (f32, f32, f32, f32) = (-97.0, 132.0, -21.0, 166.0)
+const RACE_GROUND: u32 = WORLD_BELL + 1
+const RACE_MID: f32 = -59.0
+/// The lanes with ramps: z, half as wide, half the gap, how long the ramp is, how high, and how many cars stand between.
+const RACE_LANES: [(f32, f32, f32, f32, f32, u32); 2] = [(139.0, 4.5, 4.0, 9.0, 1.9, 3), (157.0, 6.0, 6.0, 13.0, 3.1, 5)]
+/// The lane with the bumps: z and half as wide.
+const RACE_BUMPS: (f32, f32) = (147.5, 2.6)
+const RACE_ENDS: (f32, f32) = (-92.0, -26.0)
+const RACE_ROOF: f32 = 1.28
+const RACE_COLORS: [u32; 8] = [0xD9402A, 0xF0B41C, 0x2F6FB0, 0xE8E6E0, 0x3E8A4C, 0xE77FA6, 0xE8661A, 0x7A4FA0]
+
+pub fn race_in(x: f32, z: f32) -> bool { x > RACE_BOX.0 && x < RACE_BOX.2 && z > RACE_BOX.1 && z < RACE_BOX.3 }
+/// Where wheels may leave the ground.
+pub fn race_near(x: f32, z: f32) -> bool { x > RACE_BOX.0 - 6.0 && x < RACE_BOX.2 + 6.0 && z > RACE_BOX.1 - 6.0 && z < RACE_BOX.3 + 6.0 }
+/// How much higher the ground is there. Over the cars it is as high as their roofs, so that who jumps too short bounces over them.
+pub fn race_high(x: f32, z: f32) -> f32 { race_shape(x, z, RACE_ROOF) }
+fn race_shape(x: f32, z: f32, roof: f32) -> f32 {
+    if !race_in(x, z) { return 0.0 }
+    let d = (x - RACE_MID).abs()
+    for l in RACE_LANES {
+        let side = 1.0 - world_soft(l.1 - 0.4, l.1 + 1.3, (z - l.0).abs())
+        if side <= 0.0 { continue }
+        if d < l.2 - 1.0 { return roof * side }
+        if d < l.2 { return (roof + (l.4 - roof) * (d - l.2 + 1.0)) * side }
+        let t = 1.0 - (d - l.2) / l.3
+        if t > 0.0 { return l.4 * t * (0.35 + 0.65 * t) * side }
+        return 0.0
+    }
+    let side = 1.0 - world_soft(RACE_BUMPS.1 - 0.4, RACE_BUMPS.1 + 1.2, (z - RACE_BUMPS.0).abs())
+    if side > 0.0 && d < 25.0 { return 0.55 * (0.5 + 0.5 * (d * std.f32.TAU / 5.0).cos()) * side }
+    0.0
+}
+/// The ground of it as a shape, finer than the land is, with its edge pushed into the grass.
+pub fn race_ground() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let (wide, long): (u32, u32) = (79, 37)
+    let (dark, pale, worn) = (world_light_of(0x6E4C2E), world_light_of(0xA47C4E), world_light_of(0x8A6440))
+    for j in 0..long { for i in 0..wide {
+        let (x, z) = (RACE_BOX.0 - 1.0 + i.to_f32(), RACE_BOX.1 - 1.0 + j.to_f32())
+        let edge = i == 0 || j == 0 || i + 1 == wide || j + 1 == long
+        let flat = world_base(x, z)
+        let y = flat + race_shape(x, z, 0.0) + (if edge { -0.5f32 } else { 0.02 })
+        let up = kit.vec3(race_shape(x - 0.5, z, 0.0) - race_shape(x + 0.5, z, 0.0), 1.0, race_shape(x, z - 0.5, 0.0) - race_shape(x, z + 0.5, 0.0)).unit()
+        let c = dark.mix(pale, world_patchy(x, z, 5.0)).times(0.85 + 0.3 * world_chance(x, z))
+        // the tracks of who rode here before, and the faces of the ramps paler
+        for l in RACE_LANES { for s in [-0.45f32, 0.3] { if (z - l.0 - s * l.1).abs() < 0.8 { c = c.mix(worn.times(0.7), 0.5) } } }
+        if race_high(x, z) > 0.3 { c = c.mix(pale, 0.45) }
+        let _ = m.painted(kit.vec3(x, y, z), up, c)
+    } }
+    for j in 0..long - 1 { for i in 0..wide - 1 {
+        let a = j * wide + i
+        m.join(a + wide, a + wide + 1, a + 1)
+        m.join(a + wide, a + 1, a)
+    } }
+    m
+}
+
+/// Who rides there all day: a hen on a small motorbike, up and down the lane with the three cars.
+@derive(Copy)
+struct Rival { x: f32, y: f32, was: (f32, f32), up: f32, air: bool, way: f32, lean: f32, lean_was: f32, rolled: f32, flip: f32, flip_was: f32 }
+pub struct Race {
+    rival: Rival, clock: u32
+    /// The longest jump, in metres, and until when they cheer.
+    pub best: f32, cheer: u32
+    /// Which end is next, and when it left the last one.
+    east: bool, since: u32, laps: u32
+    /// Where the last one came down, and when.
+    down: kit.Vec3, down_at: u32
+}
+pub fn race_new() -> Race {
+    Race { rival: Rival { x: -90.0, y: 0.0, was: (-90.0, 0.0), up: 0.0, air: false, way: 1.0, lean: 0.0, lean_was: 0.0, rolled: 0.0, flip: 0.0, flip_was: 0.0 }, clock: 0, best: 0.0, cheer: 0, east: true, since: 0, laps: 0, down: kit.Vec3 {}, down_at: 0 }
+}
+const RIVAL_Z: f32 = 141.2
+fn Rival.rides(mut q: Rival) {
+    let dt = kit.STEP
+    q.was = (q.x, q.y)
+    q.lean_was = q.lean
+    q.flip_was = q.flip
+    let speed: f32 = if q.x < RACE_ENDS.0 + 6.0 || q.x > RACE_ENDS.1 - 6.0 { 5.0 } else { 14.0 }
+    q.x += q.way * speed * dt
+    q.rolled += speed * dt
+    if q.x > RACE_ENDS.1 { q.way = -1.0 }
+    if q.x < RACE_ENDS.0 { q.way = 1.0 }
+    let floor = height(q.x, RIVAL_Z)
+    let climbs = (floor - q.y) / dt
+    if !q.air && q.up - DRIVE_FALLS * dt > climbs + 0.5 { q.air = true }
+    if q.air {
+        q.up -= DRIVE_FALLS * dt
+        q.y += q.up * dt
+        q.flip = (q.flip + 6.4 * dt).min(std.f32.TAU)
+        if q.y <= floor { q.y = floor ; q.air = false ; q.up = 0.0 ; q.flip = 0.0 ; q.flip_was = 0.0 }
+    } else { q.up = climbs.clamp(-9.0, 9.0) ; q.y = floor }
+    q.lean = drive_ease(q.lean, std.f32.atan2(q.up, 14.0) * 0.8, if q.air { 0.06 } else { 0.25 })
+}
+/// One step: who jumped how far, who reached which end. Says how many euros it brought.
+pub fn Race.step(mut a: Race, mut d: Drive, car: u32, clock: u32, mut k: Work, mut v: Village, mut w: Wreck, mut s: kit.Sound) -> u32 {
+    a.clock += 1
+    let near = race_near(d.at.x, d.at.z)
+    a.rival.rides()
+    let q = a.rival
+    let at = kit.vec3(q.x, q.y, RIVAL_Z)
+    if near { s.hold(.Own(PUTT), kit.How { loud: 0.45, pitch: 2.1, at: .Some(at), reach: 45.0, who: .Some(9), fade_out: 0.2 }) }
+    if near && q.air && q.flip < 0.12 { s.play(.Own(SQUAWK), kit.How { loud: 0.7, pitch: 1.3, at: .Some(at), reach: 60.0 }) }
+    let euros: u32 = 0
+    if d.flew > 2.0 {
+        let hard = (d.hard / 9.0).clamp(0.2, 1.0)
+        let half: f32 = if car == MOTO { 0.4 } else { 1.2 }
+        s.play(.Own(CRASH), kit.How { loud: 0.35 + 0.4 * hard, pitch: if car == MOTO { 1.3 } else { 0.7 } })
+        s.play(.Own(BOING), kit.How { loud: 0.6 * hard, pitch: if car == MOTO { 1.2 } else { 0.7 } })
+        if car != MOTO { w.bang = (d.at, 0.8 * hard) }
+        let dice = kit.dice(clock.to_u64(), "lands")
+        for _ in 0..18u32 { let b = dice.range_f32(0.0, 6.28) ; w.throws(d.at.plus(kit.vec3(b.sin() * half, 0.1, b.cos() * half)), kit.vec3(b.sin() * 2.6, dice.range_f32(1.0, 2.8), b.cos() * 2.6), dice.range_f32(0.02, 0.06), LOAM) }
+        a.down = d.at
+        a.down_at = a.clock
+        // on the roofs: too short, and funny
+        let low = race_high(d.at.x, d.at.z)
+        let short = (low - RACE_ROOF).abs() < 0.12 && (d.at.x - RACE_MID).abs() < 5.5
+        let far = d.flew.round().to_u32()
+        if short { k.tells("Boing! Op het dak. Neem een langere aanloop!", true) ; v.laughs += 1 ; s.play(.Own(PLANK), kit.How { loud: 0.8 }) ; d.rises = 4.0 ; d.air = 1 ; d.from_air = d.at ; d.at.y += 0.05 }
+        else if d.flew > 5.0 {
+            a.cheer = a.clock + 150
+            v.laughs += 1
+            s.play(.Own(HEY + a.clock % 3), kit.How { loud: 0.8 })
+            s.play(.Own(MOO), kit.How { loud: 0.7, at: .Some(kit.vec3(RACE_MID, 1.0, 165.0)), reach: 60.0 })
+            if d.flew > a.best + 0.5 {
+                k.tells(if a.best > 0.0 { "Nieuw record: $far meter ver!" } else { "Wauw! $far meter door de lucht!" }, true)
+                a.best = d.flew
+                euros = if d.flew > 12.0 { 2 } else { 1 }
+                s.play(.Own(SHINES), kit.How { loud: 0.7 })
+            } else { k.tells("$far meter! Je record is ${a.best.round().to_u32()}.", true) }
+        }
+    }
+    if !race_in(d.at.x, d.at.z) { a.since = 0 ; return euros }
+    // up and down: the flags at both ends
+    let (first, last) = (d.at.x < RACE_ENDS.0 + 3.0, d.at.x > RACE_ENDS.1 - 3.0)
+    if (a.east && last) || (!a.east && first) {
+        a.laps += 1
+        let took = (a.clock - a.since) / 60
+        s.play(.Own(COIN_RINGS), kit.How { loud: 0.5, pitch: 1.4 })
+        if a.since > 0 && took > 1 && took < 60 && d.flew <= 0.0 { k.tells("$took seconden! Kun je terug nog sneller?", true) }
+        a.east = !a.east
+        a.since = a.clock
+    } else if a.since == 0 && (first || last) { a.since = a.clock ; a.east = first }
+    euros
+}
+/// Where the line leads who has come to jump.
+pub fn Race.goal(a: Race, w: Wreck, car: u32, at: kit.Vec3) -> Option<(kit.Vec3, str)> {
+    if car != MOTO && car != MONSTER { return .None }
+    if race_in(at.x, at.z) { return .Some((kit.vec3(if a.east { RACE_ENDS.1 } else { RACE_ENDS.0 }, 0.0, if at.z < 143.5 { RACE_LANES[0].0 } else if at.z < 150.5 { RACE_BUMPS.0 } else { RACE_LANES[1].0 }), "naar de vlag")) }
+    if car == MONSTER {
+        // first some cars, and then the big ramps
+        let flat: u32 = 0
+        for n in 0..WORLD_CARS.len() { if w.flat[n] { flat += 1 } }
+        if flat < 3 { return .None }
+    }
+    .Some((kit.vec3(RACE_ENDS.0, 0.0, RACE_LANES[1].0), "de springbaan"))
+}
+
+fn tyre_stack(mut p: kit.Picture, x: f32, z: f32, many: u32) {
+    for n in 0..many {
+        let at = kit.vec3(x, 0.17 + 0.32 * n.to_f32(), z)
+        p.add(kit.Thing { shape: .Model(F_TYRE_ROAD), at, turn: kit.turn_about(kit.AHEAD, std.f32.PI * 0.5), size: kit.vec3(0.32, 0.46, 0.46), color: if n % 2 == 1 { kit.rgb(0xFFFFFF) } else { kit.rgb(0xF0563A) } })
+    }
+}
+fn race_flag(mut p: kit.Picture, x: f32, z: f32, color: kit.Color, clock: f32, high: f32) {
+    p.add(kit.Thing { shape: .Cylinder, at: kit.vec3(x, high * 0.5, z), size: kit.vec3(0.07, high, 0.07), color: kit.rgb(0xF2EFE6), rough: 0.5 })
+    for n in 0..4u32 {
+        let u = n.to_f32()
+        let a = 0.35 * (clock * 5.0 - u * 1.1 + x).sin() * (0.4 + 0.3 * u)
+        p.add(kit.Thing { shape: .Box, at: kit.vec3(x + 0.18 + u * 0.33, high - 0.42, z + 0.16 * a * (u + 1.0)), turn: kit.turn_about(kit.UP, a), size: kit.vec3(0.36, 0.7 - 0.06 * u, 0.03), color, rough: 0.8 })
+    }
+}
+/// The cars under the jump, the flags, the tyres along the lanes, who cheers, and the hen.
+pub fn Race.draw(a: Race, mut p: kit.Picture, dirt: Grime) {
+    let c = p.camera
+    if !world_seen(c, kit.vec3(RACE_MID, 1.0, 149.0), 42.0, 230.0) { return }
+    let t = p.time
+    p.add(kit.Thing { shape: .Own(RACE_GROUND), at: kit.Vec3 {}, stuff: .Earth, rough: 0.95, casts: false })
+    let n: u64 = 0
+    for l in RACE_LANES {
+        for k in 0..l.5 {
+            let x = RACE_MID + (k.to_f32() - (l.5 - 1).to_f32() * 0.5) * 2.05
+            for side in 0..(if l.1 > 5.0 { 2u32 } else { 1 }) {
+                let z = l.0 + (if l.1 > 5.0 { side.to_f32() * 4.6 - 2.3 } else { 0.0 })
+                p.add(kit.Thing { shape: .Own(WORLD_CAR), at: kit.vec3(x, 0.02, z), turn: kit.turn_about(kit.UP, if (k + side) % 2 == 0 { 0.03 } else { std.f32.PI }), size: kit.vec3(1.0, 1.0, 1.0), color: kit.rgb(RACE_COLORS[n % 8]), rough: 0.35 })
+                n += 1
+            }
+        }
+        // a board across each lip, in red and white, so that one sees where it ends
+        for s in [-1.0f32, 1.0] { for b in 0..6u32 {
+            let z = l.0 + (b.to_f32() - 2.5) * l.1 / 3.0
+            p.add(kit.Thing { shape: .Box, at: kit.vec3(RACE_MID + s * (l.2 - 0.06), l.4 - 0.16, z), size: kit.vec3(0.10, 0.34, l.1 / 3.0), color: if b % 2 == 0 { kit.rgb(0xD8392B) } else { kit.rgb(0xF4F1E8) }, rough: 0.6 })
+        } }
+        for s in [-1.0f32, 1.0] { for e in [-1.0f32, 1.0] { race_flag(mut p, RACE_MID + s * l.2, l.0 + e * (l.1 + 0.9), if e * s > 0.0 { kit.rgb(0xF0B41C) } else { kit.rgb(0x2F7BD0) }, t, l.4 + 1.9) } }
+    }
+    for x in [RACE_ENDS.0, RACE_ENDS.1] { for z in [133.5f32, 144.4, 150.4, 164.6] { race_flag(mut p, x, z, kit.rgb(0xD8392B), t, 3.6) } }
+    for n in 0..9u32 { let x = -91.0 + n.to_f32() * 8.0 ; if (x - RACE_MID).abs() < 6.0 { continue } ; tyre_stack(mut p, x, 144.6, 1 + n % 3) ; tyre_stack(mut p, x + 3.0, 150.4, 1 + (n + 1) % 3) ; if (x - RACE_MID).abs() > 13.0 { tyre_stack(mut p, x + 1.0, 165.2, 1 + (n + 2) % 3) } }
+    // the gate at the road, with its name on it
+    for s in [-1.0f32, 1.0] { p.add(kit.Thing { shape: .Cylinder, at: kit.vec3(-92.0 + s * 6.0, 2.4, 131.0), size: kit.vec3(0.28, 4.8, 0.28), color: kit.rgb(0xD8392B), rough: 0.5 }) }
+    p.add(kit.Thing { shape: .Box, at: kit.vec3(-92.0, 4.6, 131.0), size: kit.vec3(12.4, 1.1, 0.18), color: kit.rgb(0x1D2B3A), rough: 0.5 })
+    for w in [0.0f32, std.f32.PI] { p.sign(kit.Sign { at: kit.vec3(-92.0, 4.6, if w > 1.0 { 130.88 } else { 131.12 }), turn: kit.turn_about(kit.UP, w), wide: 11.0, high: 0.8, color: SUN, glow: 0.8, text: "SPRINGBAAN" }) }
+    // who watches: they jump when it was a good one
+    let cheers = a.clock < a.cheer
+    let who: [Who; 9] = [.Cow, .Sheep, .Hen, .Dog, .Hen, .Cow, .Hen, .Sheep, .Hen]
+    for n in 0..9u64 {
+        let u = n.to_f32()
+        let hop = if cheers { (0.7 * ((t * 7.0 + u * 1.9).sin())).max(0.0) } else { 0.0 }
+        let at = kit.vec3(RACE_MID - 9.0 + u * 2.3, hop, 165.0 + 0.4 * (u * 2.1).sin())
+        beast_draw(mut p, who[n], at, kit.turn_about(kit.UP, 0.3 * (u * 1.7).sin()), 0.95, n.to_u32() * 3 + 2, cheers, t)
+        if cheers && n % 3 == 0 { says_at(mut p, at.plus(kit.UP.times(1.9)), 4.4, WHITE, match n { 0 => "Boe-ja!", 3 => "Nog een keer!", _ => "Bravo!" }) }
+    }
+    // where it came down
+    if a.down_at > 0 && a.clock - a.down_at < 70 { p.burst(761, "dust", a.down.plus(kit.UP.times(0.2)), (a.clock - a.down_at).to_f32() * kit.STEP, kit.Burst { look: .Smoke, count: 26, speed: 3.0, life: 0.9, size: 0.8, color: kit.rgb(0xB08A5C), bright: 0.8, falls: 0.4 }) }
+    let q = a.rival
+    let k = p.between
+    let at = kit.vec3(glide(q.was.0, q.x, k), glide(q.was.1, q.y, k), RIVAL_Z)
+    if !world_seen(c, at, 3.0, 150.0) { return }
+    let turn = kit.turn_about(kit.RIGHT, glide(q.lean_was, q.lean, k)).then(kit.turn_about(kit.UP, if q.way > 0.0 { -std.f32.PI * 0.5 } else { std.f32.PI * 0.5 }))
+    let o = Place { at, turn }
+    let flip = kit.turn_about(kit.RIGHT, glide(q.flip_was, q.flip, k)).then(turn)
+    let o = Place { at: at.plus(turn.apply(kit.UP.times(0.9))).minus(flip.apply(kit.UP.times(0.9))), turn: flip }
+    let ride = fresh(MOTO)
+    ride.chosen = [2, 1, 1, 0, 0, 0]
+    ride_draw(mut p, ride, o, dirt, Look { far: true, rolled: q.rolled, sees: c.at, clock: t, flies: q.air })
+}

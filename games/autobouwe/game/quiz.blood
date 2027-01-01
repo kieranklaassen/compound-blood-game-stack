@@ -1,0 +1,179 @@
+/// The riddle after the work: something about the vehicle, the load or what was done, or a sum with it. For eight to ten years, Dutch
+/// school. A wrong answer costs nothing, the panel can always be closed, and what is told afterwards is told to everybody.
+namespace game
+
+/// `about`: 0 digging, 1 to 6 the cargo by its number, from 20 on the vehicle. A bar begins a new line.
+struct Riddle { about: u32, asks: str, right: str, wrong: str, other: str, tells: str }
+const RIDDLES: [Riddle; 60] = [
+    Riddle { about: 1, asks: "Waar maken ze glas van?", right: "zand", wrong: "hout", other: "ijs", tells: "Zand wordt zo heet gemaakt dat het smelt.|Als het afkoelt, is het glas." },
+    Riddle { about: 1, asks: "Zand is heel klein geworden ...", right: "steen", wrong: "hout", other: "zout", tells: "Water en wind slijten stenen af.|Na heel lange tijd blijft er zand over." },
+    Riddle { about: 1, asks: "Een kuub zand is een blok van|1 meter lang, breed en hoog.|Hoeveel liter past daarin?", right: "1000 liter", wrong: "100 liter", other: "10 liter", tells: "Een kuub is een kubieke meter.|Dat is precies 1000 liter." },
+    Riddle { about: 1, asks: "Hoe zwaar is een kuub zand ongeveer?", right: "1600 kilo", wrong: "160 kilo", other: "16 kilo", tells: "Dat is net zo zwaar als een auto!|Daarom is een kiepwagen zo sterk." },
+    Riddle { about: 1, asks: "Beton maak je van zand, grind,|water en ...", right: "cement", wrong: "suiker", other: "verf", tells: "Cement plakt alles aan elkaar.|Daarna wordt het zo hard als steen." },
+    Riddle { about: 2, asks: "In Drenthe liggen hunebedden.|Hoe oud zijn die stapels stenen?", right: "5000 jaar", wrong: "500 jaar", other: "50 jaar", tells: "Het zijn graven uit de steentijd.|Ze zijn ouder dan de piramides." },
+    Riddle { about: 2, asks: "Hoe kwamen die grote keien|in Nederland?", right: "met het ijs", wrong: "met de trein", other: "met de wind", tells: "In de ijstijd schoof dik ijs|ze hierheen uit Scandinavië." },
+    Riddle { about: 2, asks: "Welke steen komt uit een vulkaan?", right: "basalt", wrong: "krijt", other: "baksteen", tells: "Basalt is gestolde lava.|Je ziet het vaak op onze dijken." },
+    Riddle { about: 2, asks: "Waarvan bakken ze een baksteen?", right: "klei", wrong: "zand", other: "kalk", tells: "Klei gaat in een heel hete oven.|Dan wordt hij hard en rood of geel." },
+    Riddle { about: 3, asks: "Een pompoen is familie van de ...", right: "komkommer", wrong: "aardappel", other: "appel", tells: "Ook de courgette en de meloen|horen bij die familie." },
+    Riddle { about: 3, asks: "In welk seizoen oogst je pompoenen?", right: "herfst", wrong: "lente", other: "winter", tells: "In mei gaan de zaadjes in de grond.|In september en oktober zijn ze rijp." },
+    Riddle { about: 3, asks: "Hoe zwaar was de zwaarste|pompoen van de wereld?", right: "meer dan|1000 kilo", wrong: "ongeveer|100 kilo", other: "ongeveer|10 kilo", tells: "Dat is zo zwaar als een kleine auto.|Zo'n pompoen drinkt heel veel water." },
+    Riddle { about: 3, asks: "Waarom is een pompoen oranje?", right: "door|caroteen", wrong: "door|de zon", other: "door|de verf", tells: "Caroteen zit ook in wortels.|Je lichaam maakt er vitamine A van." },
+    Riddle { about: 3, asks: "Waar groeit een pompoen?", right: "op de grond", wrong: "in een boom", other: "onder|de grond", tells: "Hij hangt aan een lange rank.|Die kruipt over de grond." },
+    Riddle { about: 4, asks: "Waarom blijft een badeend drijven?", right: "er zit lucht in", wrong: "hij is geel", other: "hij zwemt", tells: "Met lucht erin is hij lichter|dan het water dat hij wegduwt." },
+    Riddle { about: 4, asks: "Wat heeft een echte eend|tussen zijn tenen?", right: "zwemvliezen", wrong: "schubben", other: "veren", tells: "Zwemvliezen werken als peddels.|Zo duwt hij veel water weg." },
+    Riddle { about: 4, asks: "Waarom wordt een echte eend|niet nat?", right: "vet op|zijn veren", wrong: "hij is|heel snel", other: "hij heeft|een jas", tells: "Hij smeert zijn veren in met vet.|Dan rollen de druppels eraf." },
+    Riddle { about: 4, asks: "In 1992 viel een lading|badspeeltjes van een schip. Hoeveel?", right: "bijna 29.000", wrong: "bijna 290", other: "29", tells: "Ze dreven jaren over de oceaan.|Zo leerden we hoe de zee stroomt." },
+    Riddle { about: 5, asks: "Van welk graan bakken we|meestal brood?", right: "tarwe", wrong: "rijst", other: "maïs", tells: "Tarwe wordt gemalen tot meel.|Met water en gist wordt het deeg." },
+    Riddle { about: 5, asks: "Wat is dorsen?", right: "korrels uit|de aren halen", wrong: "graan|water geven", other: "gras|maaien", tells: "Een maaidorser maait en dorst tegelijk.|Vroeger deed je dat met een stok." },
+    Riddle { about: 5, asks: "Waarom moet graan in de silo|droog blijven?", right: "anders gaat|het schimmelen", wrong: "anders gaat|het slapen", other: "anders wordt|het blauw", tells: "Boeren blazen lucht door de silo.|Zo blijft het graan goed." },
+    Riddle { about: 5, asks: "Waar maken ze pasta van?", right: "tarwe", wrong: "aardappel", other: "melk", tells: "Macaroni en spaghetti komen|van harde tarwe." },
+    Riddle { about: 6, asks: "Wat is stro?", right: "stengels|van graan", wrong: "gedroogd|gras", other: "oude|bladeren", tells: "Stro is een warm bed voor de dieren.|Gedroogd gras heet hooi." },
+    Riddle { about: 6, asks: "Wat is hooi?", right: "gedroogd|gras", wrong: "stengels|van graan", other: "fijn|zaagsel", tells: "Koeien, paarden en schapen|eten het in de winter." },
+    Riddle { about: 6, asks: "Hoeveel delen heeft|de maag van een koe?", right: "vier", wrong: "één", other: "tien", tells: "Een koe kauwt haar eten twee keer.|Dat heet herkauwen." },
+    Riddle { about: 6, asks: "Hoeveel drinkt een melkkoe|op een warme dag?", right: "100 liter", wrong: "10 liter", other: "1 liter", tells: "Dat is bijna een heel bad vol!" },
+    Riddle { about: 0, asks: "Hoe haalt een regenworm adem?", right: "door zijn huid", wrong: "door zijn neus", other: "door zijn oren", tells: "Zijn huid moet daarom vochtig blijven.|Een worm maakt de grond luchtig." },
+    Riddle { about: 0, asks: "Iemand die oude spullen opgraaft|is een ...", right: "archeoloog", wrong: "astronaut", other: "acrobaat", tells: "Archeologen graven heel voorzichtig.|Soms met een kwastje!" },
+    Riddle { about: 0, asks: "Hoe lang geleden stierven|de grote dinosaurussen uit?", right: "66 miljoen jaar", wrong: "66 duizend jaar", other: "66 jaar", tells: "Er sloeg een enorme steen|uit de ruimte in op de aarde." },
+    Riddle { about: 0, asks: "Waar staan oude huizen|in Amsterdam op?", right: "op palen", wrong: "op wielen", other: "op ijs", tells: "De bodem is daar slap.|De palen staan diep in hard zand." },
+    Riddle { about: 20, asks: "Waarom heeft een trekker|zulke grote achterwielen?", right: "meer grip", wrong: "meer licht", other: "meer lawaai", tells: "Grote wielen zakken niet zo snel weg.|Zo trekt hij zware dingen." },
+    Riddle { about: 20, asks: "Een motor heeft 100 pk.|Wat betekent pk?", right: "paardenkracht", wrong: "pompkracht", other: "polderkilometer", tells: "Vroeger trokken paarden de ploeg.|Zo meten we nog steeds kracht." },
+    Riddle { about: 21, asks: "Wat duwt de laadbak omhoog?", right: "olie|onder druk", wrong: "een sterke|veer", other: "warme|lucht", tells: "Dat heet hydraulisch.|Een pomp perst olie in de cilinder." },
+    Riddle { about: 21, asks: "Hoe schrijf je het goed?", right: "vrachtwagen", wrong: "vragtwagen", other: "vrachtwaagen", tells: "Een vracht is een lading.|Daarom schrijf je cht." },
+    Riddle { about: 21, asks: "Hoe zeg je het goed?|Gisteren ... ik het zand.", right: "laadde", wrong: "laadte", other: "laaide", tells: "Laden hoort bij de zwakke woorden.|De stam is laad, dus: laadde." },
+    Riddle { about: 22, asks: "Welke twee dingen doet|een maaidorser?", right: "maaien|en dorsen", wrong: "ploegen|en zaaien", other: "wassen|en drogen", tells: "De korrels gaan in de tank.|Het stro valt er achter uit." },
+    Riddle { about: 23, asks: "Hoe zeg je het goed?|Gisteren ... de shovel zand.", right: "schepte", wrong: "schepde", other: "schiep", tells: "Scheppen, schepte, geschept.|De p zit in 't kofschip." },
+    Riddle { about: 23, asks: "Wat is een ander woord|voor shovel?", right: "laadschop", wrong: "graafpan", other: "sneeuwpop", tells: "Shovel is Engels voor schop.|In het Nederlands: laadschop." },
+    Riddle { about: 24, asks: "Waarom heeft een graafmachine|rupsbanden?", right: "hij zakt|minder weg", wrong: "hij rijdt|heel hard", other: "hij wil|vlinder worden", tells: "Rupsbanden verdelen het gewicht|over een groot stuk grond." },
+    Riddle { about: 24, asks: "Hoe heet de lange arm|van een graafmachine?", right: "giek", wrong: "mast", other: "slurf", tells: "De giek, de stick en de bak|bewegen net als jouw arm en hand." },
+    Riddle { about: 24, asks: "Hoe zeg je het goed?|Gisteren ... ik een kuil.", right: "groef", wrong: "graafde", other: "gegraven", tells: "Graven, groef, gegraven.|Het is een sterk werkwoord." },
+    Riddle { about: 25, asks: "Compact betekent ...", right: "klein maar|compleet", wrong: "groot|en lomp", other: "rond|en zacht", tells: "Een compacttrekker past overal tussen.|Handig in een tuin of boomgaard." },
+    Riddle { about: 26, asks: "Wat is het tegenovergestelde|van reusachtig?", right: "piepklein", wrong: "enorm", other: "gigantisch", tells: "Little is Engels voor klein.|Little E is dus kleine E." },
+    Riddle { about: 27, asks: "Welk nummer bel je|bij brand?", right: "112", wrong: "911", other: "144", tells: "112 is voor brandweer, politie|en ambulance. 144 is voor dieren." },
+    Riddle { about: 27, asks: "Wat heeft vuur niet nodig?", right: "water", wrong: "zuurstof", other: "warmte", tells: "Vuur wil brandstof, zuurstof en warmte.|Haal er één weg en het dooft." },
+    Riddle { about: 28, asks: "Hoe zwaar is een echte|monstertruck?", right: "5000 kilo", wrong: "500 kilo", other: "50 kilo", tells: "Dat is zo zwaar als een olifant.|En toch springt hij!" },
+    Riddle { about: 29, asks: "Waar reed de eerste trein|van Nederland heen?", right: "Haarlem", wrong: "Parijs", other: "Groningen", tells: "In 1839 reed hij van Amsterdam|naar Haarlem. Hij heette De Arend." },
+    Riddle { about: 29, asks: "Waarom rollen treinwielen|zo makkelijk?", right: "ijzer op ijzer|is glad", wrong: "de rails|zijn schuin", other: "de wielen|zijn warm", tells: "Er is weinig wrijving.|Daarom remt een trein ook langzaam." },
+    Riddle { about: 30, asks: "Wat kan een helikopter|en een vliegtuig meestal niet?", right: "stilhangen", wrong: "landen", other: "draaien", tells: "De wieken duwen de lucht omlaag.|Zo blijft hij op één plek hangen." },
+    Riddle { about: 30, asks: "Waarom heeft een helikopter|een kleine rotor achterop?", right: "anders tolt|hij rond", wrong: "anders is|hij scheef", other: "voor frisse|lucht", tells: "De grote rotor draait één kant op.|De kleine houdt hem recht." },
+    Riddle { about: 30, asks: "Hoe schrijf je het goed?", right: "helikopter", wrong: "hellikopter", other: "heelikopter", tells: "Helix betekent spiraal,|pteron betekent vleugel." },
+    Riddle { about: 31, asks: "Bakboord is op een schip ...", right: "links", wrong: "rechts", other: "achter", tells: "Bakboord is links en heeft rood licht.|Stuurboord is rechts, met groen licht." },
+    Riddle { about: 31, asks: "Waarom drijft een schip|van zwaar ijzer?", right: "het duwt veel|water weg", wrong: "ijzer is|licht", other: "het water|is sterk", tells: "Een schip is hol, met veel lucht.|Zo weegt het minder dan het water." },
+    Riddle { about: 34, asks: "Waar maken ze asfalt van?", right: "steentjes|en bitumen", wrong: "zand|en water", other: "drop|en suiker", tells: "Bitumen is een kleverige stof uit olie.|Heet is het zacht, koud is het hard." },
+    Riddle { about: 34, asks: "Waarom is een wals zo zwaar?", right: "om de weg|plat te drukken", wrong: "om hard|te rijden", other: "om te|dansen", tells: "Een grote wals weegt 10.000 kilo.|Dat zijn twee olifanten!" },
+    Riddle { about: 34, asks: "Een baksteen voor de straat|heet een ...", right: "klinker", wrong: "medeklinker", other: "knikker", tells: "Hij klinkt als je erop tikt.|A, e, i, o en u zijn ook klinkers!" },
+    Riddle { about: 34, asks: "Waarom ligt er zand|onder de weg?", right: "dan ligt hij|stevig en vlak", wrong: "dan groeit|er gras", other: "voor een|strandgevoel", tells: "Water zakt weg door het zand.|Zo verzakt de weg niet." },
+    Riddle { about: 32, asks: "Hoe gaat een raket omhoog?", right: "hij duwt gas|naar beneden", wrong: "hij klapt|met vleugels", other: "hij wordt|gegooid", tells: "Actie is reactie: gas omlaag,|dus de raket omhoog." },
+    Riddle { about: 32, asks: "Wanneer liep de eerste mens|op de maan?", right: "1969", wrong: "1869", other: "2009", tells: "Dat was Neil Armstrong.|Zijn voetstappen staan er nog." },
+    Riddle { about: 32, asks: "Welke Nederlander was|in de ruimte?", right: "André Kuipers", wrong: "Max|Verstappen", other: "Vincent|van Gogh", tells: "André Kuipers woonde een half jaar|in het ruimtestation ISS." },
+]
+
+pub struct Quiz {
+    open: bool, answered: bool
+    asks: str, answers: [str; 3], right: u64, tells: str
+    tried: [bool; 3]
+    opened: u32
+    /// How many there were, and which were asked: a round goes by before one comes again.
+    pub count: u32
+    asked: Vec<bool>
+}
+pub fn quiz_new() -> Quiz { Quiz { open: false, answered: false, asks: "", answers: ["", "", ""], right: 0, tells: "", tried: [false, false, false], opened: 0, count: 0, asked: [false for _ in 0..RIDDLES.len()] } }
+pub fn Quiz.is_open(q: Quiz) -> bool { q.open }
+
+/// A sum with what was just done: tables, dividing, weights and money.
+fn quiz_sum(car: u32, what: Cargo, n: u32, mut r: std.rand.Rng) -> (str, u32, u32, u32, str, str) {
+    let (a, b) = (3 + r.below(7).to_u32(), 3 + r.below(7).to_u32())
+    let load = if what == .Nothing { "aarde" } else { cargo_name(what) }
+    match n % 5 {
+        0 => ("Een shovel schept ${a} keer.|In elke schep zit ${b * 10} kilo.|Hoeveel kilo is dat samen?", a * b * 10, a * b, (a + b) * 10, "${a} × ${b} = ${a * b}.|Dus ${a} × ${b * 10} = ${a * b * 10}.", " kilo")
+        1 => ("${a * b} volle kruiwagens gaan|in ${a} aanhangers, in elk evenveel.|Hoeveel in elke aanhanger?", b, b + 2, a * b - a, "${a * b} : ${a} = ${b}.|Want ${a} × ${b} = ${a * b}.", "")
+        2 => ("Een lading is ${a} ton ${load}.|Een ton is 1000 kilo.|Hoeveel kilo is dat?", a * 1000, a * 100, a * 10, "Ton is een maat voor zware dingen.|Een kleine auto weegt ongeveer 1 ton.", " kilo")
+        3 => ("Je rijdt ${a} ritten van ${b * 5} minuten.|Hoeveel minuten ben je onderweg?", a * b * 5, a * b * 5 + 10, a + b * 5, "${a} × ${b * 5} = ${a * b * 5}.|60 minuten is een uur.", " min")
+        _ => ("Een kuub kost ${b * 4} euro.|Je koopt een halve kuub.|Hoeveel betaal je?", b * 2, b * 4, b * 3, "Een half is de helft.|${b * 4} : 2 = ${b * 2}.", " euro")
+    }
+}
+/// Opens with a question about the load, about the vehicle, or a sum, by turns.
+pub fn Quiz.offer(mut q: Quiz, car: u32, what: Cargo, clock: u32) {
+    let r = kit.dice((clock * 7 + q.count).to_u64(), "quiz")
+    q.open = true
+    q.answered = false
+    q.tried = [false, false, false]
+    q.opened = clock
+    let turn = q.count % 3
+    q.count += 1
+    let answers: [str; 3] = ["", "", ""]
+    let first = r.below(3)
+    let step = 1 + r.below(2)
+    q.right = first
+    if turn == 2 {
+        let it = quiz_sum(car, what, q.count / 3 + car, mut r)
+        q.asks = it.0
+        q.tells = it.4
+        answers[first] = "${it.1}${it.5}"
+        answers[(first + step) % 3] = "${it.2}${it.5}"
+        answers[(first + step * 2) % 3] = "${it.3}${it.5}"
+        q.answers = answers
+        return
+    }
+    let about = if turn == 0 { what.number() } else { car + 20 }
+    // one of these that was not asked yet; when all were, the round begins again
+    let all: Vec<u64> = []
+    for n in 0..RIDDLES.len() { if RIDDLES[n].about == about && !q.asked[n] { all.push(n) } }
+    if all.len() == 0 { for n in 0..RIDDLES.len() { if RIDDLES[n].about == about { q.asked[n] = false ; all.push(n) } } }
+    if all.len() == 0 { all.push(0) }
+    let n = all[r.below(all.len())]
+    q.asked[n] = true
+    let it = RIDDLES[n]
+    q.asks = it.asks.clone()
+    q.tells = it.tells.clone()
+    answers[first] = it.right.clone()
+    answers[(first + step) % 3] = it.wrong.clone()
+    answers[(first + step * 2) % 3] = it.other.clone()
+    q.answers = answers
+}
+/// One step of the panel. Says how many euros it brings: two at once right, one after another try.
+pub fn Quiz.step(mut q: Quiz, i: kit.Input, click: u32, clock: u32, mut s: kit.Sound) -> u32 {
+    if !q.open || !i.pressed(click) || clock < q.opened + 24 { return 0 }
+    if q.answered { if shop_over(i.now, SHOP_FINE) { q.open = false ; s.play(.Own(PRESS), kit.How {}) } ; return 0 }
+    for n in 0..3u64 {
+        if q.tried[n] || !shop_over(i.now, SHOP_ANSWER[n]) { continue }
+        if n != q.right { q.tried[n] = true ; s.play(.Own(WRONG_ANSWER), kit.How { loud: 0.6 }) ; return 0 }
+        q.answered = true
+        q.opened = clock
+        s.play(.Own(RIGHT_ANSWER), kit.How { loud: 0.8 })
+        return if q.tried[0] || q.tried[1] || q.tried[2] { 1 } else { 2 }
+    }
+    if shop_over(i.now, SHOP_CLOSE) { q.open = false ; s.play(.Own(PRESS), kit.How {}) }
+    0
+}
+const QUIZ_BULB: str = "M50 6 A30 30 0 0 0 32 60 Q38 66 38 72 H62 Q62 66 68 60 A30 30 0 0 0 50 6 Z M39 77 H61 V83 H39 Z M42 87 H58 L54 95 H46 Z"
+pub fn Quiz.draw(q: Quiz, mut p: kit.Picture, clock: u32) {
+    if !q.open { return }
+    let grows = ((clock - q.opened).to_f32() / 14.0).min(1.0)
+    p.words.box(.Middle, 0.0, 0.0, 96.0 * (0.92 + 0.08 * grows), 96.0 * (0.92 + 0.08 * grows), 5.0, SHOP_BACK.faded(0.96))
+    p.words.icon(.Middle, -40.0, -39.5, 10.0, SHOP_SUN, QUIZ_BULB)
+    if q.answered {
+        shop_line(mut p.words, 0.0, -37.0, 7.6, 66.0, SHOP_SUN, "Goed zo!")
+        shop_line(mut p.words, 0.0, -21.0, 7.4, 88.0, SHOP_WHITE, q.answers[q.right].replace("|", " "))
+        p.words.box(.Middle, 0.0, 3.5, 88.0, 30.0, 4.0, SHOP_DIM)
+        shop_line(mut p.words, 0.0, -6.0, 4.4, 80.0, SHOP_SUN, "Weetje")
+        let lines = q.tells.split("|")
+        for n in 0..lines.len() { shop_line(mut p.words, 0.0, 2.0 + n.to_f32() * 6.6, 5.0, 84.0, SHOP_WHITE, lines[n]) }
+        shop_button(mut p.words, SHOP_FINE, SHOP_BLUE, SHOP_WHITE, 6.4, "Verder rijden")
+        return
+    }
+    shop_line(mut p.words, 0.0, -39.5, 6.6, 62.0, SHOP_SUN, "Raadsel")
+    p.words.box(.Middle, SHOP_CLOSE[0], SHOP_CLOSE[1], SHOP_CLOSE[2], SHOP_CLOSE[3], 3.0, SHOP_DIM)
+    p.words.icon(.Middle, SHOP_CLOSE[0], SHOP_CLOSE[1], 6.0, SHOP_WHITE, SHOP_CROSS)
+    let lines = q.asks.split("|")
+    let top = -14.0 - (lines.len() - 1).to_f32() * 4.2
+    for n in 0..lines.len() { shop_line(mut p.words, 0.0, top + n.to_f32() * 8.4, 6.2, 88.0, SHOP_WHITE, lines[n]) }
+    if q.tried[0] || q.tried[1] || q.tried[2] { shop_line(mut p.words, 0.0, 12.0, 4.8, 88.0, SHOP_SUN, "Dat is het niet. Probeer het nog eens!") }
+    for n in 0..3u64 {
+        let at = SHOP_ANSWER[n]
+        let dim = q.tried[n]
+        p.words.box(.Middle, at[0], at[1] + 0.9, at[2], at[3], 3.0, (if dim { SHOP_DIM } else { SHOP_BLUE }).mix(kit.Color { r: 0, g: 0, b: 0 }, 0.45))
+        p.words.box(.Middle, at[0], at[1], at[2], at[3], 3.0, if dim { SHOP_DIM } else { SHOP_BLUE })
+        let rows = q.answers[n].split("|")
+        for m in 0..rows.len() { shop_line(mut p.words, at[0], at[1] + (m.to_f32() - (rows.len() - 1).to_f32() * 0.5) * 6.0, 5.4, 26.0, if dim { SHOP_WHITE.faded(0.3) } else { SHOP_WHITE }, rows[m]) }
+    }
+}

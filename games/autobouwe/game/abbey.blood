@@ -1,0 +1,196 @@
+/// The abbey in town, after the abbey of Berne in Heeswijk, where men in white live: a church, a tower with three bells that hang free,
+/// a gate one looks through, and a garden with a covered walk round it. Whoever stops before the tower can pull the rope.
+namespace game
+
+/// Where the tower stands, and where one has to be to reach the rope.
+const TOWER: (f32, f32) = (97.0, -40.5)
+const ROPE: (f32, f32) = (98.6, -36.9)
+/// The three bells: where they hang from the middle of the tower, how large, and how fast they swing: a large one takes its time.
+const BELLS: [(f32, f32, f32); 3] = [(-1.45, 1.35, 5.6), (0.10, 1.12, 7.2), (1.40, 0.92, 9.0)]
+const BELLS_AT: f32 = 15.3
+
+@derive(Copy)
+struct Swings { lean: f32, was: f32, fast: f32, struck: u32 }
+pub struct Abbey { bells: [Swings; 3], next: u64, pub clock: u32, pub rung: u32, first: u32, look: f32, look_was: f32, pull: f32, pull_was: f32 }
+pub fn abbey_new() -> Abbey { let still = Swings { lean: 0.0, was: 0.0, fast: 0.0, struck: 0 } ; Abbey { bells: [still, still, still], next: 0, clock: 0, rung: 0, first: 0, look: 0.0, look_was: 0.0, pull: 0.0, pull_was: 0.0 } }
+/// Whether the rope is in reach.
+pub fn Abbey.near(_a: Abbey, at: kit.Vec3) -> bool { (at.x - ROPE.0).abs() < 8.5 && at.z > -38.5 && at.z < -25.5 }
+pub fn Abbey.rings(a: Abbey) -> bool { a.rung > 0 && a.clock - a.rung < 260 }
+/// A pull at the rope: the next bell gets a push the way it goes. Who pulls in time makes them swing high.
+pub fn Abbey.pulls(mut a: Abbey) {
+    let q = a.bells[a.next]
+    q.fast = (q.fast + (if q.fast < 0.0 { -2.3f32 } else { 2.3 })).clamp(-3.4, 3.4)
+    a.bells[a.next] = q
+    a.next = (a.next + 1) % 3
+    if !a.rings() { a.first = a.clock }
+    a.rung = std.num.max(a.clock, 1)
+    a.pull = 1.0
+}
+/// One step: they swing out, and the clapper strikes at the end of each swing.
+pub fn Abbey.step(mut a: Abbey, at: kit.Vec3, mut v: Village, mut s: kit.Sound) {
+    a.clock += 1
+    a.look_was = a.look
+    a.pull_was = a.pull
+    a.look = glide(a.look, if a.near(at) && a.rings() && a.clock - a.rung < 170 { 1.0 } else { 0.0 }, 0.045)
+    a.pull = a.pull * 0.93
+    // the brothers sing in their church; one hears it from the street
+    let off = at.minus(kit.vec3(94.0, 0.0, -50.0))
+    if off.x * off.x + off.z * off.z < 55.0 * 55.0 { s.hold(.Own(MONKS_SING), kit.How { loud: if a.rings() { 0.25 } else { 0.8 }, at: .Some(kit.vec3(94.2, 4.0, -50.0)), reach: 50.0, fade_in: 1.5, fade_out: 1.5 }) }
+    for k in 0..3u64 {
+        let q = a.bells[k]
+        q.was = q.lean
+        let before = q.fast
+        q.fast += (-(BELLS[k].2) * q.lean.sin() - 0.16 * q.fast) * kit.STEP
+        q.lean += q.fast * kit.STEP
+        if before * q.fast < 0.0 && q.lean.abs() > 0.22 {
+            q.struck = a.clock
+            s.play(.Own(CHURCH_BELL + k.to_u32()), kit.How { loud: (0.30 + 0.7 * q.lean.abs()).min(1.0), at: .Some(kit.vec3(TOWER.0, 8.0, TOWER.1)), reach: 260.0 })
+            v.hears_bells(k.to_u32())
+        }
+        if q.lean.abs() < 0.004 && q.fast.abs() < 0.01 { q.lean = 0.0 ; q.fast = 0.0 }
+        a.bells[k] = q
+    }
+}
+/// While they ring one looks up at the tower.
+pub fn Abbey.camera(a: Abbey, c: kit.Camera, k: f32) -> kit.Camera {
+    let u = glide(a.look_was, a.look, k)
+    if u < 0.004 { return c }
+    kit.camera(c.at.mix(kit.vec3(106.0, 2.4, -24.0), u), c.at.plus(c.ahead.times(12.0)).mix(kit.vec3(98.6, 9.4, -39.0), u), 52.0 + 14.0 * u)
+}
+pub fn Abbey.draw(a: Abbey, mut p: kit.Picture) {
+    let k = p.between
+    let at = kit.vec3(TOWER.0, WORLD_KERB, TOWER.1)
+    if !world_seen(p.camera, at.plus(kit.UP.times(9.0)), 16.0, 260.0) { return }
+    let bronze = kit.rgb(0xA8763A)
+    let dark = kit.rgb(0x3A2A1E)
+    for n in 0..3u64 {
+        let q = a.bells[n]
+        let lean = glide(q.was, q.lean, k)
+        let (x, size, _) = BELLS[n]
+        let turn = kit.turn_about(kit.RIGHT, lean)
+        let hub = at.plus(kit.vec3(x, BELLS_AT, 0.0))
+        // the yoke, the bell under it, and the clapper that comes a little later
+        p.add(kit.Thing { shape: .Box, at: hub, turn, size: kit.vec3(size * 0.95, 0.20, 0.24), color: dark, rough: 0.8 })
+        p.add(kit.Thing { shape: .Own(WORLD_BELL), at: hub.minus(turn.apply(kit.UP.times(0.10))), turn, size: kit.vec3(size, size, size), color: bronze, metal: 1.0, rough: 0.34 })
+        let hangs = kit.turn_about(kit.RIGHT, (lean * 1.45).clamp(-1.6, 1.6))
+        p.add(kit.Thing { shape: .Ball, at: hub.minus(turn.apply(kit.UP.times(0.15))).minus(hangs.apply(kit.UP.times(size * 1.12))), size: kit.vec3(0.22, 0.26, 0.22).times(size), color: dark, metal: 1.0, rough: 0.5 })
+    }
+    // the rope, with its soft red grip
+    let low = 1.15 - 0.65 * glide(a.pull_was, a.pull, k)
+    let rope = kit.vec3(ROPE.0, 0.0, ROPE.1)
+    let sway = 0.05 * (p.time * 1.3).sin()
+    p.add(kit.Thing { shape: .Cylinder, at: rope.plus(kit.UP.times((low + 12.6) * 0.5)), turn: kit.turn_about(kit.AHEAD, sway * 0.08), size: kit.vec3(0.055, 12.6 - low, 0.055), color: kit.rgb(0xD9B878), rough: 0.9 })
+    p.add(kit.Thing { shape: .Cylinder, at: rope.plus(kit.vec3(sway * 0.4, low + 0.45, 0.0)), size: kit.vec3(0.14, 0.95, 0.14), color: kit.rgb(0xC23A2C), rough: 0.9 })
+    // the beam it runs over
+    p.add(kit.Thing { shape: .Box, at: kit.vec3(ROPE.0, 12.7, ROPE.1 - 0.4), size: kit.vec3(0.16, 0.16, 1.3), color: dark, rough: 0.8 })
+    // white doves fly up at the first stroke, go round, and come home
+    let age = (a.clock - a.first).to_f32() * kit.STEP
+    if a.first > 0 && age < 15.0 { for n in 0..9u32 {
+        let late = age - 0.12 * n.to_f32()
+        if late <= 0.0 { continue }
+        let own = n.to_f32() * 0.7
+        let wide = 10.0 * (late.min(15.0) / 15.0 * std.f32.PI).sin().max(0.0) + 0.6
+        let round = own + late * (0.75 + 0.03 * n.to_f32())
+        let spot = at.plus(kit.vec3(round.cos() * wide, BELLS_AT - 0.5 + 0.30 * wide + 0.6 * (late * 1.7 + own).sin(), round.sin() * wide))
+        let turn = kit.turn_about(kit.UP, std.f32.PI - round)
+        let flaps = 0.9 * (late * 15.0 + own).sin()
+        let white = kit.rgb(0xF7F6F2)
+        p.add(kit.Thing { shape: .Ball, at: spot, turn, size: kit.vec3(0.20, 0.18, 0.46), color: white, rough: 0.8 })
+        for s in [1.0f32, -1.0] { let w = kit.turn_about(kit.AHEAD, -s * flaps).then(turn) ; p.add(kit.Thing { shape: .Box, at: spot.plus(w.apply(kit.vec3(s * 0.30, 0.03, 0.0))), turn: w, size: kit.vec3(0.52, 0.02, 0.22), color: white, rough: 0.8 }) }
+    } }
+    if at.minus(p.camera.at).length() < 48.0 && age > 4.0 || a.first == 0 && at.minus(p.camera.at).length() < 48.0 { says_at(mut p, kit.vec3(107.1, 8.6, -39.0), 4.4, WHITE, "Abdij van Berne") }
+}
+
+// ---- the stones --------------------------------------------------------------------------------------------------------------
+
+/// A bell one metre high, its top at 0, with a lip.
+fn world_bell() -> kit.Mesh {
+    let m = kit.Mesh.new()
+    let light = kit.vec3(1.0, 1.0, 1.0)
+    // cast in one: a crown, a shoulder, raised rings round the waist, and a thick rim where the clapper strikes
+    let dull = kit.vec3(0.62, 0.72, 0.62)
+    let rows: [(f32, f32, f32); 19] = [(0.10, 0.05, 0.6), (0.02, 0.10, 0.7), (0.0, 0.20, 0.8), (-0.04, 0.29, 1.0), (-0.12, 0.335, 1.0), (-0.16, 0.345, 0.7), (-0.175, 0.365, 1.1), (-0.20, 0.365, 1.1), (-0.215, 0.35, 0.7), (-0.40, 0.375, 1.0), (-0.58, 0.41, 0.95), (-0.70, 0.45, 0.8), (-0.715, 0.475, 1.1), (-0.745, 0.482, 1.1), (-0.76, 0.475, 0.7), (-0.87, 0.55, 1.0), (-0.95, 0.63, 1.15), (-0.985, 0.645, 1.1), (-1.0, 0.61, 0.6)]
+    for k in 0..18u64 { let (a, b) = (rows[k], rows[k + 1]) ; world_bar(mut m, kit.vec3(0.0, a.0, 0.0), kit.vec3(0.0, b.0, 0.0), a.1, b.1, 28, dull.mix(light, a.2.min(1.0)), dull.mix(light, b.2.min(1.0))) }
+    m
+}
+/// A row of pointed windows with a buttress between them: the covered walk and the church.
+fn abbey_row(mut w: WorldSet, g: WorldSpot, z: f32, half: f32, many: u32, y: f32, wide: f32, high: f32, stone: kit.Vec3, brick: kit.Vec3) {
+    let lead = world_light_of(0x4A4E50)
+    let step = half * 2.0 / many.to_f32()
+    for n in 0..many {
+        let x = -half + step * (n.to_f32() + 0.5)
+        world_window(mut w, g, z, x, y, wide, high, lead, 2)
+        // the point of the arch, in stone
+        for k in 0..4u32 { let h = wide * 0.5 * (1.0 - k.to_f32() * 0.25) ; w.block(WORLD_PLAIN, g, world_v(x - h - 0.06, y + high + k.to_f32() * wide * 0.17, z - 0.08), world_v(x + h + 0.06, y + high + (k + 1).to_f32() * wide * 0.17, z), stone, 0.9) }
+        if n > 0 { let b = x - step * 0.5 ; w.block(WORLD_BRICK, g, world_v(b - 0.22, -0.2, z - 0.38), world_v(b + 0.22, y + high * 0.85, z), brick, 0.65) }
+    }
+}
+fn abbey_round(t: f32, r: f32, y: f32) -> kit.Vec3 { world_v(t.cos() * r, y, t.sin() * r) }
+fn world_abbey(mut w: WorldSet) {
+    let brick = world_light_of(0x8E5A46)
+    let stone = world_light_of(0xCDC4AE)
+    let slate = world_light_of(0x4B525A)
+    // the walk round the garden: behind, and along the right
+    w.here(109.9, -64.0)
+    let back = world_quarter(109.9, WORLD_KERB, -64.0, 2)
+    world_gabled(mut w, WORLD_BRICK, back, 15.2, 6.0, 5.4, 3.4, brick)
+    world_roof(mut w, back, 15.2, 6.0, 5.4, 3.4, slate, 0.3)
+    w.here(114.5, -50.5)
+    let right = world_quarter(114.5, WORLD_KERB, -50.5, 1)
+    world_gabled(mut w, WORLD_BRICK, right, 21.0, 6.0, 5.4, 3.4, brick)
+    world_roof(mut w, right, 21.0, 6.0, 5.4, 3.4, slate, 0.3)
+    for (f, half, many) in [(back, 7.2f32, 6u32), (right, 10.0, 8)] { for s in [0u32, 2] {
+        let g = f.side(s)
+        abbey_row(mut w, g, -3.0, half, many, 0.8, 1.25, 1.55, stone, brick)
+        for n in 0..many { let x = -half + half * 2.0 * (n.to_f32() + 0.5) / many.to_f32() ; world_window(mut w, g, -3.0, x, 3.75, 0.8, 1.0, world_light_of(WORLD_FRAME), 2) }
+    } }
+    // the end of the right wing, to the street
+    for s in [1u32, 3] { let g = right.side(s) ; for x in [-1.6f32, 1.6] { world_window(mut w, g, -10.5, x, 0.9, 1.2, 1.9, stone, 2) } ; world_window(mut w, g, -10.5, 0.0, 4.4, 1.3, 2.0, stone, 2) }
+    // the gate: two legs, an arch between them, a room above, and a stepped gable to the street
+    w.here(107.1, -42.0)
+    let f = world_quarter(107.1, WORLD_KERB, -42.0, 2)
+    for s in [-1.0f32, 1.0] { let (a, b) = (s * 1.8, s * 4.4) ; w.block(WORLD_BRICK, f, world_v(a.min(b), -0.3, -2.5), world_v(a.max(b), 4.1, 2.5), brick, 0.62) }
+    for k in 0..6u32 {
+        let (u0, u1) = (k.to_f32() / 6.0, (k + 1).to_f32() / 6.0)
+        let open = 1.8 * (1.0 - u1 * u1).max(0.0).sqrt()
+        for s in [-1.0f32, 1.0] { let (a, b) = (s * open, s * 1.8) ; w.block(WORLD_PLAIN, f, world_v(a.min(b), 2.7 + 1.4 * u0, -2.56), world_v(a.max(b), 2.7 + 1.4 * u1, 2.56), stone, 0.9) ; w.under(WORLD_PLAIN, f, world_v(a.min(b), 2.7 + 1.4 * u0, -2.56), world_v(a.max(b), 2.7 + 1.4 * u1, 2.56), stone.times(0.55)) }
+    }
+    w.block(WORLD_BRICK, f, world_v(-4.4, 4.1, -2.5), world_v(4.4, 7.0, 2.5), brick, 0.9)
+    w.under(WORLD_PLAIN, f, world_v(-1.8, 4.1, -2.5), world_v(1.8, 7.0, 2.5), stone.times(0.4))
+    w.block(WORLD_PLAIN, f, world_v(-4.5, 4.3, -2.6), world_v(4.5, 4.5, 2.6), stone, 0.9)
+    for s in [1u32, 3] { let g = f.side(s) ; w.face(WORLD_BRICK, [g.p(2.5, 7.0, -4.4), g.p(-2.5, 7.0, -4.4), g.p(0.0, 9.6, -4.4), g.p(0.0, 9.6, -4.4)], brick, brick) }
+    world_roof(mut w, f, 8.8, 5.0, 7.0, 2.6, slate, 0.3)
+    for s in [0u32, 2] {
+        let g = f.side(s)
+        for k in 0..6u32 { let h = 3.2 - k.to_f32() * 0.55 ; let y = 7.0 + k.to_f32() * 0.62 ; w.block(WORLD_BRICK, g, world_v(-h, y, -2.62), world_v(h, y + 0.62, -2.20), brick, 0.95) ; w.block(WORLD_PLAIN, g, world_v(-h - 0.05, y + 0.56, -2.68), world_v(h + 0.05, y + 0.66, -2.16), stone, 0.9) }
+        for x in [-2.6f32, 0.0, 2.6] { world_window(mut w, g, -2.5, x, 5.0, 1.0, 1.4, stone, 2) }
+        world_window(mut w, g, -2.62, 0.0, 7.6, 0.9, 1.3, stone, 2)
+    }
+    w.bar(WORLD_PLAIN, f.p(0.0, 10.7, 2.4), f.p(0.0, 12.0, 2.4), 0.05, 0.04, 5, world_light_of(0xC79A34))
+    w.bar(WORLD_PLAIN, f.p(-0.35, 11.6, 2.4), f.p(0.35, 11.6, 2.4), 0.04, 0.04, 5, world_light_of(0xC79A34))
+    // the garden: a cross of paths, low box hedges, a well, and herbs in beds
+    w.here(107.1, -52.0)
+    let g = world_spot(107.1, WORLD_KERB, -52.0, 0.0)
+    let gravel = world_light_of(0xC9BC9C)
+    w.block(WORLD_SLAB, g, world_v(-1.1, 0.0, -9.0), world_v(1.1, 0.05, 23.0), gravel, 1.0)
+    w.block(WORLD_SLAB, g, world_v(-4.3, 0.0, -1.1), world_v(4.3, 0.045, 1.1), gravel, 1.0)
+    for (sx, sz) in [(1.0f32, 1.0f32), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+        let (cx, cz) = (sx * 2.8, sz * 4.2)
+        for k in 0..5u32 { for e in [-1.0f32, 1.0] { world_bush(mut w, g.p(cx + e * 1.35, 0.28, cz - 2.4 + k.to_f32() * 1.2), kit.vec3(0.46, 0.62, 1.3), 7) } }
+        for k in 0..5u32 { let tone = world_light_of([0x9A6BC8u32, 0xE0574A, 0xF2C23A, 0xE88AB8, 0x7FB04A][k.to_u64()]) ; w.block(WORLD_PLAIN, g, world_v(cx - 0.75, 0.0, cz - 2.2 + k.to_f32() * 0.9), world_v(cx + 0.75, 0.36, cz - 1.8 + k.to_f32() * 0.9), tone, 0.6) }
+    }
+    for k in 0..10u32 {
+        let (a, b) = (k.to_f32() * std.f32.TAU / 10.0, (k + 1).to_f32() * std.f32.TAU / 10.0)
+        let (a0, b0, a1, b1) = (abbey_round(a, 0.85, 0.0), abbey_round(b, 0.85, 0.0), abbey_round(a, 0.85, 0.85), abbey_round(b, 0.85, 0.85))
+        w.face(WORLD_SLAB, [g.p(b0.x, 0.0, b0.z), g.p(a0.x, 0.0, a0.z), g.p(a1.x, 0.85, a1.z), g.p(b1.x, 0.85, b1.z)], stone.times(0.7), stone)
+        let (a2, b2) = (abbey_round(a, 0.60, 0.85), abbey_round(b, 0.60, 0.85))
+        w.face(WORLD_SLAB, [g.p(b1.x, 0.85, b1.z), g.p(a1.x, 0.85, a1.z), g.p(a2.x, 0.85, a2.z), g.p(b2.x, 0.85, b2.z)], stone, stone)
+        w.face(WORLD_PLAIN, [g.p(a2.x, 0.85, a2.z), g.p(b2.x, 0.85, b2.z), g.p(b2.x * 0.05, 0.4, b2.z * 0.05), g.p(a2.x * 0.05, 0.4, a2.z * 0.05)], stone.times(0.3), stone.times(0.1))
+    }
+    for s in [-1.0f32, 1.0] { w.bar(WORLD_WOOD, g.p(s * 0.75, 0.8, 0.0), g.p(s * 0.75, 2.2, 0.0), 0.07, 0.07, 6, world_light_of(0x6A4A2C)) }
+    w.bar(WORLD_WOOD, g.p(-0.95, 2.2, 0.0), g.p(0.95, 2.2, 0.0), 0.07, 0.07, 6, world_light_of(0x6A4A2C))
+    // the way from the street to the tower and the gate, and low hedges beside it
+    let y = world_spot(97.0, WORLD_KERB, -36.0, 0.0)
+    w.here(97.0, -36.0)
+    w.block(WORLD_SLAB, y, world_v(-3.0, 0.0, -1.6), world_v(4.0, 0.045, 1.0), gravel, 1.0)
+}

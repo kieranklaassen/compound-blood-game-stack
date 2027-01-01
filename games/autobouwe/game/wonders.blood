@@ -1,0 +1,739 @@
+/// The four that need no road: a train on its ring, a helicopter with a winch, a tug on the lake, and a rocket that always comes down
+/// the wrong way. And the hens, who have a rocket of their own.
+namespace game
+
+pub fn is_wonder(car: u32) -> bool { car >= TRAIN && car <= ROCKET }
+
+@derive(Copy, Eq)
+enum StrayDoes { Waits, Hangs, Floats, Home }
+/// An animal where it can't get away: what it is, where it stands, and where it belongs.
+@derive(Copy)
+struct Stray { who: Who, at: kit.Vec3, was: kit.Vec3, home: (f32, f32), does: StrayDoes, since: u32 }
+/// Somebody who comes down under an umbrella.
+@derive(Copy)
+struct Brolly { who: Who, at: kit.Vec3, was: kit.Vec3, since: u32, seed: u32 }
+/// A giant duck on the lake.
+@derive(Copy)
+struct Toy { at: kit.Vec3, was: kit.Vec3, vel: kit.Vec3, yaw: f32, back: u32 }
+/// Somebody who hops from one place to another.
+@derive(Copy)
+struct Hopper { who: Who, from: kit.Vec3, to: kit.Vec3, since: u32 }
+
+pub struct Wonder {
+    pub clock: u32
+    /// How far along the rail, and what the machine does now, since when.
+    far: f32, pub stage: u32, since: u32
+    at: kit.Vec3, yaw: f32, pitch: f32, roll: f32, speed: f32, spin: f32
+    /// The winch: how much rope is out, and whom it holds.
+    rope: f32, rope_was: f32, held: Option<u64>, lowers: bool, strays: [Stray; 3]
+    toys: Vec<Toy>, pub deck: u32, net: f32, caught: bool
+    riders: Vec<Who>, from: u64, trip: u32, hops: Vec<Hopper>
+    floats: Vec<Brolly>
+    hens: f32, hens_was: f32, hens_line: u32
+    pub fresh: bool
+}
+const STRAYS: [(u32, f32, f32, f32, f32); 3] = [(0, -20.0, -42.5, -43.0, -10.0), (1, 141.0, -14.0, 21.0, -15.0), (2, 124.0, 144.0, -72.0, -2.0)]
+fn stray_new(n: u64) -> Stray {
+    let s = STRAYS[n]
+    let at = kit.vec3(s.1, height(s.1, s.2) + (if n == 1 { 6.45f32 } else { 0.0 }), s.2)
+    Stray { who: match s.0 { 0 => .Cow, 1 => .Sheep, _ => .Dog }, at, was: at, home: (s.3, s.4), does: .Waits, since: 0 }
+}
+fn toy_new(n: u32) -> Toy {
+    let a = n.to_f32() * 0.698 + 0.3
+    let far = if n % 2 == 0 { 0.52f32 } else { 0.70 }
+    let at = kit.vec3(WORLD_LAKE[0] + a.cos() * WORLD_LAKE[2] * far, WORLD_WATER, WORLD_LAKE[1] + a.sin() * WORLD_LAKE[3] * far)
+    Toy { at, was: at, vel: kit.Vec3 {}, yaw: a * 5.0, back: 0 }
+}
+pub fn wonder_new(car: u32) -> Wonder {
+    let toys: Vec<Toy> = []
+    for n in 0..9u32 { toys.push(toy_new(n)) }
+    let w = Wonder { clock: 0, far: 0.0, stage: 0, since: 0, at: kit.Vec3 {}, yaw: 0.0, pitch: 0.0, roll: 0.0, speed: 0.0, spin: 0.0, rope: 0.0, rope_was: 0.0, held: .None, lowers: false, strays: [stray_new(0), stray_new(1), stray_new(2)], toys, deck: 0, net: 9.0, caught: false,
+        riders: [], from: 9, trip: 0, hops: [], floats: [], hens: 0.0, hens_was: 0.0, hens_line: 0, fresh: true }
+    match car {
+        9 => { w.far = RAIL_LONG - 7.0 ; w.on_rail() }
+        10 => { w.at = kit.vec3(0.0, 0.0, 0.0) }
+        11 => { w.at = kit.vec3(WORLD_JETTY.0 + 4.0, WORLD_WATER, WORLD_JETTY.1 + 9.0) ; w.yaw = std.f32.PI }
+        12 => { let (x, z) = WORLD_PAD ; w.at = kit.vec3(x, world_base(x, z) + 0.34 + 2.65, z - 1.35) ; w.pitch = std.f32.PI * 0.5 }
+        _ => {}
+    }
+    w
+}
+
+// ---- the rail
+
+const RAIL_MANY: f32 = 114.0
+const RAIL_LONG: f32 = 284.9
+fn rail_at(far: f32) -> kit.Vec3 {
+    let f = far / RAIL_LONG
+    let u = (f - f.floor()) * RAIL_MANY
+    let n = u.floor().min(RAIL_MANY - 1.0).to_u64()
+    let (a, b) = (WORLD_RAIL[n], WORLD_RAIL[n + 1])
+    let k = u - n.to_f32()
+    let (x, z) = (glide(a.0, b.0, k), glide(a.1, b.1, k))
+    kit.vec3(x, world_base(x, z) + 0.29, z)
+}
+/// How far along the rail a station lies.
+fn station_far(n: u64) -> f32 {
+    let (x, z, _) = WORLD_STATIONS[n]
+    let best: f32 = 1.0e9
+    let out: f32 = 0.0
+    for k in 0..114u64 { let (dx, dz) = (WORLD_RAIL[k].0 - x, WORLD_RAIL[k].1 - z) ; let d = dx * dx + dz * dz ; if d < best { best = d ; out = k.to_f32() * RAIL_LONG / RAIL_MANY } }
+    out
+}
+fn Wonder.on_rail(mut w: Wonder) {
+    let (a, b) = (rail_at(w.far + 1.55), rail_at(w.far - 1.75))
+    let way = a.minus(b)
+    w.yaw = kit.yaw_of(way.level())
+    w.pitch = std.f32.atan2(way.y, way.level().length())
+    w.at = b.plus(way.unit().times(1.75))
+}
+fn Wonder.wagon_trail(w: Wonder) -> f32 { kit.turn_between(w.yaw, kit.yaw_of(rail_at(w.far - 3.95).minus(rail_at(w.far - 6.55)).level())) }
+/// How long the way round is from the train to a station, ahead or back, whichever is shorter.
+fn Wonder.off_station(w: Wonder, n: u64) -> f32 {
+    // the wagon has to stand there, not the engine
+    let d = (station_far(n) + 3.0 - w.far) / RAIL_LONG
+    let k = d - (d + 0.5).floor()
+    k * RAIL_LONG
+}
+fn Wonder.station_here(w: Wonder) -> Option<u64> {
+    for n in 0..2u64 { if w.off_station(n).abs() < 6.0 { return .Some(n) } }
+    .None
+}
+
+// ---- what the button does, and where to
+
+pub fn Wonder.job(w: Wonder, car: u32) -> Job {
+    match car {
+        9 => { if w.speed.abs() < 1.6 { if w.station_here() is .Some(n) { if w.riders.is_empty() && w.hops.is_empty() { return .Board } ; if n != w.from && !w.riders.is_empty() { return .Leave } } } ; .Hoot }
+        10 => if w.held.is_some() && !w.lowers { .Drop } else { .Winch }
+        11 => if w.deck > 0 && w.near_jetty() { .Unload } else { .Net }
+        _ => match w.stage { 0 => .Launch, 2 => .Roll, _ => .Hoot },
+    }
+}
+fn Wonder.near_jetty(w: Wonder) -> bool { w.at.minus(kit.vec3(WORLD_JETTY.0, 0.0, WORLD_JETTY.1 + 7.0)).level().length() < 9.0 }
+fn Wonder.near_toy(w: Wonder) -> Option<u64> {
+    let best: f32 = 1.0e9
+    let out: Option<u64> = .None
+    for n in 0..w.toys.len() { if w.toys[n].back > 0 { continue } ; let d = w.toys[n].at.minus(w.at).level().length() ; if d < best { best = d ; out = .Some(n) } }
+    out
+}
+fn Wonder.near_stray(w: Wonder) -> Option<u64> {
+    let best: f32 = 1.0e9
+    let out: Option<u64> = .None
+    for n in 0..3u64 { if w.strays[n].does != .Waits { continue } ; let d = w.strays[n].at.minus(w.at).level().length() ; if d < best { best = d ; out = .Some(n) } }
+    out
+}
+pub fn Wonder.goal(w: Wonder, car: u32) -> Option<(kit.Vec3, str)> {
+    match car {
+        9 => {
+            let n: u64 = if w.riders.is_empty() { if w.off_station(0).abs() < w.off_station(1).abs() { 0 } else { 1 } } else { if w.from == 0 { 1 } else { 0 } }
+            let (x, z, _) = WORLD_STATIONS[n]
+            .Some((kit.vec3(x, 0.0, z), if w.riders.is_empty() { "dieren halen" } else if n == 0 { "station Werkplaats" } else { "station Weide" }))
+        }
+        10 => {
+            if w.held is .Some(n) { let h = w.strays[n].home ; return .Some((kit.vec3(h.0, 0.0, h.1), match n { 0 => "naar de koeien", 1 => "naar de schapen", _ => "naar de boerderij" })) }
+            if w.near_stray() is .Some(n) { return .Some((w.strays[n].at, match n { 0 => "koe in de modder", 1 => "schaap op het dak", _ => "hond op het eiland" })) }
+            .None
+        }
+        11 => {
+            if w.deck >= 4 || (w.deck > 0 && w.near_toy().is_none()) { return .Some((kit.vec3(WORLD_JETTY.0, 0.0, WORLD_JETTY.1 + 7.0), "naar de steiger")) }
+            if w.near_toy() is .Some(n) { return .Some((w.toys[n].at, "badeend vissen")) }
+            .None
+        }
+        _ => .None,
+    }
+}
+
+// ---- each step
+
+/// It moves by itself: what it stands on is no ground. The camera follows as it does behind a vehicle on wheels.
+pub fn Drive.floats(mut d: Drive, body: Body, at: kit.Vec3, yaw: f32, pitch: f32, roll: f32, speed: f32, walls: [Wall]) {
+    let dt = kit.STEP
+    d.was = d.pose()
+    d.bump = 0.0
+    d.slip = 0.0
+    d.mired = 0.0
+    d.stuck_for = 0.0
+    d.nod = 0.0
+    d.lean = 0.0
+    d.steer = 0.0
+    d.at = at
+    d.yaw = kit.turn_between(0.0, yaw)
+    d.pitch = pitch
+    d.roll = roll
+    d.speed = speed
+    d.rolled += speed * dt
+    d.eye_yaw += (kit.turn_between(d.eye_yaw, d.yaw) * 2.7).clamp(-1.9, 1.9) * dt
+    d.eye_y = drive_ease(d.eye_y, at.y, 0.12)
+    d.eye_back = drive_ease(d.eye_back, (speed.abs() / body.quick.max(1.0)).min(1.0), 0.02)
+    d.eye_side = drive_ease(d.eye_side, 0.0, 0.05)
+    let (look, eye) = drive_eye(d.pose(), body, 1.0)
+    let open: f32 = 1.0
+    for w in walls { open = open.min(drive_meets(look, eye, drive_flat(w), 0.5)) }
+    d.eye_free = drive_ease(d.eye_free, open.max(0.25), if open < d.eye_free { 0.2 } else { 0.03 })
+}
+fn Wonder.goes_to(mut w: Wonder, stage: u32) { w.stage = stage ; w.since = w.clock }
+fn Wonder.age(w: Wonder) -> f32 { (w.clock - w.since).to_f32() * kit.STEP }
+
+/// One step of it. Says how many euros it brought.
+fn Play.wonders(mut g: Play, gas: f32, wheel: f32, press: bool, mut s: kit.Sound) -> u32 {
+    let c = g.car.to_u64()
+    let r = g.ride()
+    let body = body_of(r)
+    let w = std.mem.replace(mut g.wonder, wonder_new(99))
+    w.clock += 1
+    let euros: u32 = 0
+    let job = w.job(g.car)
+    let dice = kit.dice(w.clock.to_u64(), "wonders")
+    match g.car {
+        9 => euros = g.trains(mut w, gas, press, job, mut dice, mut s)
+        10 => euros = g.hovers(mut w, gas, wheel, press, job, mut dice, mut s)
+        11 => euros = g.sails(mut w, gas, wheel, press, job, mut dice, mut s)
+        _ => euros = g.rockets(mut w, gas, wheel, press, job, mut dice, mut s)
+    }
+    if w.fresh { g.drive = drive_from(w.at, w.yaw) ; w.fresh = false }
+    g.drive.floats(body, w.at, w.yaw, w.pitch, w.roll, w.speed, g.walls)
+    g.rides[c].out = true
+    g.rides[c].spin = w.spin
+    g.wonder = w
+    euros
+}
+/// Dirt from its own work, thinner than what wheels throw up: soot, algae, the dust under the blades.
+fn Play.smudges(mut g: Play, r: Ride, mud: f32, dust: f32) {
+    let c = r.car.to_u64()
+    for it in groups(r) { if it.skin is .Some(n) { for q in SKIN[n].first..SKIN[n].first + SKIN[n].many {
+        g.grime.mud[q + it.extra] = (g.grime.mud[q + it.extra] + mud * (0.25 + 1.5 * (q.to_f32() * 0.618).fract())).clamp(0.0, 1.0)
+    } } }
+    g.grime.dust[c] = (g.grime.dust[c] + dust).clamp(0.0, 0.85)
+}
+
+fn herd_of(trip: u32) -> [Who; 3] { match trip % 3 { 0 => [.Cow, .Sheep, .Hen], 1 => [.Dog, .Cow, .Mother], _ => [.Sheep, .Hen, .Cow] } }
+/// Where somebody stands in the wagon.
+fn seat_of(n: u64) -> kit.Vec3 { kit.vec3(if n % 2 == 0 { -0.25 } else { 0.25 }, 1.22, 1.25 + n.to_f32() * 1.10) }
+fn Wonder.seat(w: Wonder, r: Ride, n: u64) -> kit.Vec3 {
+    let o = Place { at: w.at, turn: drive_turn(w.yaw, w.pitch, 0.0) }
+    o.point(kit.vec3(0.0, 0.0, 2.9).plus(kit.turn_about(kit.UP, r.trail).apply(seat_of(n))))
+}
+fn platform_spot(n: u64, k: u64) -> kit.Vec3 {
+    let (x, z, _) = WORLD_STATIONS[n]
+    kit.vec3(x + k.to_f32() * 1.9 - 0.6, world_base(x, z) + 0.84, z + (if n == 0 { 0.2f32 } else { -0.2 }))
+}
+fn Play.trains(mut g: Play, mut w: Wonder, gas: f32, press: bool, job: Job, mut dice: std.rand.Rng, mut s: kit.Sound) -> u32 {
+    let r = g.ride()
+    let euros: u32 = 0
+    let dt = kit.STEP
+    // heavy: it starts slowly, and rolls on for long
+    let v = w.speed
+    if gas * v < 0.0 { w.speed = drive_to(v, 0.0, 5.0 * dt) } else if gas != 0.0 { w.speed = drive_to(v, if gas > 0.0 { 12.5 * gas } else { 4.0 * gas }, 2.4 * dt) } else { w.speed = drive_to(v, 0.0, 0.7 * dt) }
+    if !w.hops.is_empty() { w.speed = drive_to(w.speed, 0.0, 9.0 * dt) }
+    let before = w.yaw
+    w.far += w.speed * dt
+    w.spin += w.speed * dt / 0.57
+    w.on_rail()
+    let bend = kit.turn_between(before, w.yaw) / dt * w.speed
+    w.roll = drive_ease(w.roll, (bend * 0.006).clamp(-0.09, 0.09), 0.1)
+    g.rides[TRAIN.to_u64()].trail = w.wagon_trail()
+    s.hold(.Own(STEAM), kit.How { loud: 0.30 + 0.35 * (w.speed.abs() / 9.0).min(1.0), pitch: 0.55 + 0.11 * w.speed.abs(), fade_out: 0.3 })
+    if w.speed.abs() > 0.6 { s.hold(.Own(TRACKS_ROLL), kit.How { loud: 0.22, pitch: 0.4 + 0.05 * w.speed.abs(), fade_out: 0.2 }) ; g.smudges(r, 0.00022 * w.speed.abs() / 6.0, 0.00035) }
+    // it rings when it comes near a station
+    for n in 0..2u64 { let d = w.off_station(n) ; if d > 21.0 && d <= 21.0 + w.speed * dt { s.play(.Own(BELL), kit.How { loud: 0.7 }) } }
+    if press && job == .Board && w.speed.abs() < 1.6 {
+        let n = w.station_here() ?? 0
+        w.from = n
+        w.trip += 1
+        let herd = herd_of(w.trip)
+        for k in 0..3u64 { w.hops.push(Hopper { who: herd[k], from: platform_spot(n, k), to: w.seat(r, k), since: w.clock + k.to_u32() * 32 }) }
+        s.play(.Own(BELL), kit.How { loud: 0.7 })
+    } else if press && job == .Leave {
+        let n = w.station_here() ?? 0
+        for k in 0..w.riders.len() { w.hops.push(Hopper { who: w.riders[k], from: w.seat(r, k), to: platform_spot(n, k), since: w.clock + k.to_u32() * 32 }) }
+        w.riders = []
+        w.from = 9
+        s.play(.Own(BELL), kit.How { loud: 0.7 })
+    }
+    // hopping in and out
+    let k: u64 = 0
+    while k < w.hops.len() {
+        let h = w.hops[k]
+        if w.clock == h.since + 1 { cry_of(h.who, h.from, mut s) ; s.play(.Own(BOING), kit.How { loud: 0.35, pitch: 1.3 }) }
+        if w.clock < h.since + 50 { k += 1 ; continue }
+        let _ = w.hops.remove(k) ?? h
+        s.play(.Own(PLANK), kit.How { loud: 0.5, pitch: 1.2 })
+        if w.from < 2 {
+            w.riders.push(h.who)
+            if w.hops.is_empty() { g.work.tells("Iedereen zit! Rustig door de bocht.", true) }
+        } else {
+            euros += 2
+            if w.hops.is_empty() { g.work.tells("Eindpunt! Dank je wel, machinist!", true) ; g.work.riddle = .Some(.Nothing) }
+        }
+    }
+    // too fast through a bend, and they fly
+    if bend.abs() > 7.6 && !w.riders.is_empty() && w.clock > w.since + 45 {
+        w.since = w.clock
+        let who = w.riders.pop() ?? Who.Hen
+        let at = w.seat(r, w.riders.len())
+        w.floats.push(Brolly { who, at: at.plus(kit.UP.times(1.0)), was: at, since: w.clock, seed: w.clock })
+        cry_of(who, at, mut s)
+        s.play(.Own(WHEE), kit.How { loud: 0.7 })
+        g.work.tells("Te hard door de bocht! Daar vliegt er een!", false)
+        if w.riders.is_empty() { w.from = 9 }
+    }
+    let _ = dice.unit_f32()
+    euros
+}
+fn cry_of(who: Who, at: kit.Vec3, mut s: kit.Sound) {
+    let (what, pitch): (u32, f32) = match who { .Cow => (MOO, 1.0), .Sheep => (BAA, 1.0), .Hen => (SQUAWK, 1.0), .Dog => (WOOF, 1.0), _ => (QUACK, 1.0) }
+    s.play(.Own(what), kit.How { loud: 0.8, pitch, at: .Some(at), reach: 80.0 })
+}
+
+/// How high it flies: over every roof, and round the two things that are higher.
+const HOVER: f32 = 16.0
+fn Play.hovers(mut g: Play, mut w: Wonder, gas: f32, wheel: f32, press: bool, job: Job, mut dice: std.rand.Rng, mut s: kit.Sound) -> u32 {
+    let dt = kit.STEP
+    let euros: u32 = 0
+    let r = g.ride()
+    let up = (w.age() / 1.4).min(1.0)
+    w.spin += (6.0 + 22.0 * up) * dt
+    let ground_ = height(w.at.x, w.at.z).max(WORLD_WATER)
+    let over = w.at.y - ground_
+    let busy = w.lowers
+    let (gas, wheel) = if up < 1.0 || busy { (0.0f32, 0.0f32) } else { (gas, wheel) }
+    w.speed = drive_to(w.speed, if gas > 0.0 { 17.0 * gas } else { 6.0 * gas }, (if gas == 0.0 { 8.0f32 } else { 6.5 }) * dt)
+    w.yaw -= wheel * 1.35 * dt
+    w.pitch = drive_ease(w.pitch, -0.017 * w.speed - 0.05 * gas, 0.06)
+    w.roll = drive_ease(w.roll, -wheel * (0.10 + 0.012 * w.speed.abs()), 0.07)
+    w.at = w.at.plus(kit.way_of(w.yaw, 0.0).times(w.speed * dt))
+    w.at = land_holds(w.at)
+    for (x, z, wide) in [(104.0f32, -40.5f32, 7.5f32), (113.0, 70.0, 6.0), (-731.0, -64.0, 5.5), (MILLS[0].0, MILLS[0].1, 6.0), (MILLS[1].0, MILLS[1].1, 6.0), (MILLS[2].0, MILLS[2].1, 6.0), (-461.0, -265.0, 5.0)] {
+        let off = kit.vec3(w.at.x - x, 0.0, w.at.z - z)
+        if off.length() < wide { w.at = w.at.plus(off.unit_or(kit.RIGHT).times(wide - off.length())) ; w.speed *= 0.9 }
+    }
+    let t = w.clock.to_f32() * dt
+    // it looks ahead, so that it is over a mountain before it is there
+    let nose = w.at.plus(kit.way_of(w.yaw, 0.0).times(w.speed * 1.6))
+    let want = ground_.max(height(nose.x, nose.z)) + HOVER + 0.35 * (t * 1.3).sin()
+    if up >= 1.0 { w.at.y += ((want - w.at.y) * 0.9).clamp(-6.0, 15.0) * dt }
+    s.hold(.Own(ROTOR), kit.How { loud: 0.28 + 0.34 * up, pitch: 0.6 + 0.4 * up + 0.01 * w.speed.abs(), fade_in: 0.3, fade_out: 0.5 })
+    if over < 9.0 { g.smudges(r, 0.0002, 0.0006) } else { g.smudges(r, 0.00006, 0.0001) }
+
+    // ---- the winch
+    w.rope_was = w.rope
+    let hook = w.at.plus(kit.vec3(0.0, 0.42, 0.0))
+    if press && job == .Winch && !busy {
+        let near = w.near_stray()
+        let ok = false
+        if near is .Some(n) { if w.strays[n].at.minus(w.at).level().length() < 9.0 { ok = true ; w.held = .Some(n) ; w.lowers = true ; s.play(.Own(PRESS), kit.How {}) } }
+        if !ok { g.work.tells("Hier is niemand. Volg de gele streep!", true) ; s.play(.Own(WRONG_ANSWER), kit.How { loud: 0.4 }) }
+    }
+    if press && job == .Drop { if w.held is .Some(n) {
+        let q = w.strays[n]
+        let near = kit.vec3(q.home.0, 0.0, q.home.1).minus(w.at).level().length() < 14.0
+        q.does = .Floats
+        q.since = w.clock
+        w.strays[n] = q
+        w.held = .None
+        s.play(.Own(WHEE), kit.How { loud: 0.6 })
+        cry_of(q.who, q.at, mut s)
+        g.work.tells(if near { "Met een parapluutje naar beneden!" } else { "Oeps, hier woont hij niet!" }, near)
+    } }
+    if w.held is .Some(n) {
+        let q = w.strays[n]
+        s.hold(.Own(PUMP), kit.How { loud: if busy { 0.4 } else { 0.0 }, pitch: 1.2, fade_out: 0.2 })
+        if q.does == .Waits {
+            // over it first, and then the rope goes down
+            let off = q.at.minus(w.at).level()
+            w.at = w.at.plus(off.times(2.2 * dt))
+            if off.length() < 1.0 { w.rope += 6.5 * dt }
+            let (_, high, _, _) = who_is(q.who)
+            if hook.y - w.rope <= q.at.y + high + 0.3 { q.does = .Hangs ; cry_of(q.who, q.at, mut s) ; s.play(.Own(CLANK), kit.How { loud: 0.5 }) ; g.work.tells("Hebbes! Houd je vast!", true) }
+            w.strays[n] = q
+        } else {
+            w.rope = drive_to(w.rope, 4.2, 5.0 * dt)
+            if w.rope <= 4.3 { w.lowers = false }
+        }
+    } else { w.rope = drive_to(w.rope, 0.0, 6.0 * dt) ; w.lowers = false }
+    for n in 0..3u64 {
+        let q = w.strays[n]
+        q.was = q.at
+        match q.does {
+            .Hangs => {
+                let (_, high, _, _) = who_is(q.who)
+                let sway = kit.vec3((t * 1.9).sin() * 0.35 - wheel * 0.7, 0.0, 0.05 * w.speed).turned(w.yaw)
+                q.at = q.at.mix(hook.plus(sway).minus(kit.UP.times(w.rope + high)), 0.18)
+            }
+            .Floats => {
+                let low = height(q.at.x, q.at.z).max(WORLD_WATER)
+                q.at = q.at.plus(kit.vec3((t * 1.6).sin() * 0.8, -3.4, (t * 1.1).cos() * 0.5).times(dt))
+                if q.at.y <= low {
+                    q.at.y = low
+                    let home = kit.vec3(q.home.0, 0.0, q.home.1).minus(q.at).level().length() < 16.0
+                    q.does = if home { .Home } else { .Waits }
+                    q.since = w.clock
+                    cry_of(q.who, q.at, mut s)
+                    if home { euros += 6 ; g.work.tells("Veilig thuis! Knap gevlogen!", true) ; g.work.riddle = .Some(.Nothing) }
+                }
+            }
+            // some time later it is where it was again: animals never learn
+            .Home => if w.clock - q.since > 3000 { q = stray_new(n) }
+            _ => {}
+        }
+        w.strays[n] = q
+    }
+    let _ = dice.unit_f32()
+    euros
+}
+
+fn Play.sails(mut g: Play, mut w: Wonder, gas: f32, wheel: f32, press: bool, job: Job, mut dice: std.rand.Rng, mut s: kit.Sound) -> u32 {
+    let dt = kit.STEP
+    let euros: u32 = 0
+    let r = g.ride()
+    w.speed = drive_to(w.speed, if gas > 0.0 { 9.0 * gas } else { 3.5 * gas }, (if gas == 0.0 { 1.4f32 } else { 2.8 }) * dt)
+    let turns = wheel * (0.35 + 0.65 * (w.speed.abs() / 3.0).min(1.0)) * 0.95
+    w.yaw -= turns * dt * (if w.speed < -0.2 { -1.0f32 } else { 1.0 })
+    let to = w.at.plus(kit.way_of(w.yaw, 0.0).times(w.speed * dt))
+    let bow = to.plus(kit.way_of(w.yaw, 0.0).times(if w.speed < 0.0 { -2.0 } else { 2.2 }))
+    let i = WORLD_ISLAND
+    let isle = kit.vec3(bow.x - i.0, 0.0, bow.z - i.1).length()
+    let (jx, jz) = (WORLD_JETTY.0, WORLD_JETTY.1 + 1.2)
+    let jetty = (to.x - jx).abs() < 2.7 && to.z < jz + 8.6
+    if world_lake(bow.x, bow.z) > 0.93 || isle < i.2 * 0.95 || jetty {
+        // it bumps, and drifts off again
+        if w.speed.abs() > 1.2 { s.play(.Own(CRASH), kit.How { loud: 0.35, pitch: 0.7 }) ; g.work.tells("Boem! Pas op voor de kant!", false) }
+        let mid = if jetty { kit.vec3(jx + (if to.x > jx { 20.0f32 } else { -20.0 }), 0.0, jz + 14.0) } else if isle < i.2 { w.at.plus(w.at.minus(kit.vec3(i.0, 0.0, i.1))) } else { kit.vec3(WORLD_LAKE[0], 0.0, WORLD_LAKE[1]) }
+        w.at = w.at.plus(mid.minus(w.at).level().unit_or(kit.AHEAD).times(0.05))
+        w.speed *= -0.35
+    } else { w.at = to }
+    let t = w.clock.to_f32() * dt
+    w.at.y = WORLD_WATER + 0.05 * (t * 1.7).sin()
+    w.pitch = drive_ease(w.pitch, 0.012 * w.speed + 0.022 * (t * 1.3).sin(), 0.08)
+    w.roll = drive_ease(w.roll, turns * 0.05 * w.speed.abs().min(6.0) * 0.5 + 0.03 * (t * 1.1).sin(), 0.06)
+    s.hold(.Own(PUTT), kit.How { loud: 0.45, pitch: 0.55 + 0.07 * w.speed.abs(), fade_out: 0.3 })
+    if w.speed.abs() > 0.8 { s.hold(.Own(JET), kit.How { loud: 0.06 + 0.03 * w.speed.abs(), pitch: 0.6, below: 1500.0, fade_out: 0.5 }) ; g.smudges(r, 0.00045, 0.0001) }
+
+    // ---- the ducks bob, and the boat pushes them
+    let holds: Option<u64> = if w.net < 2.6 && w.caught { w.held } else { .None }
+    for n in 0..w.toys.len() {
+        let d = w.toys[n]
+        d.was = d.at
+        if d.back > 0 { d.back -= 1 ; if d.back == 0 { d = toy_new(n.to_u32()) } ; w.toys[n] = d ; continue }
+        let mine = match holds { .Some(m) => m == n, .None => false }
+        if !mine {
+            let off = d.at.minus(w.at).level()
+            if off.length() < 3.0 { d.vel = d.vel.plus(off.unit_or(kit.RIGHT).times((3.0 - off.length()) * 0.6 + w.speed.abs() * 0.05)) ; if w.clock % 40 == 0 { s.play(.Own(QUACK), kit.How { loud: 0.5, pitch: 0.6, at: .Some(d.at), reach: 40.0 }) } }
+            if world_lake(d.at.x, d.at.z) > 0.84 { d.vel = d.vel.plus(kit.vec3(WORLD_LAKE[0] - d.at.x, 0.0, WORLD_LAKE[1] - d.at.z).unit_or(kit.RIGHT).times(0.08)) }
+            let isle = kit.vec3(d.at.x - i.0, 0.0, d.at.z - i.1)
+            if isle.length() < i.2 + 1.5 { d.vel = d.vel.plus(isle.unit_or(kit.RIGHT).times(0.08)) }
+            d.vel = d.vel.times(0.975)
+            d.at = d.at.plus(d.vel.times(dt))
+            d.at.y = WORLD_WATER + 0.10 * (t * 1.9 + n.to_f32() * 1.7).sin()
+            d.yaw += (0.1 + d.vel.length() * 0.3) * dt
+        }
+        w.toys[n] = d
+    }
+    // ---- the net: down beside the boat, under the duck, and over the deck
+    if w.net < 9.0 { w.net += dt }
+    if press && job == .Net && w.net > 2.6 {
+        w.net = 0.0
+        w.caught = false
+        w.held = .None
+        s.play(.Own(PUMP), kit.How { loud: 0.0 })
+        if w.near_toy() is .Some(n) { if w.toys[n].at.minus(w.at).level().length() < 6.0 && w.deck < 5 { w.held = .Some(n) } }
+        if w.deck >= 5 { g.work.tells("De boot is vol. Vaar naar de steiger!", true) }
+    }
+    if w.net < 2.6 {
+        let o = Place { at: w.at, turn: drive_turn(w.yaw, w.pitch, w.roll) }
+        let arm = net_pose(w.net)
+        let basket = o.point(kit.vec3(1.2, 1.0, 1.7).plus(kit.turn_about(kit.AHEAD, arm).apply(kit.vec3(1.52, -0.05, 0.0))))
+        if w.held is .Some(n) {
+            // the duck swims to the net by itself, a little
+            let d = w.toys[n]
+            if w.net < 0.9 { d.at = d.at.mix(kit.vec3(basket.x, d.at.y, basket.z), 0.10) } else { if !w.caught { w.caught = true ; s.play(.Own(SPLASH), kit.How { loud: 0.6, pitch: 1.2 }) ; s.play(.Own(QUACK), kit.How { loud: 0.9, pitch: 0.7 }) } ; d.at = d.at.mix(basket, 0.45) }
+            w.toys[n] = d
+            if w.net > 2.35 { d.back = 3000 ; w.toys[n] = d ; w.held = .None ; w.caught = false ; w.deck += 1 ; s.play(.Own(PLOP), kit.How { loud: 0.7 }) ; g.work.tells(if w.deck >= 4 { "Een boot vol eendjes! Naar de steiger!" } else { "Beet! Een badeend zo groot als een hond!" }, true) }
+        } else if w.net > 0.8 && w.net < 0.8 + dt * 1.5 { s.play(.Own(SPLASH), kit.How { loud: 0.6 }) ; if w.deck < 5 { g.work.tells("Mis! Vaar dichter naar een eend.", true) } }
+        for _ in 0..2u32 { if w.net > 0.7 && w.net < 1.6 { g.wreck.throws(basket, kit.vec3(dice.range_f32(-1.0, 1.0), dice.range_f32(0.5, 2.5), dice.range_f32(-1.0, 1.0)), dice.range_f32(0.03, 0.07), DROP) } }
+    }
+    g.rides[BOAT.to_u64()].arm = net_pose(w.net)
+    if press && job == .Unload {
+        euros = w.deck * 2
+        for n in 0..w.deck.to_u64() { w.hops.push(Hopper { who: .Duckling, from: w.at.plus(kit.UP.times(1.5)), to: kit.vec3(WORLD_JETTY.0, 0.24, WORLD_JETTY.1 + 5.5 - n.to_f32() * 1.5), since: w.clock + n.to_u32() * 14 }) }
+        w.deck = 0
+        g.work.tells("Kwak! De eendjes zijn aan land!", true)
+        g.work.riddle = .Some(.Ducks)
+        s.play(.Own(SHIP_HORN), kit.How { loud: 0.7 })
+    }
+    let k: u64 = 0
+    while k < w.hops.len() { let h = w.hops[k] ; if w.clock == h.since + 1 { s.play(.Own(QUACK), kit.How { loud: 0.6, pitch: 0.8 + 0.1 * k.to_f32() }) } ; if w.clock > h.since + 900 { let _ = w.hops.remove(k) ?? h } else { k += 1 } }
+    euros
+}
+fn net_pose(t: f32) -> f32 { if t > 2.6 { -1.05 } else { keys(t, [(0.0, -1.05), (0.7, 0.72), (1.1, 0.62), (2.1, -2.35), (2.4, -2.35), (2.6, -1.05)]) } }
+
+const ROCKET_FUEL: f32 = 15.0
+fn Play.rockets(mut g: Play, mut w: Wonder, gas: f32, wheel: f32, press: bool, job: Job, mut dice: std.rand.Rng, mut s: kit.Sound) -> u32 {
+    let dt = kit.STEP
+    let r = g.ride()
+    let half = std.f32.PI * 0.5
+    let t = w.age()
+    let nose = drive_turn(w.yaw, w.pitch, w.roll).apply(kit.AHEAD)
+    if press && job == .Launch && w.stage == 0 { w.goes_to(1) ; g.work.tells("Iedereen achteruit!", true) ; s.play(.Own(HISS), kit.How { loud: 0.8, pitch: 0.7 }) ; return 0 }
+    if w.stage == 1 {
+        // three, two, one
+        if w.clock - w.since == 2 || w.clock - w.since == 62 || w.clock - w.since == 122 { s.play(.Own(COUNTS), kit.How { loud: 0.9 }) }
+        w.at.x += 0.02 * (t * 60.0).sin() * (t / 3.0)
+        if t >= 3.0 { w.goes_to(2) ; w.speed = 0.0 ; g.work.tells("Daar gaan we!", true) ; g.wreck.bang = (w.at, 1.2) }
+        return 0
+    }
+    if w.stage == 2 {
+        w.speed = drive_to(w.speed, 21.0, (4.0 + 5.0 * t.min(1.5)) * dt)
+        // straight up at first, and then it leans over the way it was steered
+        let rest = if t < 2.2 { half } else { 0.30f32 }
+        if t > 1.6 {
+            if gas.abs() > 0.05 && !(gas > 0.0 && gas < 0.5 && wheel != 0.0) { w.pitch = drive_to(w.pitch, if gas > 0.0 { 1.15 } else { -0.75 }, 1.1 * dt) } else { w.pitch = drive_to(w.pitch, rest, 0.75 * dt) }
+            w.yaw -= wheel * 1.25 * dt
+        }
+        if w.at.x.abs() > 150.0 || w.at.z.abs() > 150.0 { w.yaw = kit.turn_towards(w.yaw, kit.yaw_of(kit.vec3(-w.at.x, 0.0, -w.at.z)), 2.2 * dt) }
+        if w.at.y > 75.0 { w.pitch = drive_to(w.pitch, -0.1, 1.6 * dt) }
+        if press && job == .Roll { w.net = 0.0 ; s.play(.Own(WHEE), kit.How { loud: 0.7 }) }
+        if w.net < 0.9 { w.net += dt ; w.roll = (w.net / 0.9).min(1.0) * std.f32.TAU } else { w.roll = drive_ease(w.roll % std.f32.TAU, 0.0, 0.2) }
+        // it runs dry: it coughs first
+        let left = ROCKET_FUEL - t
+        let coughs = left < 2.2 && (t * 7.0).sin() > 0.1
+        s.hold(.Own(ROARS), kit.How { loud: if coughs { 0.15 } else { 0.62 }, pitch: 0.9 + 0.012 * w.speed, fade_out: 0.3 })
+        if left < 2.2 && w.clock % 22 == 0 { s.play(.Own(RASP + (w.clock / 22) % 3), kit.How { loud: 0.7 }) }
+        if left < 2.2 && left > 2.2 - dt { g.work.tells("Pruttel... pruttel... De tank is leeg!", false) }
+        if left <= 0.0 { w.goes_to(3) ; g.work.tells("O nee! Houd je vast!", false) ; s.play(.Own(WHEE), kit.How { loud: 0.9, pitch: 0.7 }) }
+    }
+    if w.stage == 3 {
+        // it tumbles, nose down, round and round
+        w.pitch = drive_to(w.pitch, -1.15, 1.2 * dt)
+        w.roll += 6.0 * dt
+        w.yaw -= wheel * 0.8 * dt
+        w.speed = drive_to(w.speed, 24.0, 6.0 * dt)
+    }
+    if w.stage == 2 || w.stage == 3 {
+        w.at = w.at.plus(nose.times(w.speed * dt))
+        w.at = land_holds(w.at)
+        let tip = w.at.plus(nose.times(2.6))
+        let low = height(tip.x, tip.z).max(WORLD_WATER)
+        let roof = false
+        for q in g.walls { if (tip.x - q.at.x).abs() < q.half.x && (tip.z - q.at.z).abs() < q.half.z && tip.y < q.at.y + q.half.y { roof = true ; low = q.at.y + q.half.y } }
+        if tip.y <= low + 0.1 && (w.stage == 3 || t > 2.0) {
+            // and there it sticks, with its nose in the ground
+            let on = ground(tip.x, tip.z)
+            let wet = on == .Water
+            w.goes_to(4)
+            w.pitch = -1.05
+            w.roll = 0.35
+            let turn = drive_turn(w.yaw, w.pitch, w.roll)
+            w.at = kit.vec3(tip.x, low, tip.z).minus(turn.apply(kit.vec3(0.0, 1.35, -2.35)))
+            w.speed = 0.0
+            g.wreck.bang = (tip, 1.6)
+            for _ in 0..70u32 { g.wreck.throws(kit.vec3(tip.x, low + 0.2, tip.z), kit.vec3(dice.range_f32(-6.0, 6.0), dice.range_f32(2.0, 10.0), dice.range_f32(-6.0, 6.0)), dice.range_f32(0.05, 0.20), if wet { DROP } else if on == .Sand { kit.rgb(0xD9BE84) } else { PEAT }) }
+            s.play(.Own(if wet { SPLASH } else { CRASH }), kit.How { loud: 1.0, pitch: 0.7 })
+            s.play(.Own(BOING), kit.How { loud: 0.8, pitch: 0.6 })
+            g.smudges(r, 0.75, 0.85)
+            g.work.tells(if wet { "Plons! Dat was geen maan, dat was het meer." } else if roof { "Boem! Recht in het dak. Oeps!" } else { match on { .Mud => "Splat! Recht in de modder.", .Field => "Boem! De boer is niet blij.", .Road => "Boem! Hier mag je niet parkeren.", _ => "Boem! Weer niet op de maan." } }, false)
+            g.village.laughs += 1
+            return 3
+        }
+    }
+    if w.stage == 4 {
+        // it trembles, and falls silent
+        w.roll = 0.35 + 0.12 * (t * 16.0).sin() * (-t * 1.8).exp()
+        if w.clock - w.since == 70 { s.play(.Own(LAUGH), kit.How { loud: 0.7 }) ; g.work.tells("Zwart van het roet! Snel naar de wasstraat.", true) }
+        if w.clock - w.since == 200 { g.work.riddle = .Some(.Nothing) }
+        if t > 6.0 && g.home_at.is_none() && g.work.riddle.is_none() { g.home_at = .Some(g.clock) }
+    }
+    0
+}
+
+// ---- what goes on by itself, whoever drives
+
+/// Seconds of the hens' day: they wait, count, fly, burst, and float down again.
+const HENS_COUNT: f32 = 24.0
+const HENS_FLY: f32 = 27.0
+const HENS_BOOM: f32 = 31.5
+const HENS_END: f32 = 43.0
+fn passes(was: f32, now: f32, at: f32) -> bool { was < at && now >= at }
+fn hen_high(t: f32) -> f32 { let u = (t - HENS_FLY).max(0.0) ; (u * u * 1.55).min(32.0) }
+pub fn Wonder.goes_on(mut w: Wonder, who: kit.Vec3, mut s: kit.Sound) {
+    let at = on_ground(kit.vec3(HEN_PAD.0, 0.0, HEN_PAD.1))
+    let far = at.minus(who).level().length()
+    w.hens_was = w.hens
+    if far > 150.0 && w.hens < HENS_COUNT { return }
+    let t = w.hens + kit.STEP
+    // whoever comes near need not wait long
+    if far < 42.0 && t < HENS_COUNT - 1.5 { t = HENS_COUNT - 1.5 }
+    let was = w.hens
+    if passes(was, t, HENS_COUNT) || passes(was, t, HENS_COUNT + 1.0) || passes(was, t, HENS_COUNT + 2.0) { s.play(.Own(CLUCK), kit.How { loud: 0.9, at: .Some(at), reach: 90.0 }) }
+    if t > HENS_FLY && t < HENS_BOOM { s.hold(.Own(ROARS), kit.How { loud: 0.5, pitch: 1.7, at: .Some(at.plus(kit.UP.times(hen_high(t)))), reach: 120.0, fade_out: 0.1, who: .Some(5) }) }
+    if passes(was, t, HENS_FLY) { s.play(.Own(SQUAWK), kit.How { loud: 1.0, at: .Some(at), reach: 110.0 }) ; s.play(.Own(WHEE), kit.How { loud: 0.6, pitch: 1.3, at: .Some(at), reach: 110.0 }) }
+    if passes(was, t, HENS_BOOM) {
+        s.play(.Own(CRASH), kit.How { loud: 0.8, pitch: 1.3, at: .Some(at), reach: 130.0 })
+        s.play(.Own(RASP), kit.How { loud: 0.7, pitch: 1.3, at: .Some(at), reach: 130.0 })
+        for n in 0..3u32 { let q = at.plus(kit.vec3(n.to_f32() * 2.2 - 2.2, 30.0 + n.to_f32() * 1.5, (n % 2).to_f32() * 2.0)) ; w.floats.push(Brolly { who: .Hen, at: q, was: q, since: w.clock, seed: n * 7 + 1 }) ; s.play(.Own(SQUAWK), kit.How { loud: 0.7, pitch: 0.9 + 0.15 * n.to_f32(), at: .Some(at), reach: 130.0 }) }
+    }
+    w.hens = if t > HENS_END { 0.0 } else { t }
+    if t > HENS_END { w.hens_was = 0.0 }
+}
+/// Who floats goes down, a little to and fro, stands there for a while, and walks off.
+pub fn Wonder.floats_on(mut w: Wonder, mut s: kit.Sound) {
+    let n: u64 = 0
+    while n < w.floats.len() {
+        let b = w.floats[n]
+        b.was = b.at
+        let t = (w.clock - b.since).to_f32() * kit.STEP
+        let low = height(b.at.x, b.at.z).max(WORLD_WATER)
+        if b.at.y > low {
+            let up = if t < 0.7 && b.who != .Hen { 5.0 * (0.7 - t) } else { -2.9f32 }
+            b.at = b.at.plus(kit.vec3((t * 1.7 + b.seed.to_f32()).sin() * 1.1, up, (t * 1.3 + b.seed.to_f32()).cos() * 0.8).times(kit.STEP))
+            if b.at.y <= low { b.at.y = low ; cry_of(b.who, b.at, mut s) }
+        }
+        if t > 16.0 { let _ = w.floats.remove(n) ?? b } else { w.floats[n] = b ; n += 1 }
+    }
+}
+
+// ---- how it looks
+
+/// An animal that belongs to nobody's walk: sitting, hanging or standing where it is put.
+pub fn beast_draw(mut p: kit.Picture, who: Who, at: kit.Vec3, turn: kit.Turn, size: f32, seed: u32, flails: bool, clock: f32) {
+    let f = somebody(who, 0.0, 0.0, 1.0, 0.0, seed)
+    f.does = if flails { .Leaps } else { .Stands }
+    f.draw_beast(mut p, Puppet { at, turn, size: f.size * size, mud: 0.0, dirt: PEAT }, 0.0, kit.turn_about(kit.UP, 0.5 * (clock * 0.8 + seed.to_f32()).sin()), clock)
+}
+fn brolly_draw(mut p: kit.Picture, at: kit.Vec3, high: f32, big: f32, clock: f32) {
+    p.add(kit.Thing { shape: .Model(F_FOLK_UMBRELLA), at: at.plus(kit.UP.times(high * 0.80)), turn: aside(0.14 * (clock * 2.0).sin()), size: kit.vec3(big, big, big) })
+}
+fn rope_draw(mut p: kit.Picture, a: kit.Vec3, b: kit.Vec3, thick: f32, color: kit.Color) {
+    let line = b.minus(a)
+    let far = line.length()
+    if far < 0.02 { return }
+    p.add(kit.Thing { shape: .Cylinder, at: a.plus(line.times(0.5)), size: kit.vec3(thick, far, thick), turn: kit.turn_from_to(kit.UP, line.times(1.0 / far)), color })
+}
+fn toy_draw(mut p: kit.Picture, at: kit.Vec3, yaw: f32, big: f32, clock: f32, seed: f32) {
+    let rocks = aside(0.09 * (clock * 1.8 + seed).sin()).then(swing(0.07 * (clock * 1.4 + seed * 2.0).cos())).then(kit.turn_about(kit.UP, yaw))
+    p.add(kit.Thing { shape: .Model(F_DUCK_BODY), at: at.minus(kit.UP.times(0.12 * big)), turn: rocks, size: kit.vec3(big, big, big), color: kit.rgb(0xFFD52E), rough: 0.18 })
+}
+
+pub fn Wonder.draw(w: Wonder, mut p: kit.Picture, r: Ride, o: Place) {
+    let k = p.between
+    let c = p.camera
+    let t = w.clock.to_f32() * kit.STEP + k * kit.STEP
+    // the hens' rocket, with a hen on the look-out
+    let pad = on_ground(kit.vec3(HEN_PAD.0, 0.0, HEN_PAD.1))
+    let h = glide(w.hens_was, w.hens, k)
+    if world_seen(c, pad, 34.0, 190.0) {
+        for n in 0..7u32 { let a = n.to_f32() * 0.898 ; p.add(kit.Thing { shape: .Box, at: pad.plus(kit.vec3(a.sin() * 0.55, 0.05, a.cos() * 0.55)), turn: kit.turn_about(kit.UP, a + 0.4), size: kit.vec3(1.1, 0.12, 0.28), color: kit.rgb(0xA8804E), stuff: .Wood }) }
+        if h < HENS_BOOM {
+            let flies = h > HENS_FLY
+            let high = hen_high(h)
+            let lean = if flies { aside(0.16 * (h * 9.0).sin()).then(swing(0.10 * (h * 7.0).cos())) } else { aside(0.05 + (if h > HENS_COUNT { 0.05 * (h * 40.0).sin() } else { 0.0 })) }
+            let at = pad.plus(kit.vec3(if flies { 0.5 * (h * 5.0).sin() } else { 0.0 }, 0.10 + high, 0.0))
+            p.add(kit.Thing { shape: .Model(F_HEN_ROCKET_IRON), at, turn: lean })
+            let q = Puppet { at: at.plus(lean.apply(kit.vec3(0.0, 1.66, 0.0))), turn: lean.then(kit.turn_about(kit.UP, 0.8 * (h * 0.9).sin())), size: 1.0, mud: 0.0, dirt: PEAT }
+            let hen = somebody(.Hen, 0.0, 0.0, 1.0, 0.0, 3)
+            if flies || h > HENS_COUNT { hen.does = .Leaps }
+            hen.draw_beast(mut p, Puppet { at: q.at, turn: q.turn, size: 1.25, mud: 0.0, dirt: PEAT }, 0.0, kit.Turn {}, t)
+            if h > HENS_COUNT && !flies { says_at(mut p, at.plus(kit.UP.times(2.9)), 6.0, SUN, if h < HENS_COUNT + 1.0 { "Drie!" } else if h < HENS_COUNT + 2.0 { "Twee!" } else { "Eentje... tok!" }) ; p.stream(911, "hiss", at.plus(kit.UP.times(0.1)), kit.Burst { look: .Smoke, count: 14, speed: 1.4, life: 1.0, size: 0.28, color: WHITE, bright: 0.9, falls: -0.2, way: kit.UP.times(-1.0), spread: 1.0 }) }
+            if flies { p.stream(912, "fire", at.plus(kit.UP.times(0.1)), kit.Burst { look: .Smoke, count: 26, speed: 6.0, life: 0.35, size: 0.34, color: kit.rgb(0xFFA030), bright: 6.0, falls: 0.0, way: kit.UP.times(-1.0), spread: 0.22 }) ; p.stream(913, "trail", at.plus(kit.UP.times(-0.2)), kit.Burst { look: .Smoke, count: 34, speed: 2.4, life: 2.2, size: 0.62, color: kit.rgb(0xD8D4CC), bright: 0.8, falls: 0.0, way: kit.UP.times(-1.0), spread: 0.4 }) }
+        } else {
+            let age = h - HENS_BOOM
+            let top = pad.plus(kit.UP.times(hen_high(HENS_BOOM)))
+            p.burst(921, "boom", top, age, kit.Burst { look: .Smoke, count: 40, speed: 7.0, life: 1.5, size: 1.1, color: kit.rgb(0xFFB040), bright: 3.0, falls: 1.0 })
+            p.burst(922, "feathers", top, age, kit.Burst { look: .Smoke, count: 50, speed: 5.0, life: 5.0, size: 0.16, color: kit.rgb(0xFFFAF0), bright: 1.2, falls: 0.9 })
+            // what is left of it tumbles down, bounces, and the hens put it up again
+            let fall = (30.0 - 4.9 * age * age).max(0.0)
+            let hop = if fall > 0.0 { 0.0 } else { let u = age - 2.47 ; (1.6 * (u * 5.0).sin().abs() * (-u * 1.6).exp()).max(0.0) }
+            p.add(kit.Thing { shape: .Model(F_HEN_ROCKET_IRON), at: pad.plus(kit.vec3(1.4, fall + hop + 0.4, 0.8)), turn: if fall > 0.0 { swing(age * 5.0).then(aside(age * 3.0)) } else { swing(1.45).then(kit.turn_about(kit.UP, 0.7)) } })
+        }
+    }
+    for b in w.floats {
+        let at = b.was.mix(b.at, k)
+        if !world_seen(c, at, 2.0, 170.0) { continue }
+        let flies = b.at.y > height(b.at.x, b.at.z) + 0.05
+        let (_, high, _, _) = who_is(b.who)
+        beast_draw(mut p, b.who, at, kit.turn_about(kit.UP, b.seed.to_f32() + (if flies { t * 0.6 } else { 0.0 })), 1.0, b.seed, flies, t)
+        if flies { brolly_draw(mut p, at, high, if b.who == .Cow { 2.4 } else if b.who == .Hen { 0.8 } else { 1.3 }, t + b.seed.to_f32()) }
+        if !flies && (w.clock - b.since) % 200 < 120 && at.minus(c.at).length() < 60.0 { says_at(mut p, at.plus(kit.UP.times(high + 0.5)), 4.4, WHITE, match b.who { .Cow => "Boe! Nog een keer!", .Hen => "Tok! Bijna de maan!", .Sheep => "Bèè! Mijn krullen!", _ => "Nog een keer!" }) }
+    }
+    // the ducks on the lake
+    for n in 0..w.toys.len() { let d = w.toys[n] ; if d.back == 0 && world_seen(c, d.at, 2.0, 160.0) { toy_draw(mut p, d.was.mix(d.at, k), d.yaw, 3.4, t, n.to_f32()) } }
+    // whom the helicopter has to fetch
+    for n in 0..3u64 {
+        let q = w.strays[n]
+        let at = q.was.mix(q.at, k)
+        if !world_seen(c, at, 2.0, 220.0) { continue }
+        let (_, high, _, _) = who_is(q.who)
+        let flails = q.does == .Hangs || q.does == .Floats
+        let sunk = if n == 0 && q.does == .Waits && q.at.minus(stray_new(0).at).level().length() < 1.0 { 0.55f32 } else { 0.0 }
+        beast_draw(mut p, q.who, at.minus(kit.UP.times(sunk)), kit.turn_about(kit.UP, n.to_f32() * 2.0 + (if flails { t * 0.5 } else { 0.0 })), 1.0, n.to_u32() * 3, flails, t)
+        if q.does == .Floats { brolly_draw(mut p, at, high, if n == 0 { 2.4 } else { 1.4 }, t) }
+        if q.does == .Waits && r.car == HELI && (w.clock + n.to_u32() * 90) % 300 < 170 { says_at(mut p, at.plus(kit.UP.times(high + 0.7)), 4.6, WHITE, match n { 0 => "Boe! Ik zit vast!", 1 => "Bèè! Ik durf niet!", _ => "Woef! Ik wil naar huis!" }) }
+    }
+    for h in w.hops {
+        if w.clock < h.since { beast_draw(mut p, h.who, h.from, kit.Turn {}, 0.8, 5, false, t) ; continue }
+        let u = (((w.clock - h.since).to_f32() + k) / 50.0).min(1.0)
+        let at = h.from.mix(h.to, u).plus(kit.UP.times(4.0 * u * (1.0 - u) * 1.4))
+        if h.who == .Duckling { toy_draw(mut p, at, 1.57, 3.0, t, 1.0) } else { beast_draw(mut p, h.who, at, kit.turn_about(kit.UP, u * 3.0), 0.8, 5, u < 1.0, t) }
+    }
+
+    if r.car == TRAIN {
+        // steam from its chimney in puffs, more when it works
+        let quick = (w.speed.abs() / 9.0).min(1.0)
+        p.stream(941, "steam", o.point(kit.vec3(0.0, 3.35, -2.55)), kit.Burst { look: .Smoke, count: 34, speed: 2.2 + 2.0 * quick, life: 1.9, size: 0.55 + 0.35 * quick, color: kit.rgb(0xF0EEEA), bright: 0.95, falls: -1.0, way: kit.UP.plus(o.turn.apply(kit.vec3(0.0, 0.0, 0.5 * quick))).unit(), spread: 0.16 })
+        for side in [-1.0f32, 1.0] { p.stream(if side > 0.0 { 942 } else { 943 }, "steam", o.point(kit.vec3(side * 0.95, 0.5, -2.3)), kit.Burst { look: .Smoke, count: 8, speed: 1.6, life: 0.7, size: 0.26, color: WHITE, bright: 0.9, falls: -0.3, way: o.turn.apply(kit.vec3(side, 0.1, 0.0)), spread: 0.3 }) }
+        let turn = kit.turn_about(kit.UP, r.trail).then(o.turn)
+        for n in 0..w.riders.len() { beast_draw(mut p, w.riders[n], o.point(kit.vec3(0.0, 0.0, 2.9)).plus(turn.apply(seat_of(n))), kit.turn_about(kit.UP, 0.4 * n.to_f32() - 0.3).then(turn), 0.8, n.to_u32() * 3 + 1, false, t) }
+        // who waits at the stations
+        for n in 0..2u64 { if (n != w.from || w.riders.is_empty()) && w.hops.is_empty() && world_seen(c, platform_spot(n, 1), 4.0, 140.0) {
+            let herd = herd_of(w.trip + 1)
+            for m in 0..3u64 { beast_draw(mut p, herd[m], platform_spot(n, m), kit.turn_about(kit.UP, if n == 0 { 3.14 } else { 0.0 }), 0.8, m.to_u32() * 3 + 1, false, t) }
+        } }
+    } else if r.car == HELI {
+        // two rings of air where the blades turn
+        p.ring(o.point(kit.vec3(0.0, 2.93, 0.0)), o.turn, 3.15, 0.05, kit.rgb(0xF2F4F4), 0.35)
+        p.ring(o.point(kit.vec3(0.0, 2.93, 0.0)), o.turn, 2.2, 0.03, kit.rgb(0xF2F4F4), 0.2)
+        let hook = o.point(kit.vec3(0.0, 0.42, -0.1))
+        let rope = glide(w.rope_was, w.rope, k)
+        if rope > 0.05 {
+            let end = match w.held { .Some(n) => if w.strays[n].does == .Hangs { let (_, high, _, _) = who_is(w.strays[n].who) ; w.strays[n].was.mix(w.strays[n].at, k).plus(kit.UP.times(high * 0.85)) } else { hook.minus(kit.UP.times(rope)) }, .None => hook.minus(kit.UP.times(rope)) }
+            rope_draw(mut p, hook, end, 0.045, kit.rgb(0xE0B53A))
+            p.add(kit.Thing { shape: .Ball, at: end, size: kit.vec3(0.22, 0.30, 0.22), color: kit.rgb(0xD9541E) })
+        }
+        let low = height(o.at.x, o.at.z).max(WORLD_WATER)
+        if o.at.y - low < 9.0 { p.stream(951, "dust", kit.vec3(o.at.x, low + 0.1, o.at.z), kit.Burst { look: .Smoke, count: 40, speed: 6.5, life: 0.9, size: 0.8, color: kit.rgb(0xC9BFA6), bright: 0.7, falls: -0.2, way: kit.UP.times(0.08), spread: 1.0 }) }
+        // its shadow says what is under it
+        p.ring(kit.vec3(o.at.x, low + 0.12, o.at.z), kit.Turn {}, 1.6, 0.16, SUN, 1.6)
+    } else if r.car == BOAT {
+        for n in 0..w.deck { toy_draw(mut p, o.point(kit.vec3((n % 2).to_f32() * 0.9 - 0.45, 0.60 + (n / 4).to_f32() * 0.5, 1.0 + (n / 2 % 2).to_f32() * 0.85)), kit.yaw_of(o.turn.apply(kit.AHEAD)) + n.to_f32(), 1.9, t, n.to_f32()) }
+        let quick = w.speed.abs()
+        if quick > 0.4 {
+            for side in [-1.0f32, 1.0] { p.stream(if side > 0.0 { 961 } else { 962 }, "bow", o.point(kit.vec3(side * 0.7, 0.05, -2.1)), kit.Burst { look: .Smoke, count: 22, speed: 0.6 + 0.35 * quick, life: 1.1, size: 0.34, color: WHITE, bright: 1.0, falls: 1.2, way: o.turn.apply(kit.vec3(side * 0.9, 0.35, 0.3)), spread: 0.3 }) }
+            p.stream(963, "wake", o.point(kit.vec3(0.0, 0.02, 2.8)), kit.Burst { look: .Smoke, count: 34, speed: 0.8 + 0.3 * quick, life: 2.2, size: 0.55, color: WHITE, bright: 0.95, falls: 0.2, way: o.turn.apply(kit.vec3(0.0, 0.06, 1.0)), spread: 0.35 })
+        }
+        p.stream(964, "smoke", o.point(kit.vec3(0.0, 1.9, 1.06)), kit.Burst { look: .Smoke, count: 14, speed: 1.0, life: 1.8, size: 0.34, color: kit.rgb(0x8A8884), bright: 0.8, falls: -0.6, way: kit.UP, spread: 0.2 })
+    } else if r.car == ROCKET {
+        let tail = o.point(kit.vec3(0.0, 1.35, 2.5))
+        let back = o.turn.apply(kit.vec3(0.0, 0.0, 1.0))
+        let hue = match r.has(.Flame) { 0 => kit.rgb(0xFF9A2A), 1 => kit.rgb(0x4AA8FF), _ => match (t * 9.0).to_u32() % 5 { 0 => kit.rgb(0xFF4A3A), 1 => kit.rgb(0xFFC030), 2 => kit.rgb(0x58E060), 3 => kit.rgb(0x40A8FF), _ => kit.rgb(0xC060FF) } }
+        let age = w.age()
+        if w.stage == 1 {
+            p.stream(971, "vapour", o.point(kit.vec3(0.0, 1.35, 2.2)), kit.Burst { look: .Smoke, count: 60, speed: 4.5, life: 1.6, size: 0.8, color: WHITE, bright: 0.95, falls: -0.3, way: kit.UP.times(0.05), spread: 1.0 })
+            p.words.text(.Middle, 0.0, -12.0 - 6.0 * (1.0 - age.fract()), 20.0 + 10.0 * (1.0 - age.fract()), SUN, match age.to_u32() { 0 => "3", 1 => "2", _ => "1" })
+        } else if w.stage == 2 {
+            let weak = age > ROCKET_FUEL - 2.2 && (age * 7.0).sin() > 0.1
+            p.stream(972, "flame", tail, kit.Burst { look: .Smoke, count: if weak { 10 } else { 60 }, speed: 13.0, life: if weak { 0.12 } else { 0.32 }, size: 0.62, color: hue, bright: 7.0, falls: 0.0, way: back, spread: 0.12 })
+            p.stream(973, "trail", tail.plus(back.times(1.6)), kit.Burst { look: .Smoke, count: 70, speed: 4.0, life: 2.6, size: 1.15, color: if weak { kit.rgb(0x4A4644) } else { kit.rgb(0xE8E4DE) }, bright: 0.85, falls: -0.2, way: back, spread: 0.25 })
+            p.lamp(tail.plus(back), hue, 22.0, 6.0)
+        } else if w.stage == 3 {
+            p.stream(974, "soot", tail, kit.Burst { look: .Smoke, count: 60, speed: 2.5, life: 1.8, size: 0.9, color: kit.rgb(0x35302E), bright: 0.6, falls: -0.4, way: back, spread: 0.3 })
+        } else if w.stage == 4 {
+            let hit = o.point(kit.vec3(0.0, 1.35, -2.3))
+            p.burst(975, "boom", hit, age, kit.Burst { look: .Smoke, count: 60, speed: 9.0, life: 1.4, size: 1.5, color: kit.rgb(0xFFB040), bright: 3.0, falls: 1.0 })
+            p.burst(976, "smoke", hit, age, kit.Burst { look: .Smoke, count: 60, speed: 4.0, life: 3.2, size: 1.9, color: kit.rgb(0x4A4644), bright: 0.6, falls: -0.8 })
+            p.stream(977, "reek", tail, kit.Burst { look: .Smoke, count: 26, speed: 1.4, life: 2.6, size: 0.8, color: kit.rgb(0x3A3634), bright: 0.6, falls: -0.9, way: kit.UP, spread: 0.3 })
+            // stars go round where it hurts
+            for n in 0..5u32 { let a = n.to_f32() * 1.2566 + t * 3.0 ; let q = tail.plus(kit.vec3(a.sin() * 1.3, 0.5, a.cos() * 1.3)) ; p.sprite(kit.Sprite { look: .Spark, at: q, tail: q.minus(kit.UP.times(0.25)), size: 0.16, color: SUN, bright: 5.0, fade: 0.9 }) }
+        }
+    }
+}

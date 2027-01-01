@@ -1,0 +1,5 @@
+# the monster truck flattens a parked car
+scene stunt
+hold ahead 5s
+wait 1s
+expect laughs >= 1

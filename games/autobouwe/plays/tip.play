@@ -1,0 +1,19 @@
+# the lorry tips its stones beside the road, where they are wanted
+scene tip
+wait 1s
+expect cargo = 2
+wait 60 hold back
+expect earned = 0
+tap do
+wait 1.7s
+see tips
+until cargo = 0 within 14s
+see tipped
+# the same stones are not paid for twice
+wait 4s
+expect earned = 4
+tap do
+wait 3s
+tap do
+wait 5s
+expect earned = 4

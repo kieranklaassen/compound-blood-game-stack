@@ -1,0 +1,6 @@
+scene snow
+wait 0.5s
+hold ahead 7s
+wait 0.5s
+expect swept >= 14
+expect money >= 41
